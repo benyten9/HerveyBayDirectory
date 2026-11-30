@@ -1,0 +1,199 @@
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Directorist - Live Chat\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2023-11-27 03:21+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: \n"
+"Language: \n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Loco https://localise.biz/\n"
+"X-Loco-Version: 2.6.6; wp-6.4.1\n"
+"X-Domain: directorist-live-chat"
+
+#: directorist-live-chat.php:133
+msgid "\"Chat\" Tab Label (User Dashboard)"
+msgstr ""
+
+#: directorist-live-chat.php:128
+msgid "\"Hide Chat\" Button Text"
+msgstr ""
+
+#: directorist-live-chat.php:123
+msgid "\"Show Chat\" Button Text"
+msgstr ""
+
+#: directorist-live-chat.php:118
+msgid "\"Start Chatting\" Button Text"
+msgstr ""
+
+#: directorist-live-chat.php:177 directorist-live-chat.php:231
+#: directorist-live-chat.php:271 directorist-live-chat.php:325
+msgid "An error occurred, please try again."
+msgstr ""
+
+#: directorist-live-chat.php:96 directorist-live-chat.php:134
+msgid "Chat"
+msgstr ""
+
+#: includes/helper.php:222
+msgid ""
+"Dear ==USERNAME==,\n"
+"\n"
+"            You have received a new chat from ==LISTING_LINK== and is "
+"awaiting for your reply. Visit the link to continue the conversation. \n"
+"\n"
+"            *This is an automated message please do not reply"
+msgstr ""
+
+#. Name of the plugin
+msgid "Directorist - Live Chat"
+msgstr ""
+
+#: directorist-live-chat.php:129 directorist-live-chat.php:1027
+msgid "Hide Chat"
+msgstr ""
+
+#. Author URI of the plugin
+msgid "http://wpwax.com/"
+msgstr ""
+
+#. URI of the plugin
+msgid "https://directorist.com/product/directorist-live-chat/"
+msgstr ""
+
+#: directorist-live-chat.php:207 directorist-live-chat.php:301
+msgid "Invalid license."
+msgstr ""
+
+#: directorist-live-chat.php:332
+msgid "License activated successfully!"
+msgstr ""
+
+#: directorist-live-chat.php:238
+msgid "License deactivated successfully!"
+msgstr ""
+
+#: directorist-live-chat.php:244 directorist-live-chat.php:338
+msgid "License not found!"
+msgstr ""
+
+#: directorist-live-chat.php:112 directorist-live-chat.php:142
+#: directorist-live-chat.php:1144
+msgid "Live Chat"
+msgstr ""
+
+#: directorist-live-chat.php:146
+msgid "Live Chat Settings"
+msgstr ""
+
+#: directorist-live-chat.php:569 directorist-live-chat.php:688
+#: templates/live_chat.php:38 templates/chat.php:44
+msgid "Login"
+msgstr ""
+
+#: includes/helper.php:221
+msgid "New Chat!"
+msgstr ""
+
+#: directorist-live-chat.php:970
+msgid "No chat history found as an author!"
+msgstr ""
+
+#: directorist-live-chat.php:623 directorist-live-chat.php:742
+#: templates/live_chat.php:92 templates/chat.php:98
+msgid "No record found!"
+msgstr ""
+
+#: directorist-live-chat.php:569 directorist-live-chat.php:688
+#: templates/live_chat.php:38 templates/chat.php:44
+msgid "or"
+msgstr ""
+
+#: directorist-live-chat.php:571 directorist-live-chat.php:690
+#: templates/live_chat.php:40 templates/chat.php:46
+msgid "Register"
+msgstr ""
+
+#: directorist-live-chat.php:185 directorist-live-chat.php:279
+msgid "Response not found!"
+msgstr ""
+
+#: directorist-live-chat.php:124 directorist-live-chat.php:1026
+msgid "Show Chat"
+msgstr ""
+
+#: directorist-live-chat.php:578 directorist-live-chat.php:697
+#: templates/live_chat.php:47 templates/chat.php:53
+msgid "Show Chats"
+msgstr ""
+
+#: directorist-live-chat.php:119 directorist-live-chat.php:564
+#: directorist-live-chat.php:683 templates/live_chat.php:33
+#: templates/chat.php:39
+msgid "Start Chatting"
+msgstr ""
+
+#: directorist-live-chat.php:220 directorist-live-chat.php:314
+#, php-format
+msgid "This appears to be an invalid license key for %s."
+msgstr ""
+
+#. Description of the plugin
+msgid ""
+"This is an extension that allows the visitors to contact business owners "
+"immediately and easily."
+msgstr ""
+
+#: directorist-live-chat.php:571 directorist-live-chat.php:690
+#: templates/live_chat.php:40 templates/chat.php:46
+msgid "to chat with it's owner"
+msgstr ""
+
+#: directorist-live-chat.php:935
+msgid "Today"
+msgstr ""
+
+#: directorist-live-chat.php:632 directorist-live-chat.php:751
+#: templates/live_chat.php:101 templates/chat.php:107
+msgid "type your message here..."
+msgstr ""
+
+#. Author of the plugin
+msgid "wpWax"
+msgstr ""
+
+#: directorist-live-chat.php:1145
+msgid "You can active your Live Chat extension here."
+msgstr ""
+
+#: directorist-live-chat.php:147
+msgid "You can Customize all the settings of Live Chat Extension here"
+msgstr ""
+
+#: directorist-live-chat.php:568 directorist-live-chat.php:687
+#: templates/live_chat.php:37 templates/chat.php:43
+msgid "You need to"
+msgstr ""
+
+#: directorist-live-chat.php:214 directorist-live-chat.php:308
+msgid "Your license is not active for this URL."
+msgstr ""
+
+#: directorist-live-chat.php:194 directorist-live-chat.php:288
+#, php-format
+msgid "Your license key expired on %s."
+msgstr ""
+
+#: directorist-live-chat.php:202 directorist-live-chat.php:296
+msgid "Your license key has been disabled."
+msgstr ""
+
+#: directorist-live-chat.php:226 directorist-live-chat.php:320
+msgid "Your license key has reached its activation limit."
+msgstr ""

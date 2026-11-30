@@ -63,6 +63,10 @@ add_filter( 'doublescale_forms', 'doublescale_pro_register_form_integrations', 1
 // DoubleScale (free)" instead of failing on free's newer ability helpers.
 \DoubleScale\Pro\Core\FreeOutdatedAbilities::register();
 
+// AI drafting of email campaigns, email templates and automations: Pro's
+// since free 1.11.1, which only lists them as "needs DoubleScale Pro".
+\DoubleScale\Pro\Core\AiDraftingAbilities::register();
+
 add_action( 'loco_file_written', array( \DoubleScale\Pro\I18n\LocoJsonSync::class, 'on_file_written' ) );
 
 add_action(
@@ -208,6 +212,9 @@ add_action(
 			// Keeps WhatsApp campaigns inside the account's Meta tier (off
 			// against a free that cannot pause, or still ships its own copy).
 			\DoubleScale\Pro\Modules\Campaigns\Whatsapp\MetaTierGuard::register();
+			// AI assistant tools for SMS and WhatsApp campaign drafts (Pro
+			// channels): offered only where the engines above run.
+			\DoubleScale\Pro\Modules\Campaigns\Abilities\ChannelCampaignDraftAbilities::register();
 			add_action(
 				'rest_api_init',
 				static function (): void {
