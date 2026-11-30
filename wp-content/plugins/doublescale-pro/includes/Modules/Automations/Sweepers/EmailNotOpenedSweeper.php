@@ -119,6 +119,20 @@ class EmailNotOpenedSweeper {
 			$windows[ $days ] = $days;
 		}
 
+		/**
+		 * Day counts other listeners need checked (OttoKit and Zapier
+		 * subscriptions to "Email not opened").
+		 *
+		 * @param int[] $windows Day counts from active automations.
+		 */
+		$extra = apply_filters( 'doublescale_email_not_opened_day_windows', array() );
+		foreach ( (array) $extra as $days ) {
+			$days = self::normalize_days( $days );
+			if ( $days >= 1 ) {
+				$windows[ $days ] = $days;
+			}
+		}
+
 		return array_values( $windows );
 	}
 

@@ -3336,7 +3336,7 @@ class RestTaskController extends RestController {
 			'task_id'       => (int) $task_id,
 			'activity_type' => (string) $activity->activity_type,
 			'event_key'     => isset( $data['event_key'] ) ? (string) $data['event_key'] : null,
-			'data'          => $data,
+			'data'          => \DoubleScale\Pro\Core\ActivityFileLinks::refresh( $data ),
 			'created_at'    => (string) $activity->created_at,
 		);
 

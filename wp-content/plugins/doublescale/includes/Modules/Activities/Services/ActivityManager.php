@@ -518,6 +518,12 @@ final class ActivityManager {
 			$query->where( 'activity_type', '!=', ActivityTypes::PROJECT_EVENT );
 		}
 
+		// Types a caller may not read at all (the MCP feed passes the support
+		// and project types for users without those permissions).
+		if ( ! empty( $filters['exclude_activity_types'] ) && is_array( $filters['exclude_activity_types'] ) ) {
+			$query->whereNotIn( 'activity_type', $filters['exclude_activity_types'] );
+		}
+
 		// Filter by activity type.
 		if ( ! empty( $filters['activity_type'] ) ) {
 			$activity_types = $filters['activity_type'];
@@ -1561,6 +1567,19 @@ final class ActivityManager {
 		$deal_entity_type    = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_DEAL;
 		$contact_entity_type = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_CONTACT;
 
+		// Rows the caller asked to leave out. Applied here, before paging, so
+		// the page size and the total stay true.
+		if ( ! empty( $filters['hide_activity_types'] ) ) {
+			$types           = array_values( array_map( 'strval', (array) $filters['hide_activity_types'] ) );
+			$where_clauses[] = $wpdb->prepare(
+				'a.activity_type NOT IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ')', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only.
+				$types
+			);
+		}
+		if ( ! empty( $filters['hide_activity_ids'] ) ) {
+			$where_clauses[] = 'a.id NOT IN (' . implode( ',', array_map( 'intval', (array) $filters['hide_activity_ids'] ) ) . ')';
+		}
+
 		$where_sql = implode( ' AND ', $where_clauses );
 		$joins_sql = implode( ' ', $join_clauses );
 
@@ -1679,6 +1698,12 @@ final class ActivityManager {
 		}
 		if ( ! empty( $filters['date_to'] ) ) {
 			$where_clauses[] = $wpdb->prepare( 't.due_date IS NOT NULL AND DATE(t.due_date) <= %s', $filters['date_to'] );
+		}
+
+		// Only these tasks, when given: an empty list means none of them.
+		if ( isset( $filters['only_task_ids'] ) && is_array( $filters['only_task_ids'] ) ) {
+			$ids             = implode( ',', array_map( 'intval', $filters['only_task_ids'] ) );
+			$where_clauses[] = '' === $ids ? '1 = 0' : "t.id IN ({$ids})";
 		}
 
 		$where_sql = implode( ' AND ', $where_clauses );
@@ -1870,7 +1895,7 @@ final class ActivityManager {
 	 * @param array $data Activity data.
 	 * @return string
 	 */
-	private static function support_event_message( array $data ): string {
+	public static function support_event_message( array $data ): string {
 		$key = (string) ( $data['event_key'] ?? '' );
 		if ( 'ticket_created' === $key ) {
 			return __( 'Ticket opened', 'doublescale' );

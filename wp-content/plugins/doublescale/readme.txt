@@ -4,7 +4,7 @@ Tags: crm, wordpress crm, email marketing, sales pipeline, newsletter
 Requires at least: 5.8
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 1.11.0
+Stable tag: 1.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -266,6 +266,28 @@ Watch the step-by-step video tutorials on the [DoubleScale YouTube channel](http
 Free support is available in the WordPress.org forum. DoubleScale Pro includes email and priority support.
 
 == Changelog ==
+
+= 1.11.1 = 28 Nov 2026
+**New**
+
+- AI assistants (MCP): book, cancel and reschedule meetings (silent for the guest unless asked), see free times and booking hosts, get a helpdesk report, rename tags and lists, and draft help articles and forms for you to review
+- AI assistants: drafting email campaigns, email templates, SMS and WhatsApp campaigns and automation workflows comes with DoubleScale Pro. On a site without it, the assistant is told so instead of failing
+- Automations: project triggers run once per project, with a run limit you choose, and new "Tag added to project" and "Tag removed from project" triggers (with DoubleScale Pro)
+
+**Improved**
+
+- AI assistants: a team member's connector only reads and writes what that person can see. Records they cannot open answer exactly like records that do not exist
+- AI assistants: bad or backwards dates, junk phone numbers and text that is too long are refused with the field named, a blank phone never erases a number, and a ticket thread names its events as the timeline does
+- Email builder: a long campaign name no longer pushes the buttons off screen
+- Integrations: OttoKit sits with Zapier under Automation, and read-only values on integration screens are no longer greyed out
+- Roles: only Project Managers pick a sales rep, so Project Members no longer see or change sales documents
+
+**Fixed**
+
+- Email sync: checking a connected Gmail or Outlook inbox no longer marks your messages as read
+- Helpdesk: images pasted inside a customer's email keep showing in the ticket and the client portal, instead of breaking after an hour or two
+- Emails are sent with one Message-ID header instead of two
+- Helpdesk: first-response and resolve times are stored in UTC like the ticket's other times, and the ticket summary counts open and pending tickets separately
 
 = 1.11.0 = 24 Nov 2026
 **New**

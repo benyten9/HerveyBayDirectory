@@ -270,7 +270,7 @@ final class PageVisitAbilities {
 
 		$path = isset( $input['path'] ) ? trim( (string) $input['path'] ) : '';
 		if ( '' !== $path ) {
-			$query->where( 'path', 'LIKE', '%' . $path . '%' );
+			$query->where( 'path', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( $path ) . '%' );
 		}
 
 		if ( ! empty( $input['date_from'] ) ) {

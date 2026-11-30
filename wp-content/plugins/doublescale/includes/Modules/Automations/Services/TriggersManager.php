@@ -812,6 +812,10 @@ final class TriggersManager {
 			$row['is_featured'] = true;
 		}
 
+		if ( ! empty( $trigger->run_subject ) ) {
+			$row['run_subject'] = (string) $trigger->run_subject;
+		}
+
 		$documentation = $trigger->get_documentation();
 		if ( ! empty( $documentation ) ) {
 			$row['documentation'] = $documentation;

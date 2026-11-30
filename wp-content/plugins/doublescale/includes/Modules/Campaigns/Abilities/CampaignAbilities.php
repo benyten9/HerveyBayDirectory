@@ -16,9 +16,12 @@ use DoubleScale\Core\UserRoles\Permissions;
 use DoubleScale\Modules\Campaigns\Models\CampaignModel;
 
 /**
- * Reading a campaign sends nothing, so these are safe — but every WRITE here
- * stays out of the ability layer on purpose. Scheduling a campaign starts a
- * real send to real people, and there is no undo anywhere in this product.
+ * Reading a campaign sends nothing, so these are safe.
+ *
+ * Writing is a separate class on purpose: {@see CampaignDraftAbilities} lets an
+ * agent author an email campaign, but only ever as a draft. Scheduling a
+ * campaign starts a real send to real people, and there is no undo anywhere in
+ * this product, so no ability sends, schedules or deletes one.
  *
  * Sending is the one decision a human keeps.
  */
@@ -93,7 +96,7 @@ final class CampaignAbilities {
 			'doublescale/get-campaign'   => array(
 				'module_slug'      => 'campaigns',
 				'label'            => __( 'Get campaign', 'doublescale' ),
-				'description'      => __( 'One campaign with its channel, status, schedule, and engagement counts (sent, opened, clicked). The message body is omitted unless include_body is true, because campaign bodies are large.', 'doublescale' ),
+				'description'      => __( 'One campaign with its channel, status, schedule, and engagement counts (sent, opened, clicked). The message body is omitted unless include_body is true, because campaign bodies are large; when included it is the HTML of its text blocks, with merge tags kept, and block_types names the other blocks.', 'doublescale' ),
 				'category'         => AbilityCategories::MARKETING,
 				'permission'       => $permission,
 				'input_schema'     => array(
@@ -196,7 +199,7 @@ final class CampaignAbilities {
 		}
 
 		if ( ! empty( $input['search'] ) ) {
-			$query->where( 'name', 'LIKE', '%' . sanitize_text_field( (string) $input['search'] ) . '%' );
+			$query->where( 'name', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( sanitize_text_field( (string) $input['search'] ) ) . '%' );
 		}
 
 		$total = (int) $query->count();
@@ -243,9 +246,14 @@ final class CampaignAbilities {
 		$out['subject'] = (string) $campaign->subject;
 
 		if ( ! empty( $input['include_body'] ) ) {
-			$body                  = AbilityResult::truncate( (string) $campaign->email_body );
-			$out['body']           = $body['text'];
-			$out['body_truncated'] = $body['truncated'];
+			// A builder body is a JSON document: read its text blocks first, or
+			// the cleanup below takes its braces for CSS and mangles the text.
+			$summary               = EmailTemplateAbilities::summarise_body( (string) $campaign->email_body );
+			// Cut by length only: the plain-text cleanup reads merge tags such
+			// as {{contact:first_name}} as CSS and removes them.
+			$out['body']           = mb_substr( $summary['text'], 0, 20000 );
+			$out['body_truncated'] = mb_strlen( $summary['text'] ) > 20000;
+			$out['block_types']    = $summary['block_types'];
 		}
 
 		return $out;
@@ -264,7 +272,7 @@ final class CampaignAbilities {
 			'id'          => (int) $campaign->id,
 			'name'        => (string) $campaign->name,
 			'status'      => (string) $campaign->status,
-			'channel'     => CampaignChannel::to_string( (int) $campaign->type ) ?? 'email',
+			'channel'     => CampaignChannel::to_string( $campaign->get_type() ) ?? 'email',
 			'recipients'  => (int) $campaign->count,
 			'execute_at'  => $campaign->execute_at ? (string) $campaign->execute_at : null,
 			'created_at'  => (string) $campaign->created_at,

@@ -79,6 +79,16 @@ abstract class Trigger {
 	public $is_featured = false;
 
 	/**
+	 * What one run is about besides the contact, e.g. "project": runs of
+	 * this trigger carry a subject (project:12), and the admin chooses
+	 * whether the automation runs once per subject, once per contact or
+	 * every time. Empty for triggers about the contact only.
+	 *
+	 * @var string
+	 */
+	public $run_subject = '';
+
+	/**
 	 * Optional in-product documentation shown when configuring the trigger.
 	 *
 	 * @return array{title?: string, intro?: string, steps?: array<int, string>, tip?: string}

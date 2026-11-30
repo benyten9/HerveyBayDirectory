@@ -959,7 +959,7 @@ class RestDealController extends RestController
 			'id'                => $activity->id,
 			'deal_id'           => $activity->deal_id,
 			'activity_type'     => $activity->activity_type,
-			'data'              => $activity->data,
+			'data'              => \DoubleScale\Pro\Core\ActivityFileLinks::refresh( $activity->data ),
 			'user_id'           => $activity->user_id,
 			'formatted_message' => $activity->formatted_message,
 			'created_at'        => $activity->created_at,

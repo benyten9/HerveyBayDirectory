@@ -198,6 +198,10 @@ class RestReportController extends RestController {
 			array(
 				'new'              => $new,
 				'open'             => $open,
+				// "open" is every unsolved ticket: open plus pending, as the card
+				// shows it. The two parts, for whoever needs them apart.
+				'open_only'        => $by_status[ TicketStatus::OPEN ] ?? 0,
+				'pending'          => $by_status[ TicketStatus::PENDING ] ?? 0,
 				'resolved'         => $resolved,
 				'closed'           => $closed,
 				'total_responses'  => (int) $responses_query->count(),
@@ -611,7 +615,7 @@ class RestReportController extends RestController {
 		$rows = $query
 			->orderBy( 'id', 'desc' )
 			->limit( 10000 )
-			->selectRaw( 'priority, TIMESTAMPDIFF(SECOND, created_at, first_response_at) as fr, TIMESTAMPDIFF(SECOND, created_at, resolved_at) as rs, TIMESTAMPDIFF(SECOND, created_at, NOW()) as age' )
+			->selectRaw( 'priority, TIMESTAMPDIFF(SECOND, created_at, first_response_at) as fr, TIMESTAMPDIFF(SECOND, created_at, resolved_at) as rs, TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP()) as age' )
 			->get();
 
 		$out = array();

@@ -267,7 +267,7 @@ final class CreditNoteAbilities {
 			}
 			$out[] = array(
 				'description' => $item['description'] ?? ( $item['name'] ?? '' ),
-				'quantity'    => isset( $item['quantity'] ) ? (float) $item['quantity'] : null,
+				'quantity'    => isset( $item['qty'] ) ? (float) $item['qty'] : ( isset( $item['quantity'] ) ? (float) $item['quantity'] : null ),
 				'rate'        => isset( $item['rate'] ) ? (float) $item['rate'] : null,
 				'amount'      => isset( $item['amount'] ) ? (float) $item['amount'] : null,
 			);

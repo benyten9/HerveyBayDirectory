@@ -36,11 +36,12 @@ final class SatisfactionRecorder {
 		$score   = max( 1, min( 5, $score ) );
 		$comment = mb_substr( trim( sanitize_textarea_field( wp_strip_all_tags( $comment ) ) ), 0, 1000, 'UTF-8' );
 
-		// updated_at kept: a rating is not work on the ticket.
+		// updated_at kept: a rating is not work on the ticket. The time is UTC,
+		// like the report's date range and the ticket's other stamps.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$wpdb->prefix}doublescale_support_tickets SET satisfaction = %d, satisfaction_comment = %s, satisfaction_at = NOW(), satisfaction_source = %s, updated_at = updated_at WHERE id = %d",
+				"UPDATE {$wpdb->prefix}doublescale_support_tickets SET satisfaction = %d, satisfaction_comment = %s, satisfaction_at = UTC_TIMESTAMP(), satisfaction_source = %s, updated_at = updated_at WHERE id = %d",
 				$score,
 				$comment,
 				'chat' === $source ? 'chat' : 'email',

@@ -193,7 +193,11 @@ final class AbilityContext {
 				'pro'   => 0 === strpos( get_class( $module ), 'DoubleScale\\Pro\\' ),
 			);
 
-			if ( ! $module instanceof ProvidesAbilities ) {
+			// By method, the way the registrar finds them. Pro modules do not
+			// name the free interface (a Pro update must not need a newer
+			// free), so checking the interface left every Pro tool out of this
+			// list while it was callable.
+			if ( ! $module instanceof ProvidesAbilities && ! method_exists( $module, 'abilities' ) ) {
 				continue;
 			}
 

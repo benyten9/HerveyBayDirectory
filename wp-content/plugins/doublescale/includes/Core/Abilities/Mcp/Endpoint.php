@@ -28,6 +28,12 @@ use WP_REST_Response;
  */
 final class Endpoint {
 
+	/**
+	 * Largest request body accepted, in bytes (1 MB).
+	 */
+	public const MAX_BODY_BYTES = 1048576;
+
+
 	public const NAMESPACE_ROUTE = 'doublescale';
 	public const ROUTE           = 'mcp';
 
@@ -79,11 +85,40 @@ final class Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public static function handle( WP_REST_Request $request ): WP_REST_Response {
+		// Nothing printed while a tool runs may reach the client: a database
+		// error page would break the JSON reply and show the query text.
+		global $wpdb;
+		$shown = $wpdb->hide_errors();
+		ob_start();
+		try {
+			return self::dispatch( $request );
+		} finally {
+			ob_end_clean();
+			if ( $shown ) {
+				$wpdb->show_errors();
+			}
+		}
+	}
+
+	/**
+	 * Handle one decoded JSON-RPC request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	private static function dispatch( WP_REST_Request $request ): WP_REST_Response {
 		$reply = static function ( ?array $payload, int $status = 200 ) use ( $request ) {
 			return self::respond( $payload, $status, $request );
 		};
 
-		$body = json_decode( (string) $request->get_body(), true );
+		// A tool call is a few kilobytes. Refuse anything far bigger before
+		// decoding it, so one request cannot tie up the server's memory.
+		$raw_body = (string) $request->get_body();
+		if ( strlen( $raw_body ) > self::MAX_BODY_BYTES ) {
+			return $reply( JsonRpc::error( null, JsonRpc::INVALID_REQUEST, 'Request too large' ), 413 );
+		}
+
+		$body = json_decode( $raw_body, true, 64 );
 
 		if ( ! is_array( $body ) ) {
 			return $reply( JsonRpc::error( null, JsonRpc::PARSE_ERROR, 'Parse error' ), 400 );

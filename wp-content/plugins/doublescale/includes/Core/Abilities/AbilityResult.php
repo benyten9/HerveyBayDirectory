@@ -22,6 +22,13 @@ final class AbilityResult {
 	public const MAX_LIMIT     = 100;
 
 	/**
+	 * Placeholder message for a record the caller may not see. The ability
+	 * guard rewrites it into the same sentence a missing record gets, so the
+	 * two answers cannot be told apart by their wording either.
+	 */
+	public const HIDDEN_RECORD = 'No record found with that id.';
+
+	/**
 	 * Clamp a caller-supplied limit into range.
 	 *
 	 * @since 1.0.0

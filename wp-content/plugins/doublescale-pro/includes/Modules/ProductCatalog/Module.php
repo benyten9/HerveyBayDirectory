@@ -14,6 +14,7 @@ use DoubleScale\Admin\MenuRegistry;
 use DoubleScale\Core\Container;
 use DoubleScale\Modules\Sales\AbstractSalesChildModule;
 use DoubleScale\Pro\Modules\ProductCatalog\Abilities\ProductAbilities;
+use DoubleScale\Pro\Modules\ProductCatalog\Abilities\ProductWriteAbilities;
 
 final class Module extends AbstractSalesChildModule {
 
@@ -25,7 +26,7 @@ final class Module extends AbstractSalesChildModule {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return ProductAbilities::definitions();
+		return array_merge( ProductAbilities::definitions(), ProductWriteAbilities::definitions() );
 	}
 
 	public function slug(): string {

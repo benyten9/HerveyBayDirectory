@@ -707,6 +707,11 @@ class BookingService {
 			return null;
 		}
 
+		// A booking made from a stored contact must not re-split their name.
+		if ( ! empty( $invitee['keep_name'] ) ) {
+			return $contact;
+		}
+
 		$dirty = false;
 		if ( '' !== $first_name && $contact->first_name !== $first_name ) {
 			$contact->first_name = $first_name;

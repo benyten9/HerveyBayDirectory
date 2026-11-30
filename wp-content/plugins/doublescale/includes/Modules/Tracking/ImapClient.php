@@ -663,10 +663,9 @@ class ImapClient {
 		// Parse Subject.
 		$subject = isset( $header_info->subject ) ? $this->decode_mime_header( $header_info->subject ) : '';
 
-		// Parse Message-ID and In-Reply-To from raw headers.
-		// Use message number — php-imap2 fetchheader works reliably with FT_UID,
-		// but use msgno for consistency with body fetching.
-		$raw_header  = imap2_fetchheader( $this->connection, $msgno );
+		// Parse Message-ID and In-Reply-To from raw headers, read without
+		// marking the message as read ({@see fetch_raw_header()}).
+		$raw_header  = $this->fetch_raw_header( $msgno );
 		$message_id  = '';
 		$in_reply_to = '';
 
@@ -781,6 +780,31 @@ class ImapClient {
 
 		// Prefer HTML body, fall back to plain text.
 		return ! empty( $html_body ) ? $html_body : nl2br( esc_html( $plain_body ) );
+	}
+
+	/**
+	 * A message's raw header block, read without marking the message as read.
+	 *
+	 * The php-imap2 imap2_fetchheader() sends a plain `BODY[HEADER]`, which sets
+	 * the \Seen flag: every message the inbox sync looked at showed as read in
+	 * the customer's own Gmail. ext-imap's imap_fetchheader() peeks; php-imap2
+	 * goes through {@see fetch_part()}, which asks for `BODY.PEEK[HEADER]`.
+	 *
+	 * @param int $msgno IMAP message number.
+	 * @return string The raw headers, or '' when they can't be peeked.
+	 */
+	private function fetch_raw_header( $msgno ) {
+		if ( ! $this->connection ) {
+			return '';
+		}
+
+		if ( $this->is_native_imap_connection() && function_exists( 'imap_fetchheader' ) ) {
+			$header = imap_fetchheader( $this->connection, (int) $msgno );
+			return is_string( $header ) ? $header : '';
+		}
+
+		$header = $this->fetch_part( $msgno, 'HEADER' );
+		return is_string( $header ) ? $header : '';
 	}
 
 	/**

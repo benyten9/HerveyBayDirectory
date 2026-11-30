@@ -97,6 +97,10 @@ final class Module extends AbstractModule {
 		// in place before free's boot() reads the `doublescale_booking_integrations`
 		// filter or `doublescale_booking_payment_gateways` is consumed.
 
+		// Pro's guest texts, reminders and calendar invitations all stay quiet
+		// on a silent booking change, so free may allow one.
+		add_filter( 'doublescale_pro_honours_guest_silence', '__return_true' );
+
 		add_filter(
 			'doublescale_booking_payment_gateways',
 			static function ( $gateways ) {

@@ -456,6 +456,152 @@ class ProjectModel extends Model {
 	}
 
 	/**
+	 * Project tags (kept apart from contact tags).
+	 *
+	 * @return \DoubleScale\Vendor\Illuminate\Database\Eloquent\Relations\BelongsToMany
+	 */
+	public function tags() {
+		return $this->belongsToMany( ProjectTagModel::class, ProjectTagModel::PIVOT, 'project_id', 'tag_id' );
+	}
+
+	/**
+	 * Whether the project tags table exists.
+	 *
+	 * @return bool
+	 */
+	public static function tags_ready(): bool {
+		return function_exists( 'doublescale_table_exists' ) && doublescale_table_exists( 'project_tag_relationship' );
+	}
+
+	/**
+	 * Ids of the tags on this project.
+	 *
+	 * @return int[]
+	 */
+	public function tag_ids(): array {
+		global $wpdb;
+
+		if ( ! self::tags_ready() ) {
+			return array();
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Our own table name; the id is bound.
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT tag_id FROM `' . $wpdb->prefix . ProjectTagModel::PIVOT . '` WHERE project_id = %d', (int) $this->id ) );
+
+		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Add tags. Unknown ids and tags the project already has are ignored.
+	 *
+	 * Fires `doublescale_project_tag_apply` with the ids actually added, which
+	 * starts "Tag added to project" automations.
+	 *
+	 * @param int[] $tag_ids Project tag ids.
+	 * @return int[] Ids added.
+	 */
+	public function add_tags( array $tag_ids ): array {
+		global $wpdb;
+
+		if ( ! self::tags_ready() || ! $this->id ) {
+			return array();
+		}
+
+		$wanted = self::existing_tag_ids( $tag_ids );
+		$added  = array_values( array_diff( $wanted, $this->tag_ids() ) );
+		if ( empty( $added ) ) {
+			return array();
+		}
+
+		$values = array();
+		$params = array();
+		foreach ( $added as $tag_id ) {
+			$values[] = '(%d, %d)';
+			$params[] = (int) $this->id;
+			$params[] = (int) $tag_id;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Our own table name; values are bound.
+		$wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO `' . $wpdb->prefix . ProjectTagModel::PIVOT . '` (project_id, tag_id) VALUES ' . implode( ', ', $values ), $params ) );
+
+		/**
+		 * Fires after tags were added to a project.
+		 *
+		 * @param ProjectModel $project Project.
+		 * @param int[]        $added   Project tag ids added.
+		 */
+		ProjectTagModel::forget( (int) $this->id );
+		do_action( 'doublescale_project_tag_apply', $this, $added );
+
+		return $added;
+	}
+
+	/**
+	 * Remove tags. Fires `doublescale_project_tag_remove` with the ids removed.
+	 *
+	 * @param int[] $tag_ids Project tag ids.
+	 * @return int[] Ids removed.
+	 */
+	public function remove_tags( array $tag_ids ): array {
+		global $wpdb;
+
+		if ( ! self::tags_ready() || ! $this->id ) {
+			return array();
+		}
+
+		$removed = array_values( array_intersect( array_map( 'intval', $tag_ids ), $this->tag_ids() ) );
+		if ( empty( $removed ) ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $removed ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Our own table name; values are bound.
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM `' . $wpdb->prefix . ProjectTagModel::PIVOT . '` WHERE project_id = %d AND tag_id IN (' . $placeholders . ')', array_merge( array( (int) $this->id ), $removed ) ) );
+
+		/**
+		 * Fires after tags were removed from a project.
+		 *
+		 * @param ProjectModel $project Project.
+		 * @param int[]        $removed Project tag ids removed.
+		 */
+		ProjectTagModel::forget( (int) $this->id );
+		do_action( 'doublescale_project_tag_remove', $this, $removed );
+
+		return $removed;
+	}
+
+	/**
+	 * Make the project's tags exactly these ids.
+	 *
+	 * @param int[] $tag_ids Project tag ids.
+	 * @return array{added: int[], removed: int[]}
+	 */
+	public function sync_tags( array $tag_ids ): array {
+		$wanted  = self::existing_tag_ids( $tag_ids );
+		$current = $this->tag_ids();
+
+		return array(
+			'removed' => $this->remove_tags( array_values( array_diff( $current, $wanted ) ) ),
+			'added'   => $this->add_tags( array_values( array_diff( $wanted, $current ) ) ),
+		);
+	}
+
+	/**
+	 * The ids among these that are project tags.
+	 *
+	 * @param int[] $tag_ids Ids.
+	 * @return int[]
+	 */
+	private static function existing_tag_ids( array $tag_ids ): array {
+		$tag_ids = array_values( array_unique( array_filter( array_map( 'intval', $tag_ids ) ) ) );
+		if ( empty( $tag_ids ) ) {
+			return array();
+		}
+
+		return array_map( 'intval', ProjectTagModel::whereIn( 'id', $tag_ids )->pluck( 'id' )->all() );
+	}
+
+	/**
 	 * @param array $custom_fields Custom fields.
 	 * @return void|WP_Error
 	 */
@@ -636,6 +782,11 @@ class ProjectModel extends Model {
 				}
 
 				ProjectTeam::purge_project( (int) $project->id );
+
+				if ( self::tags_ready() ) {
+					global $wpdb;
+					$wpdb->delete( $wpdb->prefix . ProjectTagModel::PIVOT, array( 'project_id' => (int) $project->id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				}
 
 				// Linked support tickets stay; they just lose the link (wherever
 				// the tickets table exists, also while Support is off).

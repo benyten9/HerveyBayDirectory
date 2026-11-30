@@ -336,6 +336,11 @@ class RestReplyController extends RestController {
 	private function shape_activity( ActivityModel $activity, array $attachments_map = array() ): array {
 		$data = is_array( $activity->data ) ? $activity->data : array();
 
+		// Inline images are signed links stored in the message; sign them again.
+		if ( isset( $data['content'] ) && is_string( $data['content'] ) ) {
+			$data['content'] = ( new AttachmentService() )->refresh_body_links( $data['content'], (int) $activity->id );
+		}
+
 		$kind_map = array(
 			ActivityTypes::SUPPORT_REPLY => 'reply',
 			ActivityTypes::SUPPORT_NOTE  => 'note',

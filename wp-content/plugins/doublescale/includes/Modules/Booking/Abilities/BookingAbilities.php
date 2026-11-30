@@ -11,17 +11,19 @@ defined( 'ABSPATH' ) || exit;
 
 use DoubleScale\Core\Abilities\AbilityCategories;
 use DoubleScale\Core\Abilities\AbilityResult;
+use DoubleScale\Core\Abilities\AbilityInput;
 use DoubleScale\Core\Abilities\AbilityScope;
 use DoubleScale\Core\UserRoles\Permissions;
 use DoubleScale\Modules\Booking\Models\BookingModel;
+use DoubleScale\Modules\Booking\Models\CalendarModel;
+use DoubleScale\Modules\Booking\Models\EventModel;
 
 /**
  * "What is on my calendar" is the question this answers, and answering it
  * moves nothing.
  *
- * Creating or cancelling a booking is deliberately absent: both send a
- * confirmation to the person who booked, which puts them under the same
- * no-sends rule as invoices and campaigns.
+ * The writes live in {@see BookingWriteAbilities}, where telling the person who
+ * booked is off unless the caller asks for it.
  *
  * Ownership is unusual here. A booking has no owner column — hosts live in a
  * separate `booking_hosts` table — so scoping is a whereHas on that relation
@@ -99,6 +101,53 @@ final class BookingAbilities {
 					'required'   => array( 'id' ),
 				),
 				'execute_callback' => array( self::class, 'get_booking' ),
+			),
+
+			'doublescale/list-booking-hosts' => array(
+				'module_slug'      => 'booking',
+				'label'            => __( 'List booking hosts', 'doublescale' ),
+				'description'      => __( 'The people (and teams) who take bookings, with the booking types each one offers: name, kind, length and whether it is switched off. Unless you can manage all bookings you see only your own. Read-only.', 'doublescale' ),
+				'category'         => AbilityCategories::BOOKING,
+				'permission'       => $permission,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => new \stdClass(),
+				),
+				'execute_callback' => array( self::class, 'list_booking_hosts' ),
+			),
+
+			'doublescale/get-availability' => array(
+				'module_slug'      => 'booking',
+				'label'            => __( 'Get availability', 'doublescale' ),
+				'description'      => __( 'The free times of one booking type over the next few days, as the booking page would offer them. Read-only: nothing is booked or held. Times are in the timezone you ask for.', 'doublescale' ),
+				'category'         => AbilityCategories::BOOKING,
+				'permission'       => $permission,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id' => array(
+							'type'        => 'integer',
+							'description' => 'Booking type id, from list-booking-hosts.',
+						),
+						'date'     => array(
+							'type'        => 'string',
+							'description' => 'First day, YYYY-MM-DD. Defaults to today.',
+						),
+						'days'     => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'maximum'     => 31,
+							'default'     => 7,
+							'description' => 'How many days to show.',
+						),
+						'timezone' => array(
+							'type'        => 'string',
+							'description' => 'Timezone name, e.g. Africa/Cairo. Defaults to the site timezone.',
+						),
+					),
+					'required'   => array( 'event_id' ),
+				),
+				'execute_callback' => array( self::class, 'get_availability' ),
 			),
 
 			'doublescale/get-booking-summary' => array(
@@ -204,6 +253,146 @@ final class BookingAbilities {
 	}
 
 	/**
+	 * Calendars (hosts) the caller may see, with their booking types.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param array<string, mixed> $input Ability input.
+	 * @return array<string, mixed>
+	 */
+	public static function list_booking_hosts( $input ): array {
+		unset( $input );
+
+		$query = CalendarModel::query()->with( array( 'events', 'user' ) )->orderBy( 'name' );
+		if ( ! self::sees_all() ) {
+			$query->where( 'user_id', get_current_user_id() );
+		}
+
+		$hosts = array();
+		foreach ( $query->get() as $calendar ) {
+			$events = array();
+			foreach ( ( $calendar->events ?? array() ) as $event ) {
+				$events[] = array(
+					'id'       => (int) $event->id,
+					'name'     => (string) $event->name,
+					'type'     => (string) $event->type,
+					'duration' => (int) $event->duration,
+					'status'   => (string) $event->status,
+					'disabled' => (bool) $event->is_disabled,
+				);
+			}
+
+			$hosts[] = array(
+				'id'     => (int) $calendar->id,
+				'name'   => (string) $calendar->name,
+				'kind'   => (string) $calendar->type,
+				'status' => (string) $calendar->status,
+				'person' => (string) ( $calendar->user->display_name ?? '' ),
+				'events' => $events,
+			);
+		}
+
+		return array(
+			'hosts' => $hosts,
+			'total' => count( $hosts ),
+		);
+	}
+
+	/**
+	 * Free times of one booking type.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param array<string, mixed> $input Ability input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function get_availability( $input ) {
+		$input = (array) $input;
+
+		$invalid = AbilityInput::first_error(
+			array(
+				AbilityInput::required( $input, array( 'event_id' ) ),
+				AbilityInput::id( $input['event_id'] ?? null, 'event_id' ),
+				AbilityInput::date( $input['date'] ?? null, 'date' ),
+			)
+		);
+		if ( $invalid ) {
+			return $invalid;
+		}
+
+		$timezone = isset( $input['timezone'] ) && '' !== (string) $input['timezone'] ? (string) $input['timezone'] : wp_timezone_string();
+		if ( ! in_array( $timezone, timezone_identifiers_list(), true ) && ! preg_match( '/^[+-]\d{2}:\d{2}$/', $timezone ) ) {
+			return new \WP_Error(
+				'doublescale_invalid_value',
+				__( 'timezone must be a timezone name such as Africa/Cairo.', 'doublescale' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$event = EventModel::query()->with( 'calendar' )->where( 'id', (int) $input['event_id'] )->first();
+		if ( ! $event ) {
+			// Same answer as for a booking type the caller may not see, so the two
+			// cannot be told apart.
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
+		}
+
+		if ( ! self::sees_all() && (int) ( $event->calendar->user_id ?? 0 ) !== get_current_user_id() ) {
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
+		}
+
+		if ( $event->is_disabled || 'active' !== (string) $event->status ) {
+			return new \WP_Error(
+				'doublescale_booking_type_off',
+				__( 'This booking type is switched off, so it offers no times.', 'doublescale' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		$days  = isset( $input['days'] ) ? max( 1, min( 31, (int) $input['days'] ) ) : 7;
+		$start = ! empty( $input['date'] ) ? (string) $input['date'] : gmdate( 'Y-m-d' );
+
+		try {
+			$slots = $event->get_available_slots( $start, $timezone, (int) $event->duration );
+		} catch ( \Throwable $e ) {
+			return new \WP_Error(
+				'doublescale_booking_no_times',
+				__( 'This booking type has no times to offer right now (check its availability settings).', 'doublescale' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		$last = gmdate( 'Y-m-d', strtotime( $start . ' +' . ( $days - 1 ) . ' days' ) );
+		$out  = array();
+		$slots = is_array( $slots ) ? $slots : array();
+		foreach ( $slots as $day => $times ) {
+			if ( (string) $day < $start || (string) $day > $last ) {
+				continue;
+			}
+			$list = array();
+			foreach ( is_array( $times ) ? $times : array() as $slot ) {
+				$list[] = array(
+					'start'     => (string) ( $slot['start'] ?? '' ),
+					'end'       => (string) ( $slot['end'] ?? '' ),
+					'remaining' => (int) ( $slot['remaining'] ?? 0 ),
+				);
+			}
+			if ( array() !== $list ) {
+				$out[ (string) $day ] = $list;
+			}
+		}
+
+		return array(
+			'event_id' => (int) $event->id,
+			'name'     => (string) $event->name,
+			'duration' => (int) $event->duration,
+			'timezone' => $timezone,
+			'from'     => $start,
+			'to'       => $last,
+			'days'     => $out,
+		);
+	}
+
+	/**
 	 * List bookings, scoped to the caller's own unless they manage all.
 	 *
 	 * @since 1.0.0
@@ -280,16 +469,17 @@ final class BookingAbilities {
 			->find( (int) ( $input['id'] ?? 0 ) );
 
 		if ( ! $booking ) {
-			return AbilityResult::not_found( __( 'Booking not found.', 'doublescale' ) );
+			return AbilityResult::not_found( __( 'No booking found with that id.', 'doublescale' ) );
 		}
 
 		$hosts = array();
+		// The relation yields the hosts' user records, whose key is ID.
 		foreach ( $booking->hosts as $host ) {
-			$hosts[] = (int) $host->user_id;
+			$hosts[] = (int) $host->ID;
 		}
 
 		if ( ! self::sees_all() && ! in_array( get_current_user_id(), $hosts, true ) ) {
-			return AbilityResult::forbidden( __( 'You can only view bookings you host.', 'doublescale' ) );
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 		}
 
 		$out          = self::shape( $booking );

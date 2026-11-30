@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit;
 use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Container;
 use DoubleScale\Pro\Modules\CustomFields\Abilities\CustomFieldAbilities;
+use DoubleScale\Pro\Modules\CustomFields\Abilities\CustomFieldDefinitionAbilities;
 
 final class Module extends AbstractModule {
 
@@ -27,7 +28,7 @@ final class Module extends AbstractModule {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return CustomFieldAbilities::definitions();
+		return array_merge( CustomFieldAbilities::definitions(), CustomFieldDefinitionAbilities::definitions() );
 	}
 
 	public function slug(): string {

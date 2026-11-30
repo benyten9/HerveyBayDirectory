@@ -59,6 +59,10 @@ add_action(
 
 add_filter( 'doublescale_forms', 'doublescale_pro_register_form_integrations', 10 );
 
+// With an older DoubleScale (free), Pro's AI assistant tools answer "update
+// DoubleScale (free)" instead of failing on free's newer ability helpers.
+\DoubleScale\Pro\Core\FreeOutdatedAbilities::register();
+
 add_action( 'loco_file_written', array( \DoubleScale\Pro\I18n\LocoJsonSync::class, 'on_file_written' ) );
 
 add_action(

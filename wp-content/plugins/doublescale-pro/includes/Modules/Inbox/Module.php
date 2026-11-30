@@ -49,6 +49,15 @@ final class Module extends AbstractModule {
 		);
 	}
 
+	/**
+	 * Read-only tools for the abilities layer (found by method).
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public function abilities(): array {
+		return array_merge( Abilities\InboxAbilities::definitions(), Abilities\InboxReplyDraftAbilities::definitions() );
+	}
+
 	public function restControllers(): array {
 		return array(
 			Rest\Controllers\RestMessagingController::class,

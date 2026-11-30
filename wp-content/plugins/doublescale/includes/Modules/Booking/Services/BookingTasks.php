@@ -55,7 +55,8 @@ class BookingTasks {
 		$this->clear_reminder_hooks( $booking->id );
 
 		$this->schedule_reminders( $booking, 'organizer_reminder', 'booking_organizer_reminder' );
-		$this->schedule_reminders( $booking, 'attendee_reminder', 'booking_attendee_reminder' );
+		// A quiet change must not set off a guest reminder that is already due.
+		$this->schedule_reminders( $booking, 'attendee_reminder', 'booking_attendee_reminder', ! GuestSilence::mutes( $context ) );
 	}
 
 	/**
@@ -92,7 +93,7 @@ class BookingTasks {
 	 * @param string       $type    The type of reminder (e.g., 'organizer_reminder').
 	 * @param string       $hook    The hook to trigger.
 	 */
-	private function schedule_reminders( $booking, $type, $hook ) {
+	private function schedule_reminders( $booking, $type, $hook, $send_overdue = true ) {
 		$notification_settings = $booking->getNotificationSettings();
 		$reminders_enabled     = Arr::get( $notification_settings, "{$type}.enabled", false );
 		if ( ! $reminders_enabled ) {
@@ -118,7 +119,7 @@ class BookingTasks {
 
 			if ( $reminder_timestamp > time() ) {
 				wp_schedule_single_event( $reminder_timestamp, $hook, array( $booking->id ) );
-			} else {
+			} elseif ( $send_overdue ) {
 				wp_schedule_single_event( time() + 10, $hook, array( $booking->id ) );
 			}
 		}

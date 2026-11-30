@@ -110,7 +110,7 @@ final class ProductAbilities {
 
 		$search = isset( $input['search'] ) ? trim( (string) $input['search'] ) : '';
 		if ( '' !== $search ) {
-			$query->where( 'name', 'LIKE', '%' . $search . '%' );
+			$query->where( 'name', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( $search ) . '%' );
 		}
 
 		$total = (int) $query->count();

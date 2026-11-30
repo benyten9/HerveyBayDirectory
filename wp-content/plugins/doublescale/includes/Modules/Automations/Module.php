@@ -21,14 +21,17 @@ use DoubleScale\Core\Container;
 final class Module extends AbstractModule implements ProvidesAbilities {
 
 	/**
-	 * Read-only abilities for this module.
+	 * Abilities for this module: reads, plus workflow drafting and its trigger
+	 * and action catalogs, which come with DoubleScale Pro (every Pro trigger
+	 * and action) and on a free site answer that Pro is needed
+	 * ({@see \DoubleScale\Core\Abilities\ProOnlyAbilities}).
 	 *
 	 * @since 1.0.0
 	 *
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return AutomationAbilities::definitions();
+		return array_merge( AutomationAbilities::definitions(), \DoubleScale\Core\Abilities\ProOnlyAbilities::definitions( 'automations' ) );
 	}
 
 	public function slug(): string {

@@ -164,6 +164,7 @@ final class DealAbilities {
 							'description' => 'Stage id from list-pipelines. Must belong to the pipeline.',
 						),
 						'value'               => array(
+							'minimum'     => 0,
 							'type'        => 'number',
 							'description' => 'Deal value. Currency is set by the site, not here.',
 						),
@@ -208,6 +209,7 @@ final class DealAbilities {
 							'description' => 'New title.',
 						),
 						'value'               => array(
+							'minimum'     => 0,
 							'type'        => 'number',
 							'description' => 'New value.',
 						),
@@ -259,6 +261,8 @@ final class DealAbilities {
 		$invalid = AbilityInput::first_error(
 			array(
 				AbilityInput::required( $input, array( 'title', 'contact_id', 'pipeline_id', 'stage_id' ) ),
+				AbilityInput::length( $input['title'] ?? null, 'title', 255, 1 ),
+				self::blank_title( $input ),
 				AbilityInput::id( $input['contact_id'] ?? null, 'contact_id' ),
 				AbilityInput::id( $input['pipeline_id'] ?? null, 'pipeline_id' ),
 				AbilityInput::id( $input['stage_id'] ?? null, 'stage_id' ),
@@ -280,7 +284,7 @@ final class DealAbilities {
 		}
 
 		$data = array(
-			'title'       => (string) $input['title'],
+			'title'       => sanitize_text_field( (string) $input['title'] ),
 			'contact_id'  => (int) $input['contact_id'],
 			'pipeline_id' => (int) $input['pipeline_id'],
 			'stage_id'    => (int) $input['stage_id'],
@@ -329,6 +333,8 @@ final class DealAbilities {
 			array(
 				AbilityInput::required( $input, array( 'id' ) ),
 				AbilityInput::id( $input['id'] ?? null, 'id' ),
+				AbilityInput::length( $input['title'] ?? null, 'title', 255, 1 ),
+				self::blank_title( $input ),
 				AbilityInput::id( $input['stage_id'] ?? null, 'stage_id' ),
 				AbilityInput::date( $input['expected_close_date'] ?? null, 'expected_close_date' ),
 				AbilityInput::enum( $input['priority'] ?? null, array( 'low', 'medium', 'high' ), 'priority' ),
@@ -358,6 +364,9 @@ final class DealAbilities {
 			if ( isset( $input[ $field ] ) ) {
 				$data[ $field ] = (string) $input[ $field ];
 			}
+		}
+		if ( isset( $data['title'] ) ) {
+			$data['title'] = sanitize_text_field( $data['title'] );
 		}
 		if ( isset( $input['value'] ) ) {
 			$data['value'] = (float) $input['value'];
@@ -405,6 +414,20 @@ final class DealAbilities {
 	}
 
 	/**
+	 * A title that would be saved as nothing, or as bare markup.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param array<string, mixed> $input Tool input.
+	 * @return \WP_Error|null
+	 */
+	private static function blank_title( array $input ): ?\WP_Error {
+		return method_exists( AbilityInput::class, 'visible_text' )
+			? AbilityInput::visible_text( $input['title'] ?? null, 'title' )
+			: null;
+	}
+
+	/**
 	 * Confirm the contact, pipeline, and stage all exist and belong together.
 	 *
 	 * DealManager only checks these fields are PRESENT; a stage from a different
@@ -419,7 +442,8 @@ final class DealAbilities {
 	 * @return \WP_Error|null Null when everything resolves.
 	 */
 	private static function assert_targets_exist( int $contact_id, int $pipeline_id, int $stage_id ): ?\WP_Error {
-		if ( ContactModel::query()->where( 'id', $contact_id )->count() < 1 ) {
+		// Only contacts the caller may see: someone else's contact answers like a missing one.
+		if ( \DoubleScale\Core\Scope\OwnerScope::current()->apply_contact_visibility( ContactModel::query() )->where( 'id', $contact_id )->count() < 1 ) {
 			return AbilityResult::not_found(
 				sprintf(
 					/* translators: %d: contact id */
@@ -501,7 +525,7 @@ final class DealAbilities {
 
 		$search = isset( $input['search'] ) ? trim( (string) $input['search'] ) : '';
 		if ( '' !== $search ) {
-			$query->where( 'title', 'LIKE', '%' . $search . '%' );
+			$query->where( 'title', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( $search ) . '%' );
 		}
 
 		// Applied last so no caller filter can widen it.

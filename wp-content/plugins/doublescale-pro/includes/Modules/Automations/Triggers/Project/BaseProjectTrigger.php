@@ -50,6 +50,14 @@ abstract class BaseProjectTrigger extends Trigger {
 	public $group = 'project';
 
 	/**
+	 * Runs are about a project: the admin picks once per project (default),
+	 * once per contact or every time.
+	 *
+	 * @var string
+	 */
+	public $run_subject = 'project';
+
+	/**
 	 * Suppress project trigger enrollment (e.g. while CreateProject runs).
 	 */
 	public static function suppress_enrollment( bool $suppress ): void {
@@ -117,6 +125,9 @@ abstract class BaseProjectTrigger extends Trigger {
 				'project' => $project,
 				'data'    => array_merge(
 					array(
+						// One run per project: the same client's other projects
+						// enter too (see ContactEnrollment::subject_from()).
+						'subject'    => 'project:' . (int) $project->id,
 						'project_id' => (int) $project->id,
 						'deal_id'    => $project->deal_id ? (int) $project->deal_id : null,
 						'contact_id' => $project->contact_id ? (int) $project->contact_id : null,

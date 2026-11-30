@@ -46,6 +46,7 @@ final class AbilityCategories {
 		return array(
 			'core'               => self::CORE,
 			'contacts'           => self::CONTACTS,
+			'companies'          => self::CONTACTS,
 			'activities'         => self::CONTACTS,
 			'documents'          => self::SALES,
 			'contracts'          => self::SALES,
@@ -65,6 +66,7 @@ final class AbilityCategories {
 			// Form submissions are how contacts arrive, so they read as a
 			// contacts concern rather than a category of their own.
 			'forms'              => self::CONTACTS,
+			'inbox'              => self::CONTACTS,
 			'booking'            => self::BOOKING,
 			// Lead scoring ranks contacts, so it belongs with Contacts.
 			'leadscoring'        => self::CONTACTS,
@@ -72,6 +74,8 @@ final class AbilityCategories {
 			'websitetracking'    => self::CONTACTS,
 			'notifications'      => self::CORE,
 			'custom-fields'      => self::CONTACTS,
+			// Selling recurring access, from the memberships add-on.
+			'memberships'        => self::SALES,
 		);
 	}
 
@@ -131,7 +135,7 @@ final class AbilityCategories {
 			),
 			self::MARKETING => array(
 				'label'       => __( 'DoubleScale: Marketing', 'doublescale' ),
-				'description' => __( 'Campaigns and automation workflows, read-only — nothing here sends or runs.', 'doublescale' ),
+				'description' => __( 'Campaigns and automation workflows. Agents can read them and save drafts; nothing here sends or runs.', 'doublescale' ),
 			),
 			self::BOOKING   => array(
 				'label'       => __( 'DoubleScale: Booking', 'doublescale' ),

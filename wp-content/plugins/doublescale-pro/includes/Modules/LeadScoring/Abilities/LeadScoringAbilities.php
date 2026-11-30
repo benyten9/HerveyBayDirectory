@@ -107,6 +107,13 @@ final class LeadScoringAbilities {
 				'description'      => __( 'The score bands configured on this site with the point threshold each one starts at, lowest first. Levels are site-defined, so call this before interpreting a score as "hot" or "cold".', 'doublescale' ),
 				'category'         => AbilityCategories::CONTACTS,
 				'permission'       => $permission,
+				// Declared even though it takes nothing: an ability with no
+				// input schema is refused when a client sends an empty
+				// arguments object, which is what MCP clients do.
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => new \stdClass(),
+				),
 				'execute_callback' => array( self::class, 'list_levels' ),
 			),
 
@@ -162,6 +169,11 @@ final class LeadScoringAbilities {
 		}
 
 		$contact_id = (int) $input['contact_id'];
+
+		// A contact this user may not see answers like one that does not exist.
+		if ( \DoubleScale\Core\Scope\OwnerScope::contact_reference_error( $contact_id ) ) {
+			return AbilityResult::not_found( __( 'No contact found with that id.', 'doublescale' ) );
+		}
 
 		// Recalculates rather than reading meta, so the figure is current.
 		$score = LeadScoringManager::get_lead_score( $contact_id );
@@ -319,10 +331,10 @@ final class LeadScoringAbilities {
 		$params = array( self::META_POINTS );
 		$where  = array();
 
-		if ( null !== $min_points ) {
-			$where[]  = 'CAST(p.meta_value AS SIGNED) >= %d';
-			$params[] = $min_points;
-		}
+		// A contact whose score is 0 has nothing to rank on: left out unless the
+		// caller asks for a floor of their own, as the description promises.
+		$where[]  = 'CAST(p.meta_value AS SIGNED) >= %d';
+		$params[] = null !== $min_points ? $min_points : 1;
 
 		if ( $level_id > 0 ) {
 			$where[]  = 'l.meta_value = %s';
@@ -342,6 +354,32 @@ final class LeadScoringAbilities {
 
 		if ( ! is_array( $rows ) ) {
 			return array();
+		}
+
+		// The query above reads every scored contact on the site. Someone who
+		// may see only some contacts gets only those: names, emails and
+		// companies of the rest must not leave through a score list.
+		$scope = \DoubleScale\Core\Scope\OwnerScope::current();
+		if ( ! $scope->sees_all( 'contacts' ) && array() !== $rows ) {
+			$candidate_ids = array();
+			foreach ( $rows as $row ) {
+				$candidate_ids[] = (int) $row->id;
+			}
+
+			$visible = $scope->apply_contact_visibility( \DoubleScale\Modules\Contacts\Models\ContactModel::query() )
+				->whereIn( 'id', $candidate_ids )
+				->pluck( 'id' )
+				->all();
+			$visible = array_flip( array_map( 'intval', $visible ) );
+
+			$rows = array_values(
+				array_filter(
+					$rows,
+					static function ( $row ) use ( $visible ) {
+						return isset( $visible[ (int) $row->id ] );
+					}
+				)
+			);
 		}
 
 		$levels = self::level_names();

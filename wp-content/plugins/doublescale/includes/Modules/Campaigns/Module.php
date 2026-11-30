@@ -16,20 +16,30 @@ use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Abilities\ProvidesAbilities;
 use DoubleScale\Core\Constants\CampaignChannel;
 use DoubleScale\Modules\Campaigns\Abilities\CampaignAbilities;
+use DoubleScale\Modules\Campaigns\Abilities\EmailTemplateAbilities;
 use DoubleScale\Modules\Campaigns\Services\ChannelEngineRegistry;
 use DoubleScale\Core\Container;
 
 final class Module extends AbstractModule implements ProvidesAbilities {
 
 	/**
-	 * Read-only abilities for this module.
+	 * Abilities for this module: reads, plus the drafting tools that come with
+	 * DoubleScale Pro, which on a free site answer that Pro is needed
+	 * ({@see \DoubleScale\Core\Abilities\ProOnlyAbilities}).
 	 *
 	 * @since 1.0.0
 	 *
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return CampaignAbilities::definitions();
+		return array_merge(
+			CampaignAbilities::definitions(),
+			\DoubleScale\Core\Abilities\ProOnlyAbilities::definitions( 'campaigns' ),
+			array_intersect_key(
+				EmailTemplateAbilities::definitions(),
+				array_flip( array( 'doublescale/list-email-templates', 'doublescale/get-email-template' ) )
+			)
+		);
 	}
 
 	public function slug(): string {

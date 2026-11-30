@@ -45,6 +45,8 @@ class UpdateProjectStatus extends BaseProjectAction {
 		'project_overdue',
 		'project_comment_posted',
 		'project_converted_from_deal',
+		'project_tag_applied',
+		'project_tag_removed',
 	);
 
 	/**

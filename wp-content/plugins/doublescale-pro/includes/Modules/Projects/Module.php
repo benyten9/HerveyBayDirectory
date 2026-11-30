@@ -100,6 +100,7 @@ final class Module extends AbstractModule {
 			Rest\Controllers\RestPortalProjectController::class,
 			Rest\Controllers\RestPublicProjectController::class,
 			Rest\Controllers\RestProjectTeamController::class,
+			Rest\Controllers\RestProjectTagController::class,
 		);
 	}
 
@@ -111,6 +112,7 @@ final class Module extends AbstractModule {
 			Migrations\ProjectsTableProgressColumn::ensure();
 			Migrations\ProjectsTableBillingColumns::ensure();
 			Migrations\ProjectMembersTable::ensure();
+			Migrations\ProjectTagRelationshipTable::ensure();
 		};
 		if ( function_exists( 'doublescale_ensure_once' ) ) {
 			doublescale_ensure_once( 'pro_projects', DOUBLESCALE_PRO_VERSION, $checks );

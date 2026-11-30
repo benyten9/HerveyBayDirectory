@@ -47,6 +47,6 @@ final class BookingEvents {
 			return;
 		}
 
-		EventBus::dispatch( "booking.{$event}", $booking, $context );
+		EventBus::dispatch( "booking.{$event}", $booking, GuestSilence::apply( $event, $booking, $context ) );
 	}
 }

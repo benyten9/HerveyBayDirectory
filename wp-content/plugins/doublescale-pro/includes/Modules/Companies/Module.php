@@ -20,8 +20,25 @@ defined( 'ABSPATH' ) || exit;
 
 use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Container;
+use DoubleScale\Pro\Modules\Companies\Abilities\CompanyAbilities;
 
 final class Module extends AbstractModule {
+
+	/**
+	 * Company abilities for the WordPress Abilities API: list, read, create and
+	 * edit. Nothing deletes a company.
+	 *
+	 * The class names no interface from free: Pro can be updated before free,
+	 * and a free interface here would be a fatal on an older free. The
+	 * registrar finds this method by name instead.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public function abilities(): array {
+		return CompanyAbilities::definitions();
+	}
 
 	public function slug(): string {
 		return 'companies';

@@ -253,6 +253,11 @@ class RestGuestController extends RestController {
 		$kind     = $kind_map[ $activity->activity_type ] ?? 'event';
 		$data     = is_array( $activity->data ) ? $activity->data : array();
 
+		// Inline images are signed links stored in the message; sign them again.
+		if ( isset( $data['content'] ) && is_string( $data['content'] ) ) {
+			$data['content'] = ( new AttachmentService() )->refresh_body_links( $data['content'], (int) $activity->id );
+		}
+
 		$is_customer = $this->activity_is_customer_authored( $activity, $data, $customer_email );
 
 		// Resolve the `user` shown to the guest. We expose only the WP

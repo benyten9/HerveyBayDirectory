@@ -387,6 +387,112 @@ final class ProjectManager {
 			$like = '%' . str_replace( array( '%', '_' ), array( '\\%', '\\_' ), $filters['search'] ) . '%';
 			$query->where( 'title', 'LIKE', $like );
 		}
+		if ( ! empty( $filters['tag_ids'] ) && is_array( $filters['tag_ids'] ) && \DoubleScale\Pro\Modules\Projects\Models\ProjectModel::tags_ready() ) {
+			$tag_ids = array_values( array_filter( array_map( 'intval', $filters['tag_ids'] ) ) );
+			if ( $tag_ids ) {
+				global $wpdb;
+				$pivot = $wpdb->prefix . 'doublescale_project_tag_relationship';
+				$query->whereIn(
+					'id',
+					static function ( $q ) use ( $tag_ids, $pivot ) {
+						$q->select( 'project_id' )->from( $pivot )->whereIn( 'tag_id', $tag_ids );
+					}
+				);
+			}
+		}
+		if ( ! empty( $filters['cf'] ) && is_array( $filters['cf'] ) ) {
+			$this->apply_custom_field_filters( $query, $filters['cf'] );
+		}
+	}
+
+	/**
+	 * Custom field conditions on projects: `[ field_id => [ op, value ] ]`.
+	 *
+	 * Ops: is, is_not, contains, starts_with, is_empty, is_not_empty. Values
+	 * are compared as stored text (a multi-choice value is "a,b").
+	 *
+	 * @param mixed $query      Project query.
+	 * @param array $conditions Conditions keyed by custom field id.
+	 * @return void
+	 */
+	private function apply_custom_field_filters( $query, array $conditions ) {
+		global $wpdb;
+		// Subqueries are not prefixed by the query builder (only model tables are).
+		$table = $wpdb->prefix . 'doublescale_custom_field_relationship';
+
+		foreach ( $conditions as $field_id => $condition ) {
+			$field_id = (int) $field_id;
+			if ( $field_id <= 0 || ! is_array( $condition ) ) {
+				continue;
+			}
+			$op    = isset( $condition['op'] ) ? (string) $condition['op'] : 'is';
+			$value = isset( $condition['value'] ) && is_scalar( $condition['value'] ) ? trim( (string) $condition['value'] ) : '';
+
+			$values = static function ( $q ) use ( $field_id, $table ) {
+				$q->select( 'entity_id' )->from( $table )
+					->where( 'entity_type', 'project' )
+					->where( 'custom_field_id', $field_id );
+			};
+			$like = str_replace( array( '\\', '%', '_' ), array( '\\\\', '\\%', '\\_' ), $value );
+
+			switch ( $op ) {
+				case 'is_empty':
+					$query->whereNotIn(
+						'id',
+						static function ( $q ) use ( $values ) {
+							$values( $q );
+							$q->whereNotNull( 'value' )->where( 'value', '<>', '' );
+						}
+					);
+					break;
+				case 'is_not_empty':
+					$query->whereIn(
+						'id',
+						static function ( $q ) use ( $values ) {
+							$values( $q );
+							$q->whereNotNull( 'value' )->where( 'value', '<>', '' );
+						}
+					);
+					break;
+				case 'is_not':
+					if ( '' === $value ) {
+						break;
+					}
+					$query->whereNotIn(
+						'id',
+						static function ( $q ) use ( $values, $value ) {
+							$values( $q );
+							$q->where( 'value', $value );
+						}
+					);
+					break;
+				case 'contains':
+				case 'starts_with':
+					if ( '' === $value ) {
+						break;
+					}
+					$pattern = 'contains' === $op ? '%' . $like . '%' : $like . '%';
+					$query->whereIn(
+						'id',
+						static function ( $q ) use ( $values, $pattern ) {
+							$values( $q );
+							$q->where( 'value', 'LIKE', $pattern );
+						}
+					);
+					break;
+				default: // is
+					if ( '' === $value ) {
+						break;
+					}
+					$query->whereIn(
+						'id',
+						static function ( $q ) use ( $values, $value ) {
+							$values( $q );
+							$q->where( 'value', $value );
+						}
+					);
+			}
+		}
 	}
 
 	/**
@@ -452,6 +558,7 @@ final class ProjectManager {
 		$statuses = ProjectStatusModel::orderBy( 'position' )->get();
 		$projects = $this->get_projects_with_filters( $filters );
 		$members  = ProjectTeam::members_for_projects( $projects->pluck( 'id' )->all() );
+		\DoubleScale\Pro\Modules\Projects\Models\ProjectTagModel::prime_for_projects( $projects->pluck( 'id' )->all() );
 
 		$grouped = array();
 		foreach ( $statuses as $status ) {
@@ -492,7 +599,11 @@ final class ProjectManager {
 	 */
 	private function shape_project_for_board( ProjectModel $project, array $member_ids ) {
 		return ProjectShaper::apply_viewer(
-			array_merge( $project->toArray(), ProjectShaper::public_url_fields( $project ) ),
+			array_merge(
+				$project->toArray(),
+				ProjectShaper::public_url_fields( $project ),
+				array( 'tags' => \DoubleScale\Pro\Modules\Projects\Models\ProjectTagModel::for_project( (int) $project->id ) )
+			),
 			$project,
 			Capabilities::project_permissions( $project ),
 			$member_ids

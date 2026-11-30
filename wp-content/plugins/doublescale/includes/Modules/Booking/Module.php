@@ -16,6 +16,7 @@ defined( 'ABSPATH' ) || exit;
 use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Abilities\ProvidesAbilities;
 use DoubleScale\Modules\Booking\Abilities\BookingAbilities;
+use DoubleScale\Modules\Booking\Abilities\BookingWriteAbilities;
 use DoubleScale\Core\Container;
 use DoubleScale\Core\Services\ShortcodePageProvisioner;
 use DoubleScale\Admin\AdminLoader;
@@ -31,7 +32,7 @@ final class Module extends AbstractModule implements ProvidesAbilities {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return BookingAbilities::definitions();
+		return array_merge( BookingAbilities::definitions(), BookingWriteAbilities::definitions() );
 	}
 
 	public function slug(): string {

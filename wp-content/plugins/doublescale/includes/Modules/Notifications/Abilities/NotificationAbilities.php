@@ -78,6 +78,13 @@ final class NotificationAbilities {
 				'description'      => __( 'How many unread notifications you have, broken down by category. Use this for "anything I need to look at" before listing them all.', 'doublescale' ),
 				'category'         => AbilityCategories::CORE,
 				'permission'       => $permission,
+				// Declared even though it takes nothing: an ability with no
+				// input schema is refused when a client sends an empty
+				// arguments object, which is what MCP clients do.
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => new \stdClass(),
+				),
 				'execute_callback' => array( self::class, 'get_notification_summary' ),
 			),
 

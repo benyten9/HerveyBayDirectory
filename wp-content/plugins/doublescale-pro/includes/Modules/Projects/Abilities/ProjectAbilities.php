@@ -136,6 +136,7 @@ final class ProjectAbilities {
 							'description' => 'Client this project is for.',
 						),
 						'budget'      => array(
+							'minimum'     => 0,
 							'type'        => 'number',
 							'description' => 'Project budget.',
 						),
@@ -183,6 +184,7 @@ final class ProjectAbilities {
 							'description' => 'New description.',
 						),
 						'budget'      => array(
+							'minimum'     => 0,
 							'type'        => 'number',
 							'description' => 'New budget.',
 						),
@@ -284,6 +286,7 @@ final class ProjectAbilities {
 		$invalid = AbilityInput::first_error(
 			array(
 				AbilityInput::required( $input, array( 'title', 'status_id' ) ),
+				self::blank_title( $input ),
 				AbilityInput::id( $input['status_id'] ?? null, 'status_id' ),
 				AbilityInput::id( $input['contact_id'] ?? null, 'contact_id' ),
 				AbilityInput::date( $input['due_date'] ?? null, 'due_date' ),
@@ -299,7 +302,7 @@ final class ProjectAbilities {
 		}
 
 		if ( ! empty( $input['contact_id'] )
-			&& ContactModel::query()->where( 'id', (int) $input['contact_id'] )->count() < 1 ) {
+			&& \DoubleScale\Core\Scope\OwnerScope::current()->apply_contact_visibility( ContactModel::query() )->where( 'id', (int) $input['contact_id'] )->count() < 1 ) {
 			return AbilityResult::not_found(
 				sprintf(
 					/* translators: %d: contact id */
@@ -310,9 +313,10 @@ final class ProjectAbilities {
 		}
 
 		$data = array(
-			'title'       => (string) $input['title'],
+			'title'       => sanitize_text_field( (string) $input['title'] ),
 			'status_id'   => (int) $input['status_id'],
-			'description' => isset( $input['description'] ) ? (string) $input['description'] : '',
+			// Shown as HTML, on the share link too: the same cleaning as the screen.
+			'description' => isset( $input['description'] ) ? wp_kses_post( (string) $input['description'] ) : '',
 			'owner_id'    => get_current_user_id(),
 		);
 
@@ -357,6 +361,7 @@ final class ProjectAbilities {
 				AbilityInput::required( $input, array( 'id' ) ),
 				AbilityInput::id( $input['id'] ?? null, 'id' ),
 				AbilityInput::id( $input['status_id'] ?? null, 'status_id' ),
+				self::blank_title( $input ),
 				AbilityInput::date( $input['due_date'] ?? null, 'due_date' ),
 			)
 		);
@@ -392,6 +397,12 @@ final class ProjectAbilities {
 				$data[ $field ] = (string) $input[ $field ];
 			}
 		}
+		if ( isset( $data['title'] ) ) {
+			$data['title'] = sanitize_text_field( $data['title'] );
+		}
+		if ( isset( $data['description'] ) ) {
+			$data['description'] = wp_kses_post( $data['description'] );
+		}
 		if ( isset( $input['status_id'] ) ) {
 			$data['status_id'] = (int) $input['status_id'];
 		}
@@ -422,6 +433,20 @@ final class ProjectAbilities {
 			'project_id' => (int) $project->id,
 			'changed'    => array_keys( $data ),
 		);
+	}
+
+	/**
+	 * A title that would be saved as nothing, or as bare markup.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param array<string, mixed> $input Tool input.
+	 * @return \WP_Error|null
+	 */
+	private static function blank_title( array $input ): ?\WP_Error {
+		return method_exists( AbilityInput::class, 'visible_text' )
+			? AbilityInput::visible_text( $input['title'] ?? null, 'title' )
+			: null;
 	}
 
 	/**
@@ -497,7 +522,7 @@ final class ProjectAbilities {
 
 		$search = isset( $input['search'] ) ? trim( (string) $input['search'] ) : '';
 		if ( '' !== $search ) {
-			$query->where( 'title', 'LIKE', '%' . $search . '%' );
+			$query->where( 'title', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( $search ) . '%' );
 		}
 
 		// Applied last so no caller filter can widen it.
@@ -550,7 +575,7 @@ final class ProjectAbilities {
 
 		$me = get_current_user_id();
 		if ( ! self::sees_all() && (int) $project->owner_id !== $me && ! ProjectTeam::is_member( (int) $project->id, $me ) ) {
-			return AbilityResult::forbidden( __( 'This project is not assigned to you, and you are not on its team.', 'doublescale' ) );
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 		}
 
 		$data = self::shape_project( $project );

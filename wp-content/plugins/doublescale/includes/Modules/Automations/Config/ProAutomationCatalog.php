@@ -32,6 +32,8 @@ return array(
 		\DoubleScale\Pro\Modules\Automations\Triggers\Project\ProjectOverdue::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Project\ProjectCommentPosted::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Project\ProjectConvertedFromDeal::class,
+		\DoubleScale\Pro\Modules\Automations\Triggers\Project\ProjectTagsApplied::class,
+		\DoubleScale\Pro\Modules\Automations\Triggers\Project\ProjectTagsRemoved::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Edd\NewOrderSuccess::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Learndash\CourseCompleted::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Learndash\LessonCompleted::class,

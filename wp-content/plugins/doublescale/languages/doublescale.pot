@@ -2,7 +2,7 @@
 # This file is distributed under the same license as the DoubleScale plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: DoubleScale 1.11.0\n"
+"Project-Id-Version: DoubleScale 1.11.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/doublescale/\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -132,6 +132,9 @@ msgstr ""
 msgid "%1$s: %2$s"
 msgstr ""
 
+msgid "%1$s: step %2$s is not an editable step of this automation. Call get-automation for its step ids."
+msgstr ""
+
 msgid "%1$s and %2$d more"
 msgid_plural "%1$s and %2$d more"
 msgstr[0] ""
@@ -179,6 +182,9 @@ msgstr ""
 msgid "%1$s has been marked as bounced. Reason: %2$s"
 msgstr ""
 
+msgid "%1$s has unknown keys: %2$s. Accepted keys: %3$s."
+msgstr ""
+
 msgid "%1$s is too large. Each file must be under %2$s."
 msgstr ""
 
@@ -221,7 +227,13 @@ msgstr ""
 msgid "%1$s must be at most %2$s"
 msgstr ""
 
+msgid "%1$s must be between %2$d and %3$d characters (you sent %4$d)."
+msgstr ""
+
 msgid "%1$s must be one of: %2$s"
+msgstr ""
+
+msgid "%1$s must not be after %2$s."
 msgstr ""
 
 msgid "%1$s of %2$s"
@@ -865,6 +877,9 @@ msgstr ""
 msgid "%s is now a top-level category"
 msgstr ""
 
+msgid "%s is only markup, which is removed; give plain text."
+msgstr ""
+
 msgid "%s is required"
 msgstr ""
 
@@ -919,6 +934,9 @@ msgstr ""
 msgid "%s must be a list of record ids."
 msgstr ""
 
+msgid "%s must be a phone number: digits, optionally with +, spaces, dashes, dots or brackets (5 to 15 digits)."
+msgstr ""
+
 msgid "%s must be a positive record id."
 msgstr ""
 
@@ -931,7 +949,13 @@ msgstr ""
 msgid "%s must contain positive integer ids."
 msgstr ""
 
+msgid "%s must not be before the document date."
+msgstr ""
+
 msgid "%s name reset"
+msgstr ""
+
+msgid "%s needs some plain text; spaces and markup are removed."
 msgstr ""
 
 msgid "%s not found."
@@ -1282,6 +1306,9 @@ msgstr ""
 msgid "About you"
 msgstr ""
 
+msgid "A campaign, an automation or a sent message uses this template, so changing it here is not allowed. Create a new template instead."
+msgstr ""
+
 msgid "A card in a corner. The page stays usable."
 msgstr ""
 
@@ -1319,6 +1346,15 @@ msgid "Accept payments and manage subscriptions through Stripe."
 msgstr ""
 
 msgid "Accept PayPal payments for invoices. Configure sandbox or live REST app credentials."
+msgstr ""
+
+msgid "accepts at most %d ids."
+msgstr ""
+
+msgid "accepts at most %d steps per call."
+msgstr ""
+
+msgid "accepts at most 25 changes per call."
 msgstr ""
 
 msgid "Accept Square payments for invoices. Configure sandbox or production access token and location."
@@ -1375,10 +1411,10 @@ msgstr ""
 msgid "Account id already exists"
 msgstr ""
 
-msgid "Account Name"
+msgid "Account name"
 msgstr ""
 
-msgid "Account name"
+msgid "Account Name"
 msgstr ""
 
 msgid "Account name is missing."
@@ -1418,6 +1454,9 @@ msgid "A clear week ahead"
 msgstr ""
 
 msgid "A client removed a file"
+msgstr ""
+
+msgid "A client with two projects goes through it twice, once for each. The same project never runs it again."
 msgstr ""
 
 msgid "A company that already exists (same name or website) is only joined by a visitor signed in as that contact, never as its main contact. Otherwise the submission shows the match for your team to check."
@@ -1558,10 +1597,10 @@ msgstr ""
 msgid "Activate DoubleScale Pro to preview SMS campaign templates."
 msgstr ""
 
-msgid "Activate license"
+msgid "Activate License"
 msgstr ""
 
-msgid "Activate License"
+msgid "Activate license"
 msgstr ""
 
 msgid "Activate Pro Addon"
@@ -1888,10 +1927,10 @@ msgstr ""
 msgid "Added to a list u2192 send a sequence"
 msgstr ""
 
-msgid "Add field"
+msgid "Add Field"
 msgstr ""
 
-msgid "Add Field"
+msgid "Add field"
 msgstr ""
 
 msgid "Add Filter"
@@ -1987,10 +2026,10 @@ msgstr ""
 msgid "Add New Team Member"
 msgstr ""
 
-msgid "Add note"
+msgid "Add Note"
 msgstr ""
 
-msgid "Add Note"
+msgid "Add note"
 msgstr ""
 
 msgid "Add notes to contacts in bulk"
@@ -2068,10 +2107,10 @@ msgstr ""
 msgid "Address line 1 of the contact."
 msgstr ""
 
-msgid "Address Line 2"
+msgid "Address line 2"
 msgstr ""
 
-msgid "Address line 2"
+msgid "Address Line 2"
 msgstr ""
 
 msgid "Address line 2 of the contact."
@@ -2119,10 +2158,10 @@ msgstr ""
 msgid "Add Tag"
 msgstr ""
 
-msgid "Add tags"
+msgid "Add Tags"
 msgstr ""
 
-msgid "Add Tags"
+msgid "Add tags"
 msgstr ""
 
 msgid "Add Tags on Cart Abandoned"
@@ -2191,10 +2230,10 @@ msgstr ""
 msgid "Add To Lists"
 msgstr ""
 
-msgid "Add to lists"
+msgid "Add to Lists"
 msgstr ""
 
-msgid "Add to Lists"
+msgid "Add to lists"
 msgstr ""
 
 msgid "Add to wp-config.php"
@@ -2278,10 +2317,10 @@ msgstr ""
 msgid "Advanced filter builder across contacts, deals & other lists"
 msgstr ""
 
-msgid "Advanced Filters"
+msgid "Advanced filters"
 msgstr ""
 
-msgid "Advanced filters"
+msgid "Advanced Filters"
 msgstr ""
 
 msgid "Advanced reporting, dashboards, and revenue analytics."
@@ -2402,6 +2441,9 @@ msgid "Agents see only their own (default)"
 msgstr ""
 
 msgid "Agents see the contacts they own, contacts shared with them, and unassigned ones they can claim. They export or delete only their own. Managers still see everything."
+msgstr ""
+
+msgid "agent_user_id must be a team member who works on tickets."
 msgstr ""
 
 msgid "ago"
@@ -2799,13 +2841,13 @@ msgstr ""
 msgid "An automation added an internal note"
 msgstr ""
 
-msgid "and"
-msgstr ""
-
 msgid "And"
 msgstr ""
 
 msgid "AND"
+msgstr ""
+
+msgid "and"
 msgstr ""
 
 msgid " and "
@@ -2875,6 +2917,9 @@ msgid "An invitee"
 msgstr ""
 
 msgid "Announcements"
+msgstr ""
+
+msgid "Another %1$s (id %2$d) already has that name."
 msgstr ""
 
 msgid "Another field uses this key; it will get a number added."
@@ -3045,10 +3090,10 @@ msgstr ""
 msgid "API Error"
 msgstr ""
 
-msgid "Api Key"
+msgid "API key"
 msgstr ""
 
-msgid "API key"
+msgid "Api Key"
 msgstr ""
 
 msgid "API key (optional for Ollama/local)"
@@ -3315,10 +3360,10 @@ msgstr ""
 msgid "Arrow buttons"
 msgstr ""
 
-msgid "Article"
+msgid "article"
 msgstr ""
 
-msgid "article"
+msgid "Article"
 msgstr ""
 
 msgid "Article not found"
@@ -3490,6 +3535,9 @@ msgid "A team calendar must have at least one member."
 msgstr ""
 
 msgid "A team member is a Manager or an Agent in all of their modules, not a mix."
+msgstr ""
+
+msgid "A template with this name is already saved (id %d). Choose another name."
 msgstr ""
 
 msgid "A ticked box records the contact’s opt-in for this channel."
@@ -3822,10 +3870,10 @@ msgstr ""
 msgid "Automation Manager"
 msgstr ""
 
-msgid "Automation name"
+msgid "Automation Name"
 msgstr ""
 
-msgid "Automation Name"
+msgid "Automation name"
 msgstr ""
 
 msgid "Automation name is required"
@@ -4005,6 +4053,9 @@ msgstr ""
 msgid "Aws Verify Identity Error"
 msgstr ""
 
+msgid "a Zapier subscription to this booking event"
+msgstr ""
+
 msgid "A Zap is one sentence: when something happens in one app, do something in another. The first half is the trigger, the second is the action."
 msgstr ""
 
@@ -4020,10 +4071,10 @@ msgstr ""
 msgid "Background"
 msgstr ""
 
-msgid "Background color"
+msgid "Background Color"
 msgstr ""
 
-msgid "Background Color"
+msgid "Background color"
 msgstr ""
 
 msgid "Background colour"
@@ -4302,13 +4353,16 @@ msgstr ""
 msgid "Book a demo"
 msgstr ""
 
+msgid "Book a free time of a one-to-one or group booking type for an existing contact. The time must be one get-availability offers. The guest is NOT told unless notify_guest is true; the host is notified as usual. The booking is confirmed straight away and no payment is collected."
+msgstr ""
+
 msgid "Book again"
 msgstr ""
 
-msgid "Book a Meeting"
+msgid "Book a meeting"
 msgstr ""
 
-msgid "Book a meeting"
+msgid "Book a Meeting"
 msgstr ""
 
 msgid "booked"
@@ -4350,10 +4404,10 @@ msgstr ""
 msgid "Booking Cancellation"
 msgstr ""
 
-msgid "Booking cancelled"
+msgid "Booking Cancelled"
 msgstr ""
 
-msgid "Booking Cancelled"
+msgid "Booking cancelled"
 msgstr ""
 
 msgid "Booking cancelled: %s"
@@ -4416,10 +4470,10 @@ msgstr ""
 msgid "Booking deleted successfully"
 msgstr ""
 
-msgid "Booking Details"
+msgid "Booking details"
 msgstr ""
 
-msgid "Booking details"
+msgid "Booking Details"
 msgstr ""
 
 msgid "Booking Details URL"
@@ -4518,10 +4572,10 @@ msgstr ""
 msgid "Booking Questions"
 msgstr ""
 
-msgid "Booking rejected"
+msgid "Booking Rejected"
 msgstr ""
 
-msgid "Booking Rejected"
+msgid "Booking rejected"
 msgstr ""
 
 msgid "Booking rejected by Host"
@@ -4536,10 +4590,10 @@ msgstr ""
 msgid "Booking Request"
 msgstr ""
 
-msgid "Booking rescheduled"
+msgid "Booking Rescheduled"
 msgstr ""
 
-msgid "Booking Rescheduled"
+msgid "Booking rescheduled"
 msgstr ""
 
 msgid "Booking rescheduled by Attendee"
@@ -4653,10 +4707,10 @@ msgstr ""
 msgid "Bottom"
 msgstr ""
 
-msgid "Bottom left"
+msgid "Bottom Left"
 msgstr ""
 
-msgid "Bottom Left"
+msgid "Bottom left"
 msgstr ""
 
 msgid "Bottom of the page"
@@ -5072,10 +5126,10 @@ msgstr ""
 msgid "Call updated successfully"
 msgstr ""
 
-msgid "campaign"
+msgid "Campaign"
 msgstr ""
 
-msgid "Campaign"
+msgid "campaign"
 msgstr ""
 
 msgid "Campaign #%d"
@@ -5168,10 +5222,10 @@ msgstr ""
 msgid "Campaign Manager"
 msgstr ""
 
-msgid "Campaign name"
+msgid "Campaign Name"
 msgstr ""
 
-msgid "Campaign Name"
+msgid "Campaign name"
 msgstr ""
 
 msgid "Campaign name is required"
@@ -5198,13 +5252,13 @@ msgstr ""
 msgid "Campaign renamed."
 msgstr ""
 
-msgid "campaigns"
-msgstr ""
-
 msgid "Campaigns"
 msgstr ""
 
-msgid "Campaigns and automation workflows, read-only — nothing here sends or runs."
+msgid "campaigns"
+msgstr ""
+
+msgid "Campaigns and automation workflows. Agents can read them and save drafts; nothing here sends or runs."
 msgstr ""
 
 msgid "Campaign Scheduled"
@@ -5232,6 +5286,9 @@ msgid "Campaign type mismatch detected."
 msgstr ""
 
 msgid "Cancel"
+msgstr ""
+
+msgid "Cancel a booking"
 msgstr ""
 
 msgid "Cancel Booking"
@@ -5265,6 +5322,9 @@ msgid "Cancelling..."
 msgstr ""
 
 msgid "Cancelling…"
+msgstr ""
+
+msgid "Cancel one booking and free its time. This cannot be undone. The guest is NOT told unless notify_guest is true. A guest already invited through a connected external calendar may still hear from that calendar."
 msgstr ""
 
 msgid "Cancel Schedule"
@@ -5381,6 +5441,9 @@ msgstr ""
 msgid "Cannot save provider account"
 msgstr ""
 
+msgid "cannot set %s. The sender of an email is checked by a person in DoubleScale; leave it out."
+msgstr ""
+
 msgid "Cannot transition from %1$s to %2$s"
 msgstr ""
 
@@ -5414,10 +5477,10 @@ msgstr ""
 msgid "Capture leads from your website straight into your CRM."
 msgstr ""
 
-msgid "card"
+msgid "Card"
 msgstr ""
 
-msgid "Card"
+msgid "card"
 msgstr ""
 
 msgid "Card %d image"
@@ -5525,10 +5588,34 @@ msgstr ""
 msgid "Change address"
 msgstr ""
 
+msgid "Change a draft automation workflow."
+msgstr ""
+
+msgid "Change a draft email campaign, block by block."
+msgstr ""
+
+msgid "Change a help-center article that is still a DRAFT: pass only what changes. A published article cannot be changed from here; a person edits it in the help center. Tell the user it is still a draft."
+msgstr ""
+
+msgid "Change an automation draft"
+msgstr ""
+
+msgid "Change an automation that is still a DRAFT: rename it, change the trigger settings, add steps at the end (append_steps), or change the settings of an existing step (update_steps). Refuses an automation that is active, paused or inactive: those are edited by a person in the app. Cannot activate, reorder or remove anything."
+msgstr ""
+
+msgid "Change an email campaign draft"
+msgstr ""
+
+msgid "Change an email template"
+msgstr ""
+
 msgid "Change an invoice's due date, client note, or terms. Line items, discounts, and totals cannot be changed here — editing those alters what the customer owes, so it stays a human decision in the invoice editor. This tool never sends anything."
 msgstr ""
 
 msgid "Change a proposal's subject, expiry date, or terms. Line items, discounts, and totals cannot be changed here — editing those alters what is being quoted. This tool never sends anything."
+msgstr ""
+
+msgid "Change a saved email template."
 msgstr ""
 
 msgid "Change a ticket's status, priority, or assigned agent. Reassigning notifies the new agent. The ticket title and the customer it belongs to are deliberately not editable here."
@@ -5561,10 +5648,10 @@ msgstr ""
 msgid "Change name, phone, or company on many contacts in one call. Email and subscription status are not editable here. Provide exactly one of: contacts (per-row objects), contact_ids, or filter. With contact_ids or filter, the patch fields apply to every match. Set dry_run to preview the match count without writing. Rows are processed independently — some may succeed while others fail. Check errors before reporting success."
 msgstr ""
 
-msgid "Change owner"
+msgid "Change Owner"
 msgstr ""
 
-msgid "Change Owner"
+msgid "Change owner"
 msgstr ""
 
 msgid "Change profile image"
@@ -5586,6 +5673,18 @@ msgid "Change template"
 msgstr ""
 
 msgid "Change the address"
+msgstr ""
+
+msgid "Change the name, subject, body, preview text or audience of an email campaign that is still a DRAFT. Refuses a campaign that is scheduled, sending, sent, paused, automated or a sequence: those are changed by a person in the app. A new body replaces the whole message, so it is refused for a campaign designed with several blocks in the email builder. This tool never sends or schedules. Giving any audience field replaces the whole audience."
+msgstr ""
+
+msgid "Change the name, subject, preview text or body of a saved email template that NOTHING uses yet (no campaign, automation or sent message). Pass only what changes. A new body replaces the whole message, so it is refused for a template designed with several blocks. It sends nothing."
+msgstr ""
+
+msgid "Change the name of an existing private list. Contacts stay on it and campaigns that use it keep working, because they refer to its id. Refused when another list already has that name. A public list (one shown to subscribers) is refused: its name is what visitors read, so rename it in DoubleScale."
+msgstr ""
+
+msgid "Change the name of an existing tag. Contacts keep the tag and campaigns and automations that use it keep working, because they refer to its id. Refused when another tag already has that name. Only the name changes: nothing is deleted or merged."
 msgstr ""
 
 msgid "Change the order of the messages"
@@ -5862,6 +5961,9 @@ msgid "Choose contacts"
 msgstr ""
 
 msgid "Choose either one general role (CRM Manager or CRM Agent) or module roles, not both."
+msgstr ""
+
+msgid "Choose either to_all_subscribers or specific list_ids/tag_ids, not both."
 msgstr ""
 
 msgid "Choose every update, a daily summary or no email."
@@ -6397,6 +6499,9 @@ msgstr ""
 msgid "Comes with DoubleScale Pro."
 msgstr ""
 
+msgid "Coming in a DoubleScale Pro update. %s The DoubleScale Pro version on this site does not include it yet: it does nothing and says so. Tell the user it arrives with a Pro update, and do not attempt the job another way."
+msgstr ""
+
 msgid "Coming Soon"
 msgstr ""
 
@@ -6463,10 +6568,10 @@ msgstr ""
 msgid "Company address on PDFs and receipts"
 msgstr ""
 
-msgid "Company name"
+msgid "Company Name"
 msgstr ""
 
-msgid "Company Name"
+msgid "Company name"
 msgstr ""
 
 msgid "Company News"
@@ -6481,10 +6586,10 @@ msgstr ""
 msgid "Company pages with people, activity and records"
 msgstr ""
 
-msgid "Company registration number"
+msgid "Company Registration Number"
 msgstr ""
 
-msgid "Company Registration Number"
+msgid "Company registration number"
 msgstr ""
 
 msgid "Company registration number."
@@ -6493,10 +6598,10 @@ msgstr ""
 msgid "Complete"
 msgstr ""
 
-msgid "completed"
+msgid "Completed"
 msgstr ""
 
-msgid "Completed"
+msgid "completed"
 msgstr ""
 
 msgid "Completed Successfully!"
@@ -6811,10 +6916,10 @@ msgstr ""
 msgid "Connection ID"
 msgstr ""
 
-msgid "Connection Name"
+msgid "Connection name"
 msgstr ""
 
-msgid "Connection name"
+msgid "Connection Name"
 msgstr ""
 
 msgid "Connection name: %s"
@@ -7075,10 +7180,10 @@ msgstr ""
 msgid "Contact Profile settings help you organize and manage imported contacts efficiently. Assign contacts to lists for targeted campaigns, add tags for segmentation, set their subscription status, and control how duplicate contacts are handled. These settings ensure your contacts are properly categorized from the moment they enter your CRM."
 msgstr ""
 
-msgid "contacts"
+msgid "Contacts"
 msgstr ""
 
-msgid "Contacts"
+msgid "contacts"
 msgstr ""
 
 msgid "Contacts & CRM Insights"
@@ -7435,10 +7540,10 @@ msgstr ""
 msgid "Copy Client ID and Client Secret"
 msgstr ""
 
-msgid "Copy Link"
+msgid "Copy link"
 msgstr ""
 
-msgid "Copy link"
+msgid "Copy Link"
 msgstr ""
 
 msgid "Copy merge tag"
@@ -7840,7 +7945,16 @@ msgstr ""
 msgid "Create a contact"
 msgstr ""
 
+msgid "Create a contact list, or return the existing one if a list with that name already exists (created is false then). A new list is private: it does not appear on the public subscription preferences page until a person makes it public in DoubleScale. Lists cannot be deleted from here; use rename-list to rename one."
+msgstr ""
+
+msgid "Create a contact tag, or return the existing one if a tag with that name already exists (created is false then). Use the returned id with add-contact-tags or as a campaign audience. Tags cannot be deleted from here; use rename-tag to rename one."
+msgstr ""
+
 msgid "Create a contract type to get started"
+msgstr ""
+
+msgid "Create a DRAFT help-center article. It is not published and no customer can see it. A person reviews it in the help center and publishes it. Tell the user it is a draft."
 msgstr ""
 
 msgid "Create a draft invoice"
@@ -7861,10 +7975,19 @@ msgstr ""
 msgid "Create a form"
 msgstr ""
 
+msgid "Create a form draft"
+msgstr ""
+
+msgid "Create a help article draft"
+msgstr ""
+
 msgid "Create a key above to get a ready-to-paste snippet."
 msgstr ""
 
 msgid "Create a key below to connect an AI agent to DoubleScale as you. It carries your own permissions — an agent using it sees exactly the records you can see, and nothing more."
+msgstr ""
+
+msgid "Create a list"
 msgstr ""
 
 msgid "Create a Loops API key and the transactional ID from your Loops workspace, then save as a new provider account."
@@ -7897,6 +8020,15 @@ msgstr ""
 msgid "Create an API key with full access to read forms and manage webhooks."
 msgstr ""
 
+msgid "Create a native DoubleScale form saved INACTIVE: it is not shown on any page and takes no submissions until a person turns it on in the form builder. Tell the user it is a draft. Fields are optional; the default form is used when none are given."
+msgstr ""
+
+msgid "Create an automation as a DRAFT. A draft does not run: no contact is enrolled and no step happens until a person opens it in DoubleScale, reviews it, and activates it there. This tool cannot activate an automation. Tell the user it was saved as a draft. Call list-automation-triggers and list-automation-actions first for valid keys and settings. Steps run in the order given."
+msgstr ""
+
+msgid "Create an automation draft"
+msgstr ""
+
 msgid "Create and approve templates in your Meta Business Suite. Approved templates appear in the list above automatically once WhatsApp is connected in Settings → WhatsApp."
 msgstr ""
 
@@ -7919,6 +8051,15 @@ msgid "Create and update CRM tasks"
 msgstr ""
 
 msgid "Create and update projects"
+msgstr ""
+
+msgid "Create an email campaign as a DRAFT. It is never sent and never scheduled by this tool: the campaign stays a draft until a person opens it in DoubleScale, reviews it, and sends or schedules it there. Tell the user it was saved as a draft. Give the audience as list_ids and/or tag_ids (or set to_all_subscribers on purpose). The sender name and address come from the site defaults and are checked in the app. The body is a simple HTML fragment (paragraphs, headings, lists, links, images, bold and italic, inline styles) and may use merge tags such as {{contact:first_name}}, and should include an unsubscribe link written exactly as <a href=\"{{contact:unsubscribe_link}}\">Unsubscribe</a>. It is saved as one text block that the user can edit in the email builder; style blocks and scripts are removed."
+msgstr ""
+
+msgid "Create an email campaign draft"
+msgstr ""
+
+msgid "Create an email template"
 msgstr ""
 
 msgid "Create an email template to get started with your campaign."
@@ -7948,6 +8089,9 @@ msgstr ""
 msgid "Create an invoice to bill this contact."
 msgstr ""
 
+msgid "Create an SMS campaign draft"
+msgstr ""
+
 msgid "Create API key"
 msgstr ""
 
@@ -7958,6 +8102,9 @@ msgid "Create a proposal to send pricing and terms to this contact."
 msgstr ""
 
 msgid "Create a support ticket"
+msgstr ""
+
+msgid "Create a tag"
 msgstr ""
 
 msgid "Create a tag with a unique name, for example trigger_run_welcome_sequence."
@@ -7984,6 +8131,9 @@ msgstr ""
 msgid "Create Availability"
 msgstr ""
 
+msgid "Create a WhatsApp campaign draft"
+msgstr ""
+
 msgid "Create a WordPress page with the [doublescale_invoice] shortcode before sending invoices."
 msgstr ""
 
@@ -7996,10 +8146,10 @@ msgstr ""
 msgid "Create campaign"
 msgstr ""
 
-msgid "Create contact"
+msgid "Create Contact"
 msgstr ""
 
-msgid "Create Contact"
+msgid "Create contact"
 msgstr ""
 
 msgid "Create Contact, Add Deal, Add Tags …"
@@ -8020,13 +8170,16 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
-msgid "Created At"
-msgstr ""
-
 msgid "Created at"
 msgstr ""
 
+msgid "Created At"
+msgstr ""
+
 msgid "Create Date"
+msgstr ""
+
+msgid "Created by an AI agent"
 msgstr ""
 
 msgid "Created by this submission"
@@ -8197,10 +8350,10 @@ msgstr ""
 msgid "Credentials were stored in the vault. Go to the last step and press “Save connection” to store this SMTP connection."
 msgstr ""
 
-msgid "Credit Note"
+msgid "Credit note"
 msgstr ""
 
-msgid "Credit note"
+msgid "Credit Note"
 msgstr ""
 
 msgid "Credit note %s"
@@ -8224,10 +8377,10 @@ msgstr ""
 msgid "Credit Note Reports"
 msgstr ""
 
-msgid "Credit Notes"
+msgid "Credit notes"
 msgstr ""
 
-msgid "Credit notes"
+msgid "Credit Notes"
 msgstr ""
 
 msgid "Credit notes and refunds"
@@ -8338,10 +8491,10 @@ msgstr ""
 msgid "Cursor: process contacts with an ID greater than this."
 msgstr ""
 
-msgid "custom"
+msgid "Custom"
 msgstr ""
 
-msgid "Custom"
+msgid "custom"
 msgstr ""
 
 msgid "Custom \"My Reports\""
@@ -8488,10 +8641,10 @@ msgstr ""
 msgid "Customize the email notifications sent to attendees and organizers"
 msgstr ""
 
-msgid "Custom location"
+msgid "Custom Location"
 msgstr ""
 
-msgid "Custom Location"
+msgid "Custom location"
 msgstr ""
 
 msgid "Custom message"
@@ -8608,6 +8761,9 @@ msgstr ""
 msgid "Date the object was last modified."
 msgstr ""
 
+msgid "date_from must not be after date_to."
+msgstr ""
+
 msgid "day"
 msgstr ""
 
@@ -8647,10 +8803,10 @@ msgstr ""
 msgid "Days Before"
 msgstr ""
 
-msgid "dd / mm / yyyy"
+msgid "DD/MM/YYYY"
 msgstr ""
 
-msgid "DD/MM/YYYY"
+msgid "dd / mm / yyyy"
 msgstr ""
 
 msgid "Deactivate"
@@ -8740,10 +8896,10 @@ msgstr ""
 msgid "Deals in this stage count as won."
 msgstr ""
 
-msgid "Deal Source Analysis"
+msgid "Deal source analysis"
 msgstr ""
 
-msgid "Deal source analysis"
+msgid "Deal Source Analysis"
 msgstr ""
 
 msgid "Deal Stage Changed"
@@ -8797,10 +8953,10 @@ msgstr ""
 msgid "Decline"
 msgstr ""
 
-msgid "Declined"
+msgid "declined"
 msgstr ""
 
-msgid "declined"
+msgid "Declined"
 msgstr ""
 
 msgid "Declined on %s"
@@ -8836,25 +8992,25 @@ msgstr ""
 msgid "Default calendar updated successfully"
 msgstr ""
 
-msgid "Default Connection"
+msgid "Default connection"
 msgstr ""
 
-msgid "Default connection"
+msgid "Default Connection"
 msgstr ""
 
 msgid "Default country"
 msgstr ""
 
-msgid "Default Country Code"
-msgstr ""
-
 msgid "Default country Code"
 msgstr ""
 
-msgid "Default currency"
+msgid "Default Country Code"
 msgstr ""
 
 msgid "Default Currency"
+msgstr ""
+
+msgid "Default currency"
 msgstr ""
 
 msgid "Default Duration"
@@ -8983,10 +9139,10 @@ msgstr ""
 msgid "Delete Contract"
 msgstr ""
 
-msgid "Delete Contract Type"
+msgid "Delete contract type"
 msgstr ""
 
-msgid "Delete contract type"
+msgid "Delete Contract Type"
 msgstr ""
 
 msgid "Deleted %d article"
@@ -9017,10 +9173,10 @@ msgstr ""
 msgid "Deleted “%s”. Its articles are in Uncategorized."
 msgstr ""
 
-msgid "Delete event"
+msgid "Delete Event"
 msgstr ""
 
-msgid "Delete Event"
+msgid "Delete event"
 msgstr ""
 
 msgid "Delete Exit"
@@ -9458,6 +9614,9 @@ msgstr ""
 msgid "Does not match"
 msgstr ""
 
+msgid "does not match a help-center category."
+msgstr ""
+
 msgid "Does turning off automatic unsubscribe affect resubscribe?"
 msgstr ""
 
@@ -9578,10 +9737,10 @@ msgstr ""
 msgid "DoubleScale Form"
 msgstr ""
 
-msgid "DoubleScale forms"
+msgid "DoubleScale Forms"
 msgstr ""
 
-msgid "DoubleScale Forms"
+msgid "DoubleScale forms"
 msgstr ""
 
 msgid "DoubleScale form submissions"
@@ -9593,10 +9752,10 @@ msgstr ""
 msgid "DoubleScale Mobile App"
 msgstr ""
 
-msgid "DoubleScale Pro"
+msgid "Double Scale Pro"
 msgstr ""
 
-msgid "Double Scale Pro"
+msgid "DoubleScale Pro"
 msgstr ""
 
 msgid "DoubleScale Pro Account."
@@ -9651,6 +9810,9 @@ msgid "Double Scale Pro plugin installed successfully"
 msgstr ""
 
 msgid "DoubleScale Pro runs WhatsApp campaign sending on this site."
+msgstr ""
+
+msgid "DoubleScale sent the guest nothing. Tell the user the guest has not been told."
 msgstr ""
 
 msgid "DoubleScale SMTP"
@@ -9757,10 +9919,25 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
+msgid "Draft an automation workflow with any trigger and action, including plugin integrations."
+msgstr ""
+
+msgid "Draft an email campaign with builder blocks: headings, buttons, images, countdown timer, latest posts and your brand styles."
+msgstr ""
+
+msgid "Draft a text-message campaign."
+msgstr ""
+
+msgid "Draft a WhatsApp campaign from an approved template."
+msgstr ""
+
 msgid "Drafting…"
 msgstr ""
 
 msgid "Draft invoices cannot be paid online."
+msgstr ""
+
+msgid "Draft limit reached: at most %d campaign or automation drafts can be created per hour through this tool. Ask the user to review the existing drafts first."
 msgstr ""
 
 msgid "Drafts"
@@ -9933,6 +10110,9 @@ msgstr ""
 msgid "Duration (minutes)"
 msgstr ""
 
+msgid "duration must be the call length in minutes, from 0 to 1440."
+msgstr ""
+
 msgid "Dynamic fields loaded"
 msgstr ""
 
@@ -10014,6 +10194,9 @@ msgstr ""
 msgid "Each contact gets the lists, tags and status you chose."
 msgstr ""
 
+msgid "Each contact goes through it once, for the first project that starts it."
+msgstr ""
+
 msgid "Each contact needs an email address or a phone number. Your file can include first name, last name, phone, email, and other columns. (Maximum file size 12 MB)"
 msgstr ""
 
@@ -10021,6 +10204,9 @@ msgid "Each new ticket goes to the next person in turn"
 msgstr ""
 
 msgid "Each provider account is a domain + API key pair (and region). Add a new account for each Mailgun domain you send from, or select an existing stored account."
+msgstr ""
+
+msgid "Each record runs it once."
 msgstr ""
 
 msgid "Each row must be an object with named fields."
@@ -10302,13 +10488,13 @@ msgstr ""
 msgid "Email, SMS and WhatsApp campaigns, sequences"
 msgstr ""
 
+msgid "email address"
+msgstr ""
+
 msgid "Email address"
 msgstr ""
 
 msgid "Email Address"
-msgstr ""
-
-msgid "email address"
 msgstr ""
 
 msgid "Email address (for email channel)"
@@ -10368,10 +10554,10 @@ msgstr ""
 msgid "Email builder, renderer, and delivery infrastructure shared across modules."
 msgstr ""
 
-msgid "Email campaign"
+msgid "Email Campaign"
 msgstr ""
 
-msgid "Email Campaign"
+msgid "Email campaign"
 msgstr ""
 
 msgid "Email Campaigns"
@@ -10395,10 +10581,10 @@ msgstr ""
 msgid "Email consent"
 msgstr ""
 
-msgid "Email Content"
+msgid "Email content"
 msgstr ""
 
-msgid "Email content"
+msgid "Email Content"
 msgstr ""
 
 msgid "Email delivery"
@@ -10527,10 +10713,10 @@ msgstr ""
 msgid "Email Preferences - %s"
 msgstr ""
 
-msgid "Email Preview"
+msgid "Email preview"
 msgstr ""
 
-msgid "Email preview"
+msgid "Email Preview"
 msgstr ""
 
 msgid "Email Provider Setup"
@@ -10599,10 +10785,10 @@ msgstr ""
 msgid "Emails sent through this campaign will appear here."
 msgstr ""
 
-msgid "Email Subject"
+msgid "Email subject"
 msgstr ""
 
-msgid "Email subject"
+msgid "Email Subject"
 msgstr ""
 
 msgid "Email subject (for email channel)"
@@ -10716,10 +10902,10 @@ msgstr ""
 msgid "Enable Booking Summary Notification."
 msgstr ""
 
-msgid "enable cart tracking"
+msgid "Enable Cart Tracking"
 msgstr ""
 
-msgid "Enable Cart Tracking"
+msgid "enable cart tracking"
 msgstr ""
 
 msgid "Enable Condition"
@@ -10731,10 +10917,10 @@ msgstr ""
 msgid "Enable CRM contacts above to apply these lists and tags when a cart is marked lost."
 msgstr ""
 
-msgid "Enabled"
+msgid "ENABLED"
 msgstr ""
 
-msgid "ENABLED"
+msgid "Enabled"
 msgstr ""
 
 msgid "Enabled step"
@@ -10857,10 +11043,10 @@ msgstr ""
 msgid "Ends on: %s"
 msgstr ""
 
-msgid "ends with"
+msgid "Ends with"
 msgstr ""
 
-msgid "Ends with"
+msgid "ends with"
 msgstr ""
 
 msgid "End the automation for this contact"
@@ -11137,10 +11323,10 @@ msgstr ""
 msgid "Equal To"
 msgstr ""
 
-msgid "Error"
+msgid "error"
 msgstr ""
 
-msgid "error"
+msgid "Error"
 msgstr ""
 
 msgid "Error & Debug"
@@ -11454,6 +11640,9 @@ msgstr ""
 msgid "Every hour counts, nights and weekends too. Leave a box empty for no target."
 msgstr ""
 
+msgid "Every line item needs a quantity above 0 and a rate of 0 or more. To give money back, use a credit note."
+msgstr ""
+
 msgid "Every Monday"
 msgstr ""
 
@@ -11512,6 +11701,9 @@ msgid "Everything you set up is saved, and you can change any of it later in Set
 msgstr ""
 
 msgid "Every Thursday"
+msgstr ""
+
+msgid "Every time"
 msgstr ""
 
 msgid "Every Tuesday"
@@ -12410,10 +12602,10 @@ msgstr ""
 msgid "Feedback"
 msgstr ""
 
-msgid "field"
+msgid "Field"
 msgstr ""
 
-msgid "Field"
+msgid "field"
 msgstr ""
 
 msgid "Field background"
@@ -12662,10 +12854,10 @@ msgstr ""
 msgid "First and last name"
 msgstr ""
 
-msgid "First name"
+msgid "First Name"
 msgstr ""
 
-msgid "First Name"
+msgid "First name"
 msgstr ""
 
 msgid "First name box"
@@ -13034,10 +13226,10 @@ msgstr ""
 msgid "From %1$s to %2$s"
 msgstr ""
 
-msgid "From %s"
+msgid " from %s"
 msgstr ""
 
-msgid " from %s"
+msgid "From %s"
 msgstr ""
 
 msgid "From - To"
@@ -13073,10 +13265,13 @@ msgstr ""
 msgid " from IP: %s"
 msgstr ""
 
-msgid "From Name"
+msgid "from must not be after to."
 msgstr ""
 
 msgid "From name"
+msgstr ""
+
+msgid "From Name"
 msgstr ""
 
 msgid "From name (for email channel)"
@@ -13124,10 +13319,10 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-msgid "General Settings"
+msgid "General settings"
 msgstr ""
 
-msgid "General settings"
+msgid "General Settings"
 msgstr ""
 
 msgid "General system notifications."
@@ -13175,6 +13370,9 @@ msgstr ""
 msgid "Get automation"
 msgstr ""
 
+msgid "Get availability"
+msgstr ""
+
 msgid "Get booking"
 msgstr ""
 
@@ -13200,6 +13398,9 @@ msgid "Get CRM context"
 msgstr ""
 
 msgid "Get DoubleScale ready in a few minutes"
+msgstr ""
+
+msgid "Get email template"
 msgstr ""
 
 msgid "Get engagement summary"
@@ -13244,10 +13445,10 @@ msgstr ""
 msgid "Get sales summary"
 msgstr ""
 
-msgid "Get Started"
+msgid "Get started"
 msgstr ""
 
-msgid "Get started"
+msgid "Get Started"
 msgstr ""
 
 msgid "Get started by adding your first SMTP connection to enable reliable email delivery for your site."
@@ -13277,6 +13478,9 @@ msgstr ""
 msgid "Get the good stuff"
 msgstr ""
 
+msgid "Get ticket report"
+msgstr ""
+
 msgid "Get ticket thread"
 msgstr ""
 
@@ -13302,6 +13506,9 @@ msgid "Give DoubleScale Full Access to manage Zoom meetings."
 msgstr ""
 
 msgid "Give each client its own key — one for Claude Code, one for Cursor, and so on. Then you can revoke a single client without breaking the others."
+msgstr ""
+
+msgid "Give either template_id or body, not both."
 msgstr ""
 
 msgid "Give the connection a name in step 3."
@@ -13907,10 +14114,10 @@ msgstr ""
 msgid "hour"
 msgstr ""
 
-msgid "hours"
+msgid "Hours"
 msgstr ""
 
-msgid "Hours"
+msgid "hours"
 msgstr ""
 
 msgid "Hours Before"
@@ -14192,10 +14399,10 @@ msgstr ""
 msgid "Import Automations"
 msgstr ""
 
-msgid "Import completed"
+msgid "Import Completed"
 msgstr ""
 
-msgid "Import Completed"
+msgid "Import completed"
 msgstr ""
 
 msgid "Import Completed!"
@@ -14320,25 +14527,25 @@ msgstr ""
 msgid "Include or exclude specific tags"
 msgstr ""
 
-msgid "Includes"
-msgstr ""
-
 msgid "includes"
 msgstr ""
 
-msgid "Includes all"
+msgid "Includes"
 msgstr ""
 
 msgid "includes all"
 msgstr ""
 
+msgid "Includes all"
+msgstr ""
+
 msgid "includes in"
 msgstr ""
 
-msgid "Includes none of (match all)"
+msgid "includes none of (match all)"
 msgstr ""
 
-msgid "includes none of (match all)"
+msgid "Includes none of (match all)"
 msgstr ""
 
 msgid "includes text"
@@ -14440,10 +14647,10 @@ msgstr ""
 msgid "Insert Form Field"
 msgstr ""
 
-msgid "Insert link"
+msgid "Insert Link"
 msgstr ""
 
-msgid "Insert Link"
+msgid "Insert link"
 msgstr ""
 
 msgid "Insert Link Trigger"
@@ -14582,6 +14789,9 @@ msgid "In the middle, over a dimmed page."
 msgstr ""
 
 msgid "In the page editor, add the “DoubleScale Form” block and choose"
+msgstr ""
+
+msgid "In the summary, open counts every unsolved ticket (open plus pending); open_only and pending give the two apart. Ticket numbers over a period: new, open, resolved and closed counts, first-reply and resolution times, a breakdown by status and priority, and how many met the service targets. Scoped to what you can see: a support agent who works only their own tickets gets only their own."
 msgstr ""
 
 msgid "Into DoubleScale"
@@ -15043,10 +15253,10 @@ msgstr ""
 msgid "iOS App"
 msgstr ""
 
-msgid "is"
+msgid "Is"
 msgstr ""
 
-msgid "Is"
+msgid "is"
 msgstr ""
 
 msgid "Is after"
@@ -15109,6 +15319,9 @@ msgstr ""
 msgid "is not ticked"
 msgstr ""
 
+msgid "is required: the template has no subject of its own."
+msgstr ""
+
 msgid "Issue credit notes, apply credit to invoices, and track open customer balances."
 msgstr ""
 
@@ -15119,6 +15332,24 @@ msgid "Issue new version"
 msgstr ""
 
 msgid "is ticked"
+msgstr ""
+
+msgid "is too large. Send fewer or shorter steps."
+msgstr ""
+
+msgid "is too long (maximum %d characters)."
+msgstr ""
+
+msgid "is too long (maximum 190 characters)."
+msgstr ""
+
+msgid "is too long (maximum 255 characters)."
+msgstr ""
+
+msgid "is too long."
+msgstr ""
+
+msgid "It already has that name."
 msgstr ""
 
 msgid "It does not expire. Anyone who reads this email can use it to read your CRM data, so set it up and then delete this message. If you think it has been seen by someone else, ask an administrator to revoke it — a replacement takes seconds."
@@ -15148,10 +15379,10 @@ msgstr ""
 msgid "Item name"
 msgstr ""
 
-msgid "items"
+msgid "Items"
 msgstr ""
 
-msgid "Items"
+msgid "items"
 msgstr ""
 
 msgid "Items per page"
@@ -15178,6 +15409,9 @@ msgid "It may have been moved or removed."
 msgstr ""
 
 msgid "It never opens by itself. Use the link below on any button or menu item."
+msgstr ""
+
+msgid "It runs every time the trigger fires, also again for the same project."
 msgstr ""
 
 msgid "Its %d article is kept and moves to Uncategorized."
@@ -15527,10 +15761,10 @@ msgstr ""
 msgid "Lead Score"
 msgstr ""
 
-msgid "Lead scoring"
+msgid "Lead Scoring"
 msgstr ""
 
-msgid "Lead Scoring"
+msgid "Lead scoring"
 msgstr ""
 
 msgid "Lead scoring comes with DoubleScale Pro."
@@ -15548,10 +15782,10 @@ msgstr ""
 msgid "Lead Source"
 msgstr ""
 
-msgid "Lead with"
+msgid "lead with"
 msgstr ""
 
-msgid "lead with"
+msgid "Lead with"
 msgstr ""
 
 msgid "LearnDash"
@@ -15887,10 +16121,19 @@ msgstr ""
 msgid "List activity types"
 msgstr ""
 
+msgid "List automation actions"
+msgstr ""
+
 msgid "List automations"
 msgstr ""
 
+msgid "List automation triggers"
+msgstr ""
+
 msgid "List automation workflows with their trigger, status, and enrolled contact count. Read-only: this never creates, edits, or runs a workflow."
+msgstr ""
+
+msgid "List booking hosts"
 msgstr ""
 
 msgid "List bookings"
@@ -15912,6 +16155,9 @@ msgid "List Description"
 msgstr ""
 
 msgid "List email, SMS, and WhatsApp campaigns with status, channel, and recipient count. Read-only: this never sends or schedules anything."
+msgstr ""
+
+msgid "List email templates"
 msgstr ""
 
 msgid "Listening for webhook data..."
@@ -15990,6 +16236,12 @@ msgid "List support tickets with title, status, priority, contact, and assigned 
 msgstr ""
 
 msgid "List tags and lists"
+msgstr ""
+
+msgid "List the actions a workflow can run, with their settings."
+msgstr ""
+
+msgid "List the triggers a workflow can start from, with their settings."
 msgstr ""
 
 msgid "List Unsubscribed"
@@ -16196,6 +16448,9 @@ msgstr ""
 msgid "Locations"
 msgstr ""
 
+msgid "location_type must be one of this booking type's location kinds: %s."
+msgstr ""
+
 msgid "Lock pricing while a document is pending review"
 msgstr ""
 
@@ -16211,10 +16466,10 @@ msgstr ""
 msgid "Log a new call for this contact"
 msgstr ""
 
-msgid "Log call"
+msgid "Log Call"
 msgstr ""
 
-msgid "Log Call"
+msgid "Log call"
 msgstr ""
 
 msgid "Log calls in bulk"
@@ -16360,10 +16615,10 @@ msgstr ""
 msgid "Low"
 msgstr ""
 
-msgid "Lower Than"
+msgid "Lower than"
 msgstr ""
 
-msgid "Lower than"
+msgid "Lower Than"
 msgstr ""
 
 msgid "LTR"
@@ -16857,10 +17112,10 @@ msgstr ""
 msgid "Max files"
 msgstr ""
 
-msgid "Max file size (MB)"
+msgid "Max File Size (MB)"
 msgstr ""
 
-msgid "Max File Size (MB)"
+msgid "Max file size (MB)"
 msgstr ""
 
 msgid "Maximum"
@@ -17094,10 +17349,10 @@ msgstr ""
 msgid "Merge tag failed to resolve"
 msgstr ""
 
-msgid "Merge tags"
+msgid "Merge Tags"
 msgstr ""
 
-msgid "Merge Tags"
+msgid "Merge tags"
 msgstr ""
 
 msgid "Merge tags such as {{sales:invoice_number}} are filled in for each invoice. Invoices already sent keep the text they were sent with."
@@ -17166,10 +17421,10 @@ msgstr ""
 msgid "Message queued for resending"
 msgstr ""
 
-msgid "messages"
+msgid "Messages"
 msgstr ""
 
-msgid "Messages"
+msgid "messages"
 msgstr ""
 
 msgid "Message sent!"
@@ -17304,10 +17559,10 @@ msgstr ""
 msgid "Mins"
 msgstr ""
 
-msgid "minutes"
+msgid "Minutes"
 msgstr ""
 
-msgid "Minutes"
+msgid "minutes"
 msgstr ""
 
 msgid "Minutes Before"
@@ -17469,6 +17724,9 @@ msgstr ""
 msgid "Move %s. Press Space to pick up, arrow keys to move, Space to drop."
 msgstr ""
 
+msgid "Move a confirmed booking to another free time, keeping its length. A time that overlaps the booking's current one counts as taken. The guest is NOT told unless notify_guest is true. A guest already invited through a connected external calendar may still hear from that calendar."
+msgstr ""
+
 msgid "Move and delete %d rule"
 msgid_plural "Move and delete %d rules"
 msgstr[0] ""
@@ -17489,10 +17747,10 @@ msgstr ""
 msgid "Moved out of Spam."
 msgstr ""
 
-msgid "Move down"
+msgid "Move Down"
 msgstr ""
 
-msgid "Move Down"
+msgid "Move down"
 msgstr ""
 
 msgid "Move down (between conditions)"
@@ -17522,10 +17780,10 @@ msgstr ""
 msgid "Move the selected ticket to another mailbox."
 msgstr ""
 
-msgid "Move Tickets"
+msgid "Move tickets"
 msgstr ""
 
-msgid "Move tickets"
+msgid "Move Tickets"
 msgstr ""
 
 msgid "Move tickets to"
@@ -17546,10 +17804,10 @@ msgstr ""
 msgid "Move to Trash"
 msgstr ""
 
-msgid "Move up"
+msgid "Move Up"
 msgstr ""
 
-msgid "Move Up"
+msgid "Move up"
 msgstr ""
 
 msgid "Move up (between conditions)"
@@ -17591,13 +17849,37 @@ msgstr ""
 msgid "Multiple Select"
 msgstr ""
 
+msgid "must be an array."
+msgstr ""
+
+msgid "must be an array of ids."
+msgstr ""
+
+msgid "must be an array of steps."
+msgstr ""
+
+msgid "must be an object."
+msgstr ""
+
+msgid "must be between 1 and 190 characters."
+msgstr ""
+
+msgid "must be between 1 and 255 characters."
+msgstr ""
+
+msgid "must contain positive integer ids."
+msgstr ""
+
+msgid "must not be empty."
+msgstr ""
+
 msgid "My Email"
 msgstr ""
 
-msgid "My profile"
+msgid "My Profile"
 msgstr ""
 
-msgid "My Profile"
+msgid "My profile"
 msgstr ""
 
 msgid "My Reports"
@@ -17649,6 +17931,15 @@ msgid "Name here"
 msgstr ""
 
 msgid "Name in submissions"
+msgstr ""
+
+msgid "name is too long (maximum 190 characters)."
+msgstr ""
+
+msgid "name must be between 1 and 255 characters."
+msgstr ""
+
+msgid "name must not be empty."
 msgstr ""
 
 msgid "Name of the %s."
@@ -17711,10 +18002,19 @@ msgstr ""
 msgid "Need more?"
 msgstr ""
 
+msgid "needs an action key."
+msgstr ""
+
 msgid "Needs an Email question saved to the contact’s Email."
 msgstr ""
 
+msgid "needs an id and a settings object."
+msgstr ""
+
 msgid "Needs a valid license"
+msgstr ""
+
+msgid "Needs DoubleScale Pro. %s On this site it does nothing and answers that DoubleScale Pro is required: tell the user an upgrade to DoubleScale Pro unlocks it, and do not attempt the job another way."
 msgstr ""
 
 msgid "Needs follow-up"
@@ -17780,10 +18080,10 @@ msgstr ""
 msgid "New booking from %s"
 msgstr ""
 
-msgid "New campaign"
+msgid "New Campaign"
 msgstr ""
 
-msgid "New Campaign"
+msgid "New campaign"
 msgstr ""
 
 msgid "New campaign name"
@@ -17795,10 +18095,10 @@ msgstr ""
 msgid "New Comment"
 msgstr ""
 
-msgid "New Contact"
+msgid "New contact"
 msgstr ""
 
-msgid "New contact"
+msgid "New Contact"
 msgstr ""
 
 msgid "New contacts: %d"
@@ -17846,10 +18146,10 @@ msgstr ""
 msgid "New Customer Reply"
 msgstr ""
 
-msgid "New Deal"
+msgid "New deal"
 msgstr ""
 
-msgid "New deal"
+msgid "New Deal"
 msgstr ""
 
 msgid "New deal u2192 Google Sheets row"
@@ -17909,10 +18209,10 @@ msgstr ""
 msgid "New Post Alert"
 msgstr ""
 
-msgid "New Project"
+msgid "New project"
 msgstr ""
 
-msgid "New project"
+msgid "New Project"
 msgstr ""
 
 msgid "New Proposal"
@@ -18026,6 +18326,9 @@ msgstr ""
 msgid "No"
 msgstr ""
 
+msgid "No %s found with that id."
+msgstr ""
+
 msgid "No %s IDs provided."
 msgstr ""
 
@@ -18038,10 +18341,10 @@ msgstr ""
 msgid "No %s provider is connected. Connect one in Settings → Integrations before retrying these messages."
 msgstr ""
 
-msgid "No-Show"
+msgid "No-show"
 msgstr ""
 
-msgid "No-show"
+msgid "No-Show"
 msgstr ""
 
 msgid "No-show u2192 log and follow up"
@@ -18137,6 +18440,9 @@ msgstr ""
 msgid "Nobody owns this contact yet"
 msgstr ""
 
+msgid "No booking found with that id."
+msgstr ""
+
 msgid "No bookings, tasks or due dates in the next 7 days."
 msgstr ""
 
@@ -18147,6 +18453,9 @@ msgid "No bookings yet"
 msgstr ""
 
 msgid "No Bookings Yet?"
+msgstr ""
+
+msgid "No booking type found with that id."
 msgstr ""
 
 msgid "No buffer"
@@ -18740,6 +19049,9 @@ msgstr ""
 msgid "No saved blocks yet. Select a section and use Save as Block."
 msgstr ""
 
+msgid "No saved email template has id %d. Call list-email-templates for the ids that exist."
+msgstr ""
+
 msgid "No saved replies yet."
 msgstr ""
 
@@ -18860,10 +19172,10 @@ msgstr ""
 msgid "Not clicked"
 msgstr ""
 
-msgid "Not Configured"
+msgid "Not configured"
 msgstr ""
 
-msgid "Not configured"
+msgid "Not Configured"
 msgstr ""
 
 msgid "Not connected"
@@ -18878,10 +19190,10 @@ msgstr ""
 msgid "Not done yet"
 msgstr ""
 
-msgid "note"
+msgid "Note"
 msgstr ""
 
-msgid "Note"
+msgid "note"
 msgstr ""
 
 msgid "Note:"
@@ -18941,10 +19253,10 @@ msgstr ""
 msgid "Not Equal To"
 msgstr ""
 
-msgid "notes"
+msgid "Notes"
 msgstr ""
 
-msgid "Notes"
+msgid "notes"
 msgstr ""
 
 msgid "Note saved successfully"
@@ -19034,6 +19346,15 @@ msgstr ""
 msgid "Nothing scheduled yet."
 msgstr ""
 
+msgid "Nothing to change. Provide at least one of name, subject, body, preview_text or an audience field."
+msgstr ""
+
+msgid "Nothing to change. Provide at least one of name, trigger_settings, append_steps or update_steps."
+msgstr ""
+
+msgid "Nothing to change: pass at least one field."
+msgstr ""
+
 msgid "Nothing to change — supply a field this tool can edit."
 msgstr ""
 
@@ -19065,6 +19386,9 @@ msgid "Nothing to save"
 msgstr ""
 
 msgid "Nothing to undo."
+msgstr ""
+
+msgid "Nothing was changed. This cannot be done without risking a message to the guest, because of: %s. Tell the user, and set notify_guest to true only if they want the guest told and all of this to run."
 msgstr ""
 
 msgid "Notice"
@@ -19310,10 +19634,10 @@ msgstr ""
 msgid "not includes in"
 msgstr ""
 
-msgid "Not Installed"
+msgid "Not installed"
 msgstr ""
 
-msgid "Not installed"
+msgid "Not Installed"
 msgstr ""
 
 msgid "Not Interested"
@@ -19334,10 +19658,10 @@ msgstr ""
 msgid "Not opened by the client yet"
 msgstr ""
 
-msgid "Not paid yet"
+msgid "Not Paid Yet"
 msgstr ""
 
-msgid "Not Paid Yet"
+msgid "Not paid yet"
 msgstr ""
 
 msgid "Not read"
@@ -19487,10 +19811,10 @@ msgstr ""
 msgid "Number of Bookings"
 msgstr ""
 
-msgid "Number of Days"
+msgid "Number of days"
 msgstr ""
 
-msgid "Number of days"
+msgid "Number of Days"
 msgstr ""
 
 msgid "Number of events to retrieve."
@@ -19619,6 +19943,15 @@ msgstr ""
 msgid "Onboarding Guide"
 msgstr ""
 
+msgid "Once per contact"
+msgstr ""
+
+msgid "Once per project"
+msgstr ""
+
+msgid "Once per record"
+msgstr ""
+
 msgid "Once they send the form, it stops popping up on their browser."
 msgstr ""
 
@@ -19637,7 +19970,7 @@ msgstr ""
 msgid "One booking with its time, status, event, hosts, and the contact who booked."
 msgstr ""
 
-msgid "One campaign with its channel, status, schedule, and engagement counts (sent, opened, clicked). The message body is omitted unless include_body is true, because campaign bodies are large."
+msgid "One campaign with its channel, status, schedule, and engagement counts (sent, opened, clicked). The message body is omitted unless include_body is true, because campaign bodies are large; when included it is the HTML of its text blocks, with merge tags kept, and block_types names the other blocks."
 msgstr ""
 
 msgid "One email a day with what is new."
@@ -19688,6 +20021,9 @@ msgstr ""
 msgid "One question per screen"
 msgstr ""
 
+msgid "One saved email template: its subject, preview text and the text of its message. The text is the HTML of its text blocks; other blocks (images, buttons) are named in block_types. Read-only."
+msgstr ""
+
 msgid "One score, one why. Happy customers are asked for a review, unhappy ones get a follow-up."
 msgstr ""
 
@@ -19727,6 +20063,9 @@ msgstr ""
 msgid "Online store"
 msgstr ""
 
+msgid "Only a confirmed booking can be rescheduled."
+msgstr ""
+
 msgid "Only a Knowledge Base Manager can change an article someone else wrote."
 msgstr ""
 
@@ -19734,6 +20073,9 @@ msgid "Only a Knowledge Base Manager can change this article."
 msgstr ""
 
 msgid "Only allow specific file types"
+msgstr ""
+
+msgid "Only an upcoming booking can be cancelled."
 msgstr ""
 
 msgid "Only a scheduled campaign can have its schedule cancelled."
@@ -19788,6 +20130,9 @@ msgid "Only on click"
 msgstr ""
 
 msgid "Only one mailbox is allowed."
+msgstr ""
+
+msgid "Only plain email campaigns can be changed here. Automated campaigns, sequences, SMS and WhatsApp are edited in DoubleScale."
 msgstr ""
 
 msgid "Only Selected Active Booking Types"
@@ -20572,10 +20917,10 @@ msgstr ""
 msgid "Payment deleted successfully."
 msgstr ""
 
-msgid "Payment Details"
+msgid "Payment details"
 msgstr ""
 
-msgid "Payment details"
+msgid "Payment Details"
 msgstr ""
 
 msgid "Payment failed."
@@ -20725,6 +21070,9 @@ msgstr ""
 msgid "Pending Payment"
 msgstr ""
 
+msgid "people on the waiting list who are emailed when this time frees up"
+msgstr ""
+
 msgid "per"
 msgstr ""
 
@@ -20808,13 +21156,16 @@ msgstr ""
 msgid "Phone call"
 msgstr ""
 
+msgid "phone cannot be blanked here; leave it out to keep the number. To remove a phone, the screen is needed."
+msgstr ""
+
 msgid "Phone is not valid"
 msgstr ""
 
-msgid "Phone Number"
+msgid "phone number"
 msgstr ""
 
-msgid "phone number"
+msgid "Phone Number"
 msgstr ""
 
 msgid "Phone number (for Sms/Whatsapp channels)"
@@ -21426,10 +21777,10 @@ msgstr ""
 msgid "Plus plan"
 msgstr ""
 
-msgid "points"
+msgid "Points"
 msgstr ""
 
-msgid "Points"
+msgid "points"
 msgstr ""
 
 msgid "points!"
@@ -21804,10 +22155,10 @@ msgstr ""
 msgid "Project: %s"
 msgstr ""
 
-msgid "Project Activity"
+msgid "Project activity"
 msgstr ""
 
-msgid "Project activity"
+msgid "Project Activity"
 msgstr ""
 
 msgid "Project Assigned to Me"
@@ -21822,10 +22173,10 @@ msgstr ""
 msgid "Project created"
 msgstr ""
 
-msgid "Project Details"
+msgid "Project details"
 msgstr ""
 
-msgid "Project details"
+msgid "Project Details"
 msgstr ""
 
 msgid "Project due"
@@ -21858,10 +22209,10 @@ msgstr ""
 msgid "Projects"
 msgstr ""
 
-msgid "Projects & tasks"
+msgid "Projects & Tasks"
 msgstr ""
 
-msgid "Projects & Tasks"
+msgid "Projects & tasks"
 msgstr ""
 
 msgid "Projects, statuses, and linked contacts and deals."
@@ -21990,10 +22341,10 @@ msgstr ""
 msgid "Proposals awaiting reply"
 msgstr ""
 
-msgid "Proposal Sent"
+msgid "Proposal sent"
 msgstr ""
 
-msgid "Proposal sent"
+msgid "Proposal Sent"
 msgstr ""
 
 msgid "Proposal sent to customer"
@@ -22193,10 +22544,10 @@ msgstr ""
 msgid "Put this in %s:"
 msgstr ""
 
-msgid "QR code"
+msgid "QR Code"
 msgstr ""
 
-msgid "QR Code"
+msgid "QR code"
 msgstr ""
 
 msgid "Qty"
@@ -22738,10 +23089,10 @@ msgstr ""
 msgid "Remove from List"
 msgstr ""
 
-msgid "Remove from Lists"
+msgid "Remove From Lists"
 msgstr ""
 
-msgid "Remove From Lists"
+msgid "Remove from Lists"
 msgstr ""
 
 msgid "Remove item"
@@ -22801,6 +23152,12 @@ msgstr ""
 msgid "Rename Action"
 msgstr ""
 
+msgid "Rename a list"
+msgstr ""
+
+msgid "Rename a tag"
+msgstr ""
+
 msgid "Rename campaign"
 msgstr ""
 
@@ -22849,10 +23206,10 @@ msgstr ""
 msgid "Replaces this placeholder in the card body."
 msgstr ""
 
-msgid "Replies"
+msgid "replies"
 msgstr ""
 
-msgid "replies"
+msgid "Replies"
 msgstr ""
 
 msgid "Replies already sent stay as they are."
@@ -22894,10 +23251,10 @@ msgstr ""
 msgid "Reply STOP to unsubscribe"
 msgstr ""
 
-msgid "Reply to"
+msgid "Reply To"
 msgstr ""
 
-msgid "Reply To"
+msgid "Reply to"
 msgstr ""
 
 msgid "Reply to a support ticket"
@@ -22930,10 +23287,10 @@ msgstr ""
 msgid "Request Unsubscribe"
 msgstr ""
 
-msgid "Required"
+msgid "required"
 msgstr ""
 
-msgid "required"
+msgid "Required"
 msgstr ""
 
 msgid "Required answer message"
@@ -22973,6 +23330,9 @@ msgid "Requires Pro upgrade."
 msgstr ""
 
 msgid "Reschedule"
+msgstr ""
+
+msgid "Reschedule a booking"
 msgstr ""
 
 msgid "rescheduled"
@@ -23200,6 +23560,9 @@ msgstr ""
 msgid "Rotation"
 msgstr ""
 
+msgid "Round-robin and collective bookings need a host to be chosen: book them from the Bookings screen."
+msgstr ""
+
 msgid "Round-robin host assignment"
 msgstr ""
 
@@ -23315,6 +23678,9 @@ msgid "Runs when someone submits a form built with DoubleScale."
 msgstr ""
 
 msgid "Runs when triggered by a WordPress content event or recurring schedule, not manual one-time send."
+msgstr ""
+
+msgid "Run this automation"
 msgstr ""
 
 msgid "Run this in your terminal."
@@ -23467,6 +23833,12 @@ msgstr ""
 msgid "Save and leave"
 msgstr ""
 
+msgid "Save a new email template built with builder blocks."
+msgstr ""
+
+msgid "Save a new email template in the template picker. It sends nothing and is not attached to any campaign; a person picks it in DoubleScale or you can start a campaign from it with create-campaign and template_id. A template with the same name already saved is refused with its id. Saved templates cannot be deleted from here; update-email-template changes only one that nothing uses. The body is a simple HTML fragment (paragraphs, headings, lists, links, images, bold and italic, inline styles) and may use merge tags such as {{contact:first_name}}, and should include an unsubscribe link written exactly as <a href=\"{{contact:unsubscribe_link}}\">Unsubscribe</a>; it is saved as one text block that can be edited in the email builder."
+msgstr ""
+
 msgid "Save answer to"
 msgstr ""
 
@@ -23500,10 +23872,10 @@ msgstr ""
 msgid "Save Booking"
 msgstr ""
 
-msgid "Save Changes"
+msgid "Save changes"
 msgstr ""
 
-msgid "Save changes"
+msgid "Save Changes"
 msgstr ""
 
 msgid "Save connection"
@@ -23524,6 +23896,12 @@ msgstr ""
 msgid "Saved answers replace what the contact has."
 msgstr ""
 
+msgid "Saved as a DRAFT. Nothing was sent and nothing is scheduled. Tell the user it is a draft: they need to open it in DoubleScale under Campaigns, review it, and send or schedule it themselves."
+msgstr ""
+
+msgid "Saved as a DRAFT automation. It is not running and no contact has been enrolled. Tell the user it is a draft: they need to open it in DoubleScale under Automations, review the steps, and activate it themselves."
+msgstr ""
+
 msgid "Saved blocks library for reuse across emails"
 msgstr ""
 
@@ -23542,10 +23920,10 @@ msgstr ""
 msgid "Saved with the submission as proof of agreement."
 msgstr ""
 
-msgid "Save Failed"
+msgid "Save failed"
 msgstr ""
 
-msgid "Save failed"
+msgid "Save Failed"
 msgstr ""
 
 msgid "Save failed."
@@ -23666,6 +24044,9 @@ msgid "Saving changes will require manager approval again before you can send th
 msgstr ""
 
 msgid "Saving…"
+msgstr ""
+
+msgid "Say who the campaign is for: provide list_ids and/or tag_ids, or set to_all_subscribers to true on purpose."
 msgstr ""
 
 msgid "Scale is your match"
@@ -23841,10 +24222,10 @@ msgstr ""
 msgid "Search categories..."
 msgstr ""
 
-msgid "Search contacts"
+msgid "Search Contacts"
 msgstr ""
 
-msgid "Search Contacts"
+msgid "Search contacts"
 msgstr ""
 
 msgid "Search contacts..."
@@ -23922,10 +24303,10 @@ msgstr ""
 msgid "Search Recipients"
 msgstr ""
 
-msgid "Search rules"
+msgid "Search Rules"
 msgstr ""
 
-msgid "Search Rules"
+msgid "Search rules"
 msgstr ""
 
 msgid "Search rules…"
@@ -24249,10 +24630,10 @@ msgstr ""
 msgid "Select CSV file to import"
 msgstr ""
 
-msgid "Select Date"
+msgid "Select date"
 msgstr ""
 
-msgid "Select date"
+msgid "Select Date"
 msgstr ""
 
 msgid "Select date & time"
@@ -24279,10 +24660,10 @@ msgstr ""
 msgid "Select durations"
 msgstr ""
 
-msgid "Selected"
+msgid "selected"
 msgstr ""
 
-msgid "selected"
+msgid "Selected"
 msgstr ""
 
 msgid "Selected automations deleted successfully"
@@ -24501,10 +24882,10 @@ msgstr ""
 msgid "Select to choose a form, map fields, and activate the connection."
 msgstr ""
 
-msgid "Select type"
+msgid "Select Type"
 msgstr ""
 
-msgid "Select Type"
+msgid "Select type"
 msgstr ""
 
 msgid "Select User"
@@ -24621,10 +25002,10 @@ msgstr ""
 msgid "Send Double Opt-in Email"
 msgstr ""
 
-msgid "Send email"
+msgid "Send Email"
 msgstr ""
 
-msgid "Send Email"
+msgid "Send email"
 msgstr ""
 
 msgid "Send email to users"
@@ -24795,10 +25176,10 @@ msgstr ""
 msgid "Send Test"
 msgstr ""
 
-msgid "Send test email"
+msgid "Send Test Email"
 msgstr ""
 
-msgid "Send Test Email"
+msgid "Send test email"
 msgstr ""
 
 msgid "Send Test Push"
@@ -24885,7 +25266,7 @@ msgstr ""
 msgid "Sent, not yet delivered"
 msgstr ""
 
-msgid "Sent, opened, and clicked counts with open and click rates. Pass contact_id for one contact’s engagement, or omit it for the whole site. Rates are null when nothing was sent, never zero, so an empty period is not mistaken for poor performance."
+msgid "Sent, opened, and clicked counts with open and click rates, for messages DoubleScale sent (mail that arrived is not counted). Pass contact_id for one contact’s engagement, or omit it for the whole site. Rates are null when nothing was sent, never zero, so an empty period is not mistaken for poor performance."
 msgstr ""
 
 msgid "Sent by"
@@ -25617,10 +25998,10 @@ msgstr ""
 msgid "SMS campaign"
 msgstr ""
 
-msgid "SMS Campaigns"
+msgid "Sms Campaigns"
 msgstr ""
 
-msgid "Sms Campaigns"
+msgid "SMS Campaigns"
 msgstr ""
 
 msgid "SMS campaigns"
@@ -25864,6 +26245,9 @@ msgid "Something happens elsewhere and DoubleScale should record it."
 msgstr ""
 
 msgid "Something happens here and another app should react."
+msgstr ""
+
+msgid "something this site runs on that booking event (ask an administrator)"
 msgstr ""
 
 msgid "Something went wrong"
@@ -26145,6 +26529,12 @@ msgstr ""
 msgid "Start managing your CRM on the go!"
 msgstr ""
 
+msgid "start must be a real date and time written YYYY-MM-DD HH:MM."
+msgstr ""
+
+msgid "start must be in the future."
+msgstr ""
+
 msgid "Start organizing your workspace for stunning design creation."
 msgstr ""
 
@@ -26157,10 +26547,10 @@ msgstr ""
 msgid "Starts %s"
 msgstr ""
 
-msgid "starts with"
+msgid "Starts with"
 msgstr ""
 
-msgid "Starts with"
+msgid "starts with"
 msgstr ""
 
 msgid "Start syncing your contacts to the DoubleScale using your API credentials."
@@ -26196,10 +26586,10 @@ msgstr ""
 msgid "Status."
 msgstr ""
 
-msgid "Status changed"
+msgid "Status Changed"
 msgstr ""
 
-msgid "Status Changed"
+msgid "Status changed"
 msgstr ""
 
 msgid "Status changed: %1$s → %2$s"
@@ -26239,6 +26629,9 @@ msgid "Step %1$d of %2$d: %3$s"
 msgstr ""
 
 msgid "Step %1$d of %2$d · %3$s"
+msgstr ""
+
+msgid "Step %1$s: unknown action \"%2$s\". Call list-automation-actions for the keys that exist."
 msgstr ""
 
 msgid "Step %d"
@@ -26379,10 +26772,10 @@ msgstr ""
 msgid "Subject Merge tags"
 msgstr ""
 
-msgid "submission"
+msgid "Submission"
 msgstr ""
 
-msgid "Submission"
+msgid "submission"
 msgstr ""
 
 msgid "Submission deleted."
@@ -26667,10 +27060,10 @@ msgstr ""
 msgid "Sync with Outlook and optional Microsoft Teams."
 msgstr ""
 
-msgid "system"
+msgid "System"
 msgstr ""
 
-msgid "System"
+msgid "system"
 msgstr ""
 
 msgid "System Alerts"
@@ -26691,10 +27084,10 @@ msgstr ""
 msgid "Table View"
 msgstr ""
 
-msgid "Tag"
+msgid "tag"
 msgstr ""
 
-msgid "tag"
+msgid "Tag"
 msgstr ""
 
 msgid "Tag all imported contacts with specific labels. Tags help categorize and segment contacts for better filtering and automation."
@@ -26772,6 +27165,9 @@ msgstr ""
 msgid "Take DoubleScale with you. The mobile app is included with Plus and Agency — not Basic."
 msgstr ""
 
+msgid "takes no settings through this tool. Configure it in DoubleScale."
+msgstr ""
+
 msgid "Take the quiz"
 msgstr ""
 
@@ -26787,10 +27183,10 @@ msgstr ""
 msgid "Target Products"
 msgstr ""
 
-msgid "task"
+msgid "Task"
 msgstr ""
 
-msgid "Task"
+msgid "task"
 msgstr ""
 
 msgid "Task activities require Plugin Pro plugin"
@@ -27036,16 +27432,19 @@ msgstr ""
 msgid "Template Generated"
 msgstr ""
 
-msgid "Template name"
+msgid "Template Name"
 msgstr ""
 
-msgid "Template Name"
+msgid "Template name"
 msgstr ""
 
 msgid "Template name is required"
 msgstr ""
 
 msgid "Template not found"
+msgstr ""
+
+msgid "Template not found."
 msgstr ""
 
 msgid "Template not found for %s campaign"
@@ -27063,19 +27462,19 @@ msgstr ""
 msgid "Template options"
 msgstr ""
 
-msgid "Template preview"
+msgid "Template Preview"
 msgstr ""
 
-msgid "Template Preview"
+msgid "Template preview"
 msgstr ""
 
 msgid "Template renamed."
 msgstr ""
 
-msgid "Templates"
+msgid "templates"
 msgstr ""
 
-msgid "templates"
+msgid "Templates"
 msgstr ""
 
 msgid "Template saved"
@@ -27211,10 +27610,10 @@ msgstr ""
 msgid "Text too short"
 msgstr ""
 
-msgid "thank-you screen"
+msgid "Thank-you screen"
 msgstr ""
 
-msgid "Thank-you screen"
+msgid "thank-you screen"
 msgstr ""
 
 msgid "Thank-you screen %d"
@@ -27298,6 +27697,9 @@ msgstr ""
 msgid "That link has expired or was already used. Please send your request again."
 msgstr ""
 
+msgid "That location needs DoubleScale Pro."
+msgstr ""
+
 msgid "That parent category is not valid."
 msgstr ""
 
@@ -27311,6 +27713,9 @@ msgid "That ticket is copied to people this one is not. Only tickets copied to t
 msgstr ""
 
 msgid "That ticket was merged into another one. Choose that one instead."
+msgstr ""
+
+msgid "That time is not free for this booking type. Call get-availability for the times that are."
 msgstr ""
 
 msgid "That user cannot own contacts."
@@ -27349,6 +27754,12 @@ msgstr ""
 msgid "The \"path\" property must be a string!"
 msgstr ""
 
+msgid "The %s could not be renamed."
+msgstr ""
+
+msgid "The %s could not be saved."
+msgstr ""
+
 msgid "The %s layout and logic need Pro. It starts as a classic form; its rules are kept and work once you upgrade."
 msgstr ""
 
@@ -27371,6 +27782,9 @@ msgid "The account is added successfully. If this window isn't closed automatica
 msgstr ""
 
 msgid "The action of the step."
+msgstr ""
+
+msgid "the active automation \"%s\""
 msgstr ""
 
 msgid "The activity type vocabulary, split into types a person can author (notes, calls, meetings) and types the system generates automatically."
@@ -27409,6 +27823,9 @@ msgstr ""
 msgid "the auth code expired (>10 min) or was already used. Restart authorization."
 msgstr ""
 
+msgid "The automation draft could not be saved."
+msgstr ""
+
 msgid "The automation ID."
 msgstr ""
 
@@ -27416,6 +27833,9 @@ msgid "The bank account customers pay into — XRechnung invoices are paid by ba
 msgstr ""
 
 msgid "The batch is empty. Provide at least one row."
+msgstr ""
+
+msgid "The booking already starts at that time."
 msgstr ""
 
 msgid "The booking has been automatically cancelled because the payment failed."
@@ -27461,6 +27881,9 @@ msgid "The call could not be logged. Check that the contact id exists and that y
 msgstr ""
 
 msgid "The campaign could not be resumed."
+msgstr ""
+
+msgid "The campaign draft could not be saved. Check the subject and body and try again."
 msgstr ""
 
 msgid "The Campaigns module is disabled."
@@ -27636,6 +28059,9 @@ msgstr ""
 msgid "The email could not be sent: %s"
 msgstr ""
 
+msgid "The email templates saved in the template picker, newest first, with subject and who made them. Use an id with get-email-template, or as template_id in create-campaign. Read-only."
+msgstr ""
+
 msgid "The ending of this rule was deleted, so it is skipped."
 msgstr ""
 
@@ -27649,6 +28075,9 @@ msgid "The Event has been deleted successfully."
 msgstr ""
 
 msgid "The Event has been Disabled successfully."
+msgstr ""
+
+msgid "The events that can start an automation, with the settings each one takes. Use the key as the trigger when creating an automation. Read-only."
 msgstr ""
 
 msgid "The event that triggered the automation."
@@ -27714,7 +28143,16 @@ msgstr ""
 msgid "The free tier needs no card but has low limits and not every model, and Google may use what is sent on it to improve its products. For customer conversations, turn on billing for the project (the paid tier)."
 msgstr ""
 
+msgid "The free times of one booking type over the next few days, as the booking page would offer them. Read-only: nothing is booked or held. Times are in the timezone you ask for."
+msgstr ""
+
 msgid "The guest did not answer any questions."
+msgstr ""
+
+msgid "The guest is told according to this booking type's notification settings."
+msgstr ""
+
+msgid "The guest was invited earlier: if a Google, Outlook, Apple or Zoom account is connected, it may tell them about this change, and later reminders still go out."
 msgstr ""
 
 msgid "The Helpdesk module is turned off. Enable it under Settings → Modules to use these actions."
@@ -27807,6 +28245,9 @@ msgstr ""
 msgid "The list has an article that appears twice or is not valid."
 msgstr ""
 
+msgid "The location kind %s needs location_value (the guest's phone or address)."
+msgstr ""
+
 msgid "The logged-in visitor’s contact"
 msgstr ""
 
@@ -27865,6 +28306,9 @@ msgid "The Outstanding balance card, the Total paid line and the budget and amou
 msgstr ""
 
 msgid "The page number."
+msgstr ""
+
+msgid "The people (and teams) who take bookings, with the booking types each one offers: name, kind, length and whether it is switched off. Unless you can manage all bookings you see only your own. Read-only."
 msgstr ""
 
 msgid "The person customers contact with questions about an invoice."
@@ -28074,6 +28518,9 @@ msgstr ""
 msgid "The status of the step."
 msgstr ""
 
+msgid "The steps an automation can run (add a tag, send an email, wait…), with the settings each one takes. Some actions only work with certain triggers, listed in required_triggers. An action with an empty settings_schema takes no settings through this tool, and one marked blocked (sending data out, changing users, deleting, changing consent) is added by a person in DoubleScale. Read-only."
+msgstr ""
+
 msgid "The submission could not be deleted."
 msgstr ""
 
@@ -28098,6 +28545,9 @@ msgstr ""
 msgid "The team sees new tickets where they already work."
 msgstr ""
 
+msgid "The template could not be saved."
+msgstr ""
+
 msgid "The thank-you screen “%s” has no rule, so visitors never see it."
 msgstr ""
 
@@ -28105,6 +28555,9 @@ msgid "The time the automation should be executed."
 msgstr ""
 
 msgid "The tool failed with an internal error. Quote the error_id to the site administrator so they can look it up in the logs."
+msgstr ""
+
+msgid "The trigger \"%s\" needs DoubleScale Pro or a plugin that is not active on this site."
 msgstr ""
 
 msgid "The trigger of the automation."
@@ -28203,10 +28656,16 @@ msgstr ""
 msgid "This article does not exist or is not available to you."
 msgstr ""
 
+msgid "This article is already published, so it cannot be changed from here. A person edits it in the help center."
+msgstr ""
+
 msgid "This article is not available."
 msgstr ""
 
 msgid "This automation has no active workflow steps to run."
+msgstr ""
+
+msgid "This automation is \"%s\", not a draft, so it cannot be changed here. Editing a running automation changes what it does to every contact; a person does that in DoubleScale."
 msgstr ""
 
 msgid "This automation won’t run for this form yet"
@@ -28236,6 +28695,9 @@ msgstr ""
 msgid "This booking can no longer be rescheduled."
 msgstr ""
 
+msgid "This booking can only be rescheduled from the Bookings screen."
+msgstr ""
+
 msgid "This booking has already been cancelled."
 msgstr ""
 
@@ -28257,7 +28719,28 @@ msgstr ""
 msgid "This booking link is no longer available."
 msgstr ""
 
+msgid "This booking type has no times to offer right now (check its availability settings)."
+msgstr ""
+
+msgid "This booking type is switched off, so it offers no times."
+msgstr ""
+
+msgid "This booking type is switched off."
+msgstr ""
+
 msgid "This campaign cannot retry sending in its current status."
+msgstr ""
+
+msgid "This campaign has a design with several blocks, which a new body would erase. Change its text in the email builder in DoubleScale. Its name, subject, preview text and audience can still be changed here."
+msgstr ""
+
+msgid "This campaign has audience rules set in DoubleScale (not just lists and tags). Changing the audience here would drop them; edit the audience in DoubleScale."
+msgstr ""
+
+msgid "This campaign has more than one message version (an A/B test). Edit its message in DoubleScale; changing it here would drop the other versions."
+msgstr ""
+
+msgid "This campaign is \"%s\", not a draft, so it cannot be changed here. Only drafts can be edited by this tool."
 msgstr ""
 
 msgid "This campaign is paused"
@@ -28267,6 +28750,9 @@ msgid "This campaign lost its link to the approved Meta template. Go back to the
 msgstr ""
 
 msgid "This client reaches the endpoint through a Node helper, so Node.js must be installed. Check with \"node -v\" — if that fails, install the LTS build from nodejs.org."
+msgstr ""
+
+msgid "This comes in a DoubleScale Pro update: the Pro version on this site does not include AI drafting of email campaigns, email templates, SMS and WhatsApp campaigns and automation workflows yet. Nothing was created."
 msgstr ""
 
 msgid "This condition uses %1$d rules that require plugins (%2$s) to be installed and activated."
@@ -28294,6 +28780,9 @@ msgid "This contact does not have a phone number. Please add a phone number to s
 msgstr ""
 
 msgid "This contact does not have a WhatsApp phone number. Please add a WhatsApp phone number in the contact details to send WhatsApp messages."
+msgstr ""
+
+msgid "This contact has no email address, which a booking needs."
 msgstr ""
 
 msgid "This contact has no portal account yet."
@@ -28404,6 +28893,9 @@ msgstr ""
 msgid "This form doesn’t create or update contacts (Settings → Contact), so answers stay with the submission."
 msgstr ""
 
+msgid "This form is a draft: it is switched off and takes no submissions. Tell the user to review it and switch it on in the form builder."
+msgstr ""
+
 msgid "This form is closed."
 msgstr ""
 
@@ -28476,6 +28968,9 @@ msgstr ""
 msgid "This is a bulk workflow export. Please use the Import button and select the bulk export file."
 msgstr ""
 
+msgid "This is a draft and no customer can see it. Tell the user it is a draft for them to review and publish."
+msgstr ""
+
 msgid "This is a PRO Feature"
 msgstr ""
 
@@ -28515,6 +29010,12 @@ msgstr ""
 msgid "This link works for 48 hours. If you didn’t send this, you can ignore this email."
 msgstr ""
 
+msgid "This list is shown to subscribers, so its name is public. Rename it in DoubleScale."
+msgstr ""
+
+msgid "This location kind can only be booked from the Bookings screen."
+msgstr ""
+
 msgid "This meeting has already started, so it can no longer be cancelled or rescheduled."
 msgstr ""
 
@@ -28534,6 +29035,9 @@ msgid "This month"
 msgstr ""
 
 msgid "This move breaks your logic"
+msgstr ""
+
+msgid "This needs DoubleScale Pro. Drafting email campaigns, email templates, SMS and WhatsApp campaigns and automation workflows comes with DoubleScale Pro: https://doublescale.io/pricing/ Nothing was created."
 msgstr ""
 
 msgid "This notification is sent when specific booking events occur. Customize the message to provide relevant information."
@@ -28674,6 +29178,9 @@ msgstr ""
 msgid "This team member still owns records. Choose who should take them over."
 msgstr ""
 
+msgid "This template has a design with several blocks, which a new body would erase. Change its text in the email builder, or create a new template."
+msgstr ""
+
 msgid "This template has a media header. Add a public file URL before continuing — Meta rejects the message without one."
 msgstr ""
 
@@ -28741,6 +29248,9 @@ msgid "This trigger requires the %s module to be enabled under Settings → Modu
 msgstr ""
 
 msgid "This trigger requires the Forms module to be enabled under Settings → Modules."
+msgstr ""
+
+msgid "this version of DoubleScale Pro cannot hold back its text messages and calendar invitations (update it)"
 msgstr ""
 
 msgid "This was the fallback connection after the primary attempt failed."
@@ -28875,10 +29385,10 @@ msgstr ""
 msgid "Ticket received confirmation"
 msgstr ""
 
-msgid "Ticket Reopened"
+msgid "Ticket reopened"
 msgstr ""
 
-msgid "Ticket reopened"
+msgid "Ticket Reopened"
 msgstr ""
 
 msgid "Ticket Reply"
@@ -28989,6 +29499,9 @@ msgstr ""
 msgid "Time zone"
 msgstr ""
 
+msgid "timezone must be a timezone name such as Africa/Cairo."
+msgstr ""
+
 msgid "Timing"
 msgstr ""
 
@@ -29022,10 +29535,10 @@ msgstr ""
 msgid "Title is required"
 msgstr ""
 
-msgid "to"
+msgid "To"
 msgstr ""
 
-msgid "To"
+msgid "to"
 msgstr ""
 
 msgid " to %s"
@@ -29244,10 +29757,10 @@ msgstr ""
 msgid "Total Projects"
 msgstr ""
 
-msgid "Total Recipients"
+msgid "Total recipients"
 msgstr ""
 
-msgid "Total recipients"
+msgid "Total Recipients"
 msgstr ""
 
 msgid "Total Recipients: %s"
@@ -29565,10 +30078,10 @@ msgstr ""
 msgid "Try a Free demo"
 msgstr ""
 
-msgid "Try Again"
+msgid "Try again"
 msgstr ""
 
-msgid "Try again"
+msgid "Try Again"
 msgstr ""
 
 msgid "Try another period or search."
@@ -29844,10 +30357,10 @@ msgstr ""
 msgid "Unit"
 msgstr ""
 
-msgid "unknown"
+msgid "Unknown"
 msgstr ""
 
-msgid "Unknown"
+msgid "unknown"
 msgstr ""
 
 msgid "Unknown %1$s ids: %2$s. Call list-contact-segments for ids that exist."
@@ -29892,6 +30405,9 @@ msgstr ""
 msgid "Unknown header."
 msgstr ""
 
+msgid "Unknown ids in %1$s: %2$s. Call list-contact-segments for ids that exist."
+msgstr ""
+
 msgid "Unknown mailer \"%1$s\" on connection \"%2$s\"."
 msgstr ""
 
@@ -29908,6 +30424,9 @@ msgid "Unknown Stage"
 msgstr ""
 
 msgid "Unknown trigger"
+msgstr ""
+
+msgid "Unknown trigger \"%s\". Call list-automation-triggers for the keys that exist."
 msgstr ""
 
 msgid "Unknown User"
@@ -29957,10 +30476,10 @@ msgstr ""
 msgid "Unselect all options"
 msgstr ""
 
-msgid "unsubscribe"
+msgid "Unsubscribe"
 msgstr ""
 
-msgid "Unsubscribe"
+msgid "unsubscribe"
 msgstr ""
 
 msgid "Unsubscribe - %s"
@@ -30041,6 +30560,18 @@ msgstr ""
 msgid "Update a contact"
 msgstr ""
 
+msgid "Update a help article draft"
+msgstr ""
+
+msgid "Update an automation draft"
+msgstr ""
+
+msgid "Update an email campaign draft"
+msgstr ""
+
+msgid "Update an email template"
+msgstr ""
+
 msgid "Update an existing template"
 msgstr ""
 
@@ -30065,13 +30596,16 @@ msgstr ""
 msgid "Updated %s"
 msgstr ""
 
-msgid "Updated At"
-msgstr ""
-
 msgid "Updated at"
 msgstr ""
 
+msgid "Updated At"
+msgstr ""
+
 msgid "Updated automation"
+msgstr ""
+
+msgid "Updated by an AI agent"
 msgstr ""
 
 msgid "Update DoubleScale Pro"
@@ -30227,10 +30761,10 @@ msgstr ""
 msgid "Upload from Media Library"
 msgstr ""
 
-msgid "Upload Image"
+msgid "Upload image"
 msgstr ""
 
-msgid "Upload image"
+msgid "Upload Image"
 msgstr ""
 
 msgid "Uploading..."
@@ -30456,6 +30990,15 @@ msgid "User returned from payment gateway: %s"
 msgstr ""
 
 msgid "User role updated successfully"
+msgstr ""
+
+msgid "uses \"%1$s\", which only works with these triggers: %2$s."
+msgstr ""
+
+msgid "uses \"%s\", which an agent cannot add: it sends data out, changes users, deletes records or changes consent. Ask the user to add that step in DoubleScale."
+msgstr ""
+
+msgid "uses \"%s\", which needs DoubleScale Pro or a plugin that is not active on this site."
 msgstr ""
 
 msgid "Use something you will recognize in lists and analytics."
@@ -30842,10 +31385,10 @@ msgstr ""
 msgid "Waiting for your signature"
 msgstr ""
 
-msgid "Waiting List"
+msgid "Waiting list"
 msgstr ""
 
-msgid "Waiting list"
+msgid "Waiting List"
 msgstr ""
 
 msgid "Waiting list availability email sent"
@@ -31886,10 +32429,10 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
-msgid "Yes, Cancel"
+msgid "Yes, cancel"
 msgstr ""
 
-msgid "Yes, cancel"
+msgid "Yes, Cancel"
 msgstr ""
 
 msgid "Yes, Delete"
@@ -31904,10 +32447,10 @@ msgstr ""
 msgid "Yes, no or maybe, plus guests. Perfect for invitations."
 msgstr ""
 
-msgid "Yes, Remove"
+msgid "Yes, remove"
 msgstr ""
 
-msgid "Yes, remove"
+msgid "Yes, Remove"
 msgstr ""
 
 msgid "Yes, Retry"
@@ -31919,10 +32462,10 @@ msgstr ""
 msgid "Yesterday"
 msgstr ""
 
-msgid "you"
+msgid "You"
 msgstr ""
 
-msgid "You"
+msgid "you"
 msgstr ""
 
 msgid "You're all caught up"
@@ -32040,9 +32583,6 @@ msgid "You can only access tickets assigned to you."
 msgstr ""
 
 msgid "You can only assign tickets to yourself."
-msgstr ""
-
-msgid "You can only view bookings you host."
 msgstr ""
 
 msgid "You can only view your own invoice analytics."
@@ -32205,6 +32745,9 @@ msgid "You have uploaded a lot of files in a short time. Please wait a while and
 msgstr ""
 
 msgid "You made our day!"
+msgstr ""
+
+msgid "You may not change this automation."
 msgstr ""
 
 msgid "You may only create API keys for yourself."
@@ -32402,10 +32945,10 @@ msgstr ""
 msgid "Your meetings with the team."
 msgstr ""
 
-msgid "Your name"
+msgid "Your Name"
 msgstr ""
 
-msgid "Your Name"
+msgid "Your name"
 msgstr ""
 
 msgid "Your notification settings could not be loaded."
@@ -32576,10 +33119,10 @@ msgstr ""
 msgid "Zip"
 msgstr ""
 
-msgid "Zip / Postal Code"
+msgid "ZIP / Postal code"
 msgstr ""
 
-msgid "ZIP / Postal code"
+msgid "Zip / Postal Code"
 msgstr ""
 
 msgid "Zip Code"
@@ -32642,9 +33185,6 @@ msgstr ""
 msgid "{{form:all_answers}} lists every answer."
 msgstr ""
 
-msgid " · last used %s"
-msgstr ""
-
 msgid "— and —"
 msgstr ""
 
@@ -32679,5 +33219,8 @@ msgid "↑ ↓ next / previous · Esc to close"
 msgstr ""
 
 msgid "↑ ↓ to choose, Enter to link."
+msgstr ""
+
+msgid " · last used %s"
 msgstr ""
 

@@ -738,9 +738,16 @@ final class DocumentAbilities {
 			return $invalid;
 		}
 
-		$contact = ContactModel::query()->where( 'id', (int) $input['contact_id'] )->first();
+		// Only contacts the caller may see: someone else's contact answers like a missing one.
+		$contact = \DoubleScale\Core\Scope\OwnerScope::current()->apply_contact_visibility( ContactModel::query() )->where( 'id', (int) $input['contact_id'] )->first();
 		if ( ! $contact ) {
 			return AbilityResult::not_found( __( 'No contact found with that id.', 'doublescale' ) );
+		}
+
+		$starts = 'invoice' === $type ? (string) ( $input['invoice_date'] ?? current_time( 'Y-m-d' ) ) : current_time( 'Y-m-d' );
+		$ends   = 'invoice' === $type ? (string) ( $input['due_date'] ?? '' ) : (string) ( $input['open_till'] ?? '' );
+		if ( '' !== $ends && $ends < $starts ) {
+			return self::ends_before_start( 'invoice' === $type ? 'due_date' : 'open_till' );
 		}
 
 		$line_items = array();
@@ -789,6 +796,26 @@ final class DocumentAbilities {
 	}
 
 	/**
+	 * The refusal for a due or expiry date earlier than the document itself.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param string $field Date field.
+	 * @return \WP_Error
+	 */
+	private static function ends_before_start( string $field ): \WP_Error {
+		return new \WP_Error(
+			'doublescale_invalid_date',
+			/* translators: %s: field name */
+			sprintf( __( '%s must not be before the document date.', 'doublescale' ), $field ),
+			array(
+				'status' => 400,
+				'field'  => $field,
+			)
+		);
+	}
+
+	/**
 	 * Sanitize agent-supplied line items into the qty/rate/amount shape the model stores.
 	 *
 	 * @since 1.0.0
@@ -816,6 +843,19 @@ final class DocumentAbilities {
 
 			$qty  = isset( $item['qty'] ) ? (float) $item['qty'] : ( isset( $item['quantity'] ) ? (float) $item['quantity'] : 1.0 );
 			$rate = isset( $item['rate'] ) ? (float) $item['rate'] : 0.0;
+
+			// A negative quantity or price turned a document's subtotal negative
+			// while its total showed 0. Credit is given with a credit note.
+			if ( $qty <= 0 || $rate < 0 || ! is_finite( $qty ) || ! is_finite( $rate ) || $qty > 1e9 || $rate > 1e12 ) {
+				return new \WP_Error(
+					'doublescale_invalid_field',
+					__( 'Every line item needs a quantity above 0 and a rate of 0 or more. To give money back, use a credit note.', 'doublescale' ),
+					array(
+						'status' => 400,
+						'field'  => 'line_items',
+					)
+				);
+			}
 
 			$out[] = array(
 				'description' => sanitize_text_field( (string) ( $item['description'] ?? ( $item['name'] ?? '' ) ) ),
@@ -853,12 +893,40 @@ final class DocumentAbilities {
 		$allowed = self::editable_fields()[ $type ];
 		$changed = array();
 
+		// The same rules as creating one: plain text, a subject with words in
+		// it, and no end date before the document's own date.
+		$ends_field = 'invoice' === $type ? 'due_date' : 'open_till';
+		$starts     = substr( (string) ( 'invoice' === $type ? $document->invoice_date : $document->date ), 0, 10 );
+		$ends       = (string) ( $input[ $ends_field ] ?? '' );
+		if ( '' !== $ends && '' !== $starts && $ends < $starts ) {
+			return self::ends_before_start( $ends_field );
+		}
+		if ( 'proposal' === $type ) {
+			$blank = AbilityInput::visible_text( $input['subject'] ?? null, 'subject' );
+			if ( $blank ) {
+				return $blank;
+			}
+		}
+
 		foreach ( $allowed as $field ) {
 			if ( ! isset( $input[ $field ] ) ) {
 				continue;
 			}
 			$value = (string) $input[ $field ];
-			if ( $value !== (string) $document->{$field} ) {
+			// Sent back as it is stored: nothing to change, and nothing to clean.
+			if ( $value === (string) $document->{$field} ) {
+				continue;
+			}
+			if ( 'subject' === $field ) {
+				$value = sanitize_text_field( $value );
+			} elseif ( $field !== $ends_field ) {
+				// The screen writes these with formatting and keeps what is
+				// safe in a post; the same rule here.
+				$value = wp_kses_post( $value );
+			} elseif ( '' === $value ) {
+				$value = null;
+			}
+			if ( (string) $value !== (string) $document->{$field} ) {
 				$document->{$field} = $value;
 				$changed[]          = $field;
 			}
@@ -890,6 +958,52 @@ final class DocumentAbilities {
 				? __( 'The amount is unchanged, as expected — this tool cannot edit line items or totals.', 'doublescale' )
 				: __( 'WARNING: the total changed unexpectedly. Report this.', 'doublescale' ),
 		);
+	}
+
+	/**
+	 * Whether the caller can open every sales document there is.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @return bool
+	 */
+	public static function opens_every_document(): bool {
+		return self::can_view_sales() && self::sees_all_sales();
+	}
+
+	/**
+	 * Of these documents, the ones the caller could open through their own
+	 * tools. A document that no longer exists is not among them, unless the
+	 * caller opens every document.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param array<string, array<int, int>> $ids Ids by kind: invoices, proposals, contracts, credit_notes.
+	 * @return array<string, array<int, int>> The same kinds, keeping the openable ids.
+	 */
+	public static function openable_documents( array $ids ): array {
+		$owners = array(
+			'invoices'     => array( InvoiceModel::class, 'sale_agent_user_id' ),
+			'proposals'    => array( ProposalModel::class, 'assigned_user_id' ),
+			// Pro's documents; their tables have no reader without it.
+			'contracts'    => array( 'DoubleScale\\Pro\\Modules\\Contracts\\Models\\ContractModel', 'assigned_user_id' ),
+			'credit_notes' => array( 'DoubleScale\\Pro\\Modules\\CreditNotes\\Models\\CreditNoteModel', 'sale_agent_user_id' ),
+		);
+
+		$open = array();
+		foreach ( $owners as $kind => list( $model, $column ) ) {
+			$asked = array_values( array_unique( array_map( 'intval', $ids[ $kind ] ?? array() ) ) );
+			if ( ! self::can_view_sales() ) {
+				$asked = array();
+			} elseif ( $asked && ! self::sees_all_sales() ) {
+				$asked = class_exists( $model )
+					? array_map( 'intval', $model::query()->whereIn( 'id', $asked )->where( $column, get_current_user_id() )->pluck( 'id' )->all() )
+					: array();
+			}
+			$open[ $kind ] = $asked;
+		}
+
+		return $open;
 	}
 
 	/**
@@ -993,7 +1107,7 @@ final class DocumentAbilities {
 			get_current_user_id(),
 			$invoice->sale_agent_user_id ? (int) $invoice->sale_agent_user_id : null
 		) ) {
-			return AbilityResult::forbidden( __( 'You do not have permission to access this invoice.', 'doublescale' ) );
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 		}
 
 		return array(
@@ -1001,7 +1115,8 @@ final class DocumentAbilities {
 			'invoice_number' => $invoice->invoice_number,
 			'status'         => $invoice->status,
 			'contact'        => self::shape_contact( $invoice ),
-			'currency'       => $invoice->currency,
+			// A draft follows the site currency until it is sent.
+			'currency'       => (string) \DoubleScale\Core\Services\CurrencyResolver::resolve( $invoice ),
 			'subtotal'       => (float) $invoice->subtotal,
 			'total_tax'      => (float) $invoice->total_tax,
 			'total'          => (float) $invoice->total,
@@ -1010,6 +1125,8 @@ final class DocumentAbilities {
 			'invoice_date'   => $invoice->invoice_date,
 			'due_date'       => $invoice->due_date,
 			'line_items'     => self::shape_line_items( $invoice->line_items ),
+			'client_note'    => AbilityResult::truncate( (string) $invoice->client_note, 4000 )['text'],
+			'terms'          => AbilityResult::truncate( (string) $invoice->terms, 4000 )['text'],
 		);
 	}
 
@@ -1090,7 +1207,7 @@ final class DocumentAbilities {
 			get_current_user_id(),
 			$proposal->assigned_user_id ? (int) $proposal->assigned_user_id : null
 		) ) {
-			return AbilityResult::forbidden( __( 'You do not have permission to access this proposal.', 'doublescale' ) );
+			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 		}
 
 		return array(
@@ -1099,12 +1216,13 @@ final class DocumentAbilities {
 			'subject'         => $proposal->subject,
 			'status'          => $proposal->status,
 			'contact'         => self::shape_contact( $proposal ),
-			'currency'        => $proposal->currency,
+			'currency'        => (string) \DoubleScale\Core\Services\CurrencyResolver::resolve( $proposal ),
 			'subtotal'        => (float) $proposal->subtotal,
 			'total'           => (float) $proposal->total,
 			'date'            => $proposal->date,
 			'open_till'       => $proposal->open_till,
 			'line_items'      => self::shape_line_items( $proposal->line_items ),
+			'terms'           => AbilityResult::truncate( (string) $proposal->terms, 4000 )['text'],
 		);
 	}
 
@@ -1119,9 +1237,28 @@ final class DocumentAbilities {
 	 * @since 1.0.0
 	 *
 	 * @param array<string, mixed> $input Ability input.
-	 * @return array<string, mixed>
+	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function get_sales_summary( array $input ): array {
+	public static function get_sales_summary( array $input ) {
+		$invalid = AbilityInput::first_error(
+			array(
+				AbilityInput::date( $input['date_from'] ?? null, 'date_from' ),
+				AbilityInput::date( $input['date_to'] ?? null, 'date_to' ),
+			)
+		);
+		if ( $invalid ) {
+			return $invalid;
+		}
+
+		// A backwards range silently returned nothing, which reads as "no sales".
+		if ( ! empty( $input['date_from'] ) && ! empty( $input['date_to'] ) && (string) $input['date_from'] > (string) $input['date_to'] ) {
+			return new \WP_Error(
+				'doublescale_invalid_date',
+				__( 'date_from must not be after date_to.', 'doublescale' ),
+				array( 'status' => 400 )
+			);
+		}
+
 		$query = InvoiceModel::query();
 
 		AbilityScope::apply( $query, 'sale_agent_user_id', self::sees_all_sales() );
@@ -1217,7 +1354,9 @@ final class DocumentAbilities {
 			}
 			$out[] = array(
 				'description' => $item['description'] ?? ( $item['name'] ?? '' ),
-				'quantity'    => isset( $item['quantity'] ) ? (float) $item['quantity'] : null,
+				// Stored as `quantity` by the app and as `qty` by create-invoice
+				// and create-proposal; reading only one left the other null.
+				'quantity'    => isset( $item['quantity'] ) ? (float) $item['quantity'] : ( isset( $item['qty'] ) ? (float) $item['qty'] : null ),
 				'rate'        => isset( $item['rate'] ) ? (float) $item['rate'] : null,
 				'amount'      => isset( $item['amount'] ) ? (float) $item['amount'] : null,
 			);

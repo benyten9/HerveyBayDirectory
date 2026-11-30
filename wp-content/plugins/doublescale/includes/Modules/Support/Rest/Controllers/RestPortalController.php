@@ -865,6 +865,11 @@ class RestPortalController extends RestController {
 		$kind     = $kind_map[ $activity->activity_type ] ?? 'event';
 		$data     = is_array( $activity->data ) ? $activity->data : array();
 
+		// Inline images are signed links stored in the message; sign them again.
+		if ( isset( $data['content'] ) && is_string( $data['content'] ) ) {
+			$data['content'] = ( new AttachmentService() )->refresh_body_links( $data['content'], (int) $activity->id );
+		}
+
 		// Match the admin RestReplyController shape so the renderer can reuse
 		// the same `ConversationItem` type. Portal-specific additions: `is_self`
 		// so the renderer can right-align the customer's own bubbles, and only

@@ -350,4 +350,48 @@ class AttachmentService {
 			$body
 		);
 	}
+
+	/**
+	 * A message's file links, signed again for the person reading it now.
+	 *
+	 * Inline images in an inbound email are stored as signed links inside the
+	 * message ({@see rewrite_inline_image_srcs()}), and a signed link only
+	 * works for an hour or two, so the image broke soon after the email came
+	 * in. Every read signs them again.
+	 *
+	 * The message text came from an email, so whoever sent it chose what it
+	 * says: only files attached to this same message are signed. A link to any
+	 * other file, or to a file that was removed, is emptied, never signed, so
+	 * a message can't be used to obtain a working link to someone else's file.
+	 *
+	 * @param string $body        Message HTML as stored.
+	 * @param int    $activity_id The message's activity id.
+	 * @return string
+	 */
+	public function refresh_body_links( string $body, int $activity_id ): string {
+		if ( '' === $body || ( false === stripos( $body, 'ds_support_file=' ) && false === stripos( $body, 'ds_file=' ) ) ) {
+			return $body;
+		}
+
+		$own = array();
+		if ( $activity_id > 0 ) {
+			$rows = AttachmentModel::query()
+				->forType( AttachmentModel::ATTACHABLE_TYPE )
+				->where( 'activity_id', $activity_id )
+				->where( 'status', 'active' )
+				->get();
+			foreach ( $rows as $attachment ) {
+				$own[ (string) $attachment->file_hash ] = $attachment;
+			}
+		}
+
+		return (string) preg_replace_callback(
+			'#(?:https?:)?//[^\s"\'<>]*?[?&](?:amp;|\#038;)?ds_(?:support_)?file=([A-Za-z0-9]+)[^\s"\'<>]*#i',
+			function ( $matches ) use ( $own ) {
+				$hash = (string) $matches[1];
+				return isset( $own[ $hash ] ) ? esc_url( $this->signed_url( $own[ $hash ] ) ) : '';
+			},
+			$body
+		);
+	}
 }

@@ -20,8 +20,9 @@ use DoubleScale\Pro\Modules\CustomFields\Models\CustomFieldModel;
 /**
  * Read field definitions and get/set values on contacts.
  *
- * Creating or deleting field definitions stays in the admin UI — an agent
- * rewriting the schema would break forms and merge tags across the site.
+ * Adding a definition lives in {@see CustomFieldDefinitionAbilities}. Editing or
+ * deleting one stays in the admin UI — an agent rewriting the schema would break
+ * forms and merge tags across the site.
  */
 final class CustomFieldAbilities {
 
@@ -188,7 +189,7 @@ final class CustomFieldAbilities {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function set_contact_custom_fields( array $input ) {
-		$contact = self::load_contact( $input );
+		$contact = self::load_contact( $input, true );
 		if ( is_wp_error( $contact ) ) {
 			return $contact;
 		}
@@ -213,9 +214,10 @@ final class CustomFieldAbilities {
 			);
 		}
 
-		$changed = array();
-		$cleared = array();
-
+		// Every value is checked before anything is written: a bad value
+		// halfway through used to leave the earlier ones saved while the
+		// call reported an error.
+		$fields = array();
 		foreach ( $normalized as $field_id => $value ) {
 			$field = CustomFieldModel::query()
 				->where( 'id', (int) $field_id )
@@ -237,10 +239,36 @@ final class CustomFieldAbilities {
 				);
 			}
 
+			// A yes/no field counts anything it does not recognise as "no",
+			// so "yes" or "maybe" used to clear it and report success.
+			if ( 'boolean' === (string) $field->type
+				&& ! in_array( $value, array( true, false, 1, 0, '1', '0', 'true', 'false', '', null ), true ) ) {
+				return new \WP_Error(
+					'custom_field_invalid',
+					sprintf(
+						/* translators: %s: custom field label */
+						__( 'The field "%s" takes true or false.', 'doublescale' ),
+						$field->name
+					),
+					array(
+						'status'   => 400,
+						'field_id' => (int) $field->id,
+					)
+				);
+			}
+
 			$validated = $field->validate_submission_value( $value );
 			if ( is_wp_error( $validated ) ) {
 				return $validated;
 			}
+			$fields[ (int) $field_id ] = $field;
+		}
+
+		$changed = array();
+		$cleared = array();
+
+		foreach ( $normalized as $field_id => $value ) {
+			$field = $fields[ (int) $field_id ];
 
 			if ( $field->is_empty_value( $value ) ) {
 				$contact->custom_fields()->detach( (int) $field_id );
@@ -251,6 +279,8 @@ final class CustomFieldAbilities {
 			if ( is_array( $value ) ) {
 				$value = implode( ',', $value );
 			}
+			// Stored values are plain text; markup in them used to be kept.
+			$value = 'textarea' === (string) $field->type ? sanitize_textarea_field( (string) $value ) : sanitize_text_field( (string) $value );
 
 			$contact->custom_fields()->syncWithoutDetaching(
 				array(
@@ -276,10 +306,11 @@ final class CustomFieldAbilities {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param array<string, mixed> $input Ability input.
+	 * @param array<string, mixed> $input     Ability input.
+	 * @param bool                 $for_write Whether the caller will change it.
 	 * @return ContactModel|\WP_Error
 	 */
-	private static function load_contact( array $input ) {
+	private static function load_contact( array $input, bool $for_write = false ) {
 		$invalid = AbilityInput::first_error(
 			array(
 				AbilityInput::required( $input, array( 'contact_id' ) ),
@@ -290,7 +321,11 @@ final class CustomFieldAbilities {
 			return $invalid;
 		}
 
-		$contact = ContactModel::query()->where( 'id', (int) $input['contact_id'] )->first();
+		// The caller's own contact visibility: a contact they may not see (or
+		// may not change, for a write) answers like one that does not exist.
+		$scope   = \DoubleScale\Core\Scope\OwnerScope::current();
+		$query   = $for_write ? $scope->apply_contact_editable( ContactModel::query() ) : $scope->apply_contact_visibility( ContactModel::query() );
+		$contact = $query->where( 'id', (int) $input['contact_id'] )->first();
 		if ( ! $contact ) {
 			return AbilityResult::not_found( __( 'No contact found with that id.', 'doublescale' ) );
 		}

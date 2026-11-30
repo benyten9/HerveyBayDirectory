@@ -87,6 +87,14 @@ final class Authenticator {
 	 */
 	private static function extract_api_key( WP_REST_Request $request, string $header ): string {
 		$explicit = trim( (string) $request->get_header( 'x_doublescale_key' ) );
+		$bearer   = 0 === stripos( $header, 'bearer ' ) ? trim( substr( $header, 7 ) ) : '';
+
+		// Two different keys in one request: which one is meant is unclear, so
+		// neither is used.
+		if ( '' !== $explicit && '' !== $bearer && ! hash_equals( $bearer, $explicit ) ) {
+			return '';
+		}
+
 		if ( '' !== $explicit ) {
 			return $explicit;
 		}

@@ -145,6 +145,108 @@ final class AbilityGuard {
 	}
 
 	/**
+	 * Remove characters nobody types on purpose from every text value.
+	 *
+	 * Control characters (a NUL byte, for one) and the bidirectional
+	 * override marks that make text display reversed were stored as given
+	 * in names and titles. Ordinary line breaks, tabs, and the invisible
+	 * marks Arabic and Hebrew text legitimately uses are kept.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed $value Input value, any depth.
+	 * @return mixed The same shape with text cleaned.
+	 */
+	private static function clean_text( $value ) {
+		if ( is_array( $value ) ) {
+			foreach ( $value as $key => $item ) {
+				$value[ $key ] = self::clean_text( $item );
+			}
+
+			return $value;
+		}
+
+		if ( is_string( $value ) ) {
+			$clean = preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|\x{202A}|\x{202B}|\x{202C}|\x{202D}|\x{202E}|\x{2066}|\x{2067}|\x{2068}|\x{2069}/u', '', $value );
+
+			return null === $clean ? $value : $clean;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Dates pairs checked for order: the first must not be after the second.
+	 */
+	private const DATE_PAIRS = array(
+		array( 'from', 'to' ),
+		array( 'date_from', 'date_to' ),
+		array( 'start_date', 'end_date' ),
+		array( 'due_after', 'due_before' ),
+	);
+
+	/**
+	 * A clear refusal for a date input that is not a real YYYY-MM-DD date, or
+	 * for a range whose start is after its end.
+	 *
+	 * The inputs checked are the top-level properties the tool itself documents
+	 * as YYYY-MM-DD dates (times of day are left to the tool).
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param string               $name  Full ability name.
+	 * @param array<string, mixed> $input Tool input.
+	 * @return WP_Error|null
+	 */
+	public static function date_error( string $name, array $input ): ?WP_Error {
+		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
+		$schema  = $ability ? (array) $ability->get_input_schema() : array();
+		$props   = isset( $schema['properties'] ) && is_array( $schema['properties'] ) ? $schema['properties'] : array();
+
+		$dates = array();
+		foreach ( $props as $key => $prop ) {
+			$about = is_array( $prop ) ? (string) ( $prop['description'] ?? '' ) : '';
+			// A list or an object may mention the format of a date inside it
+			// (the rows of a bulk tool); only a text input is itself a date.
+			$is_text = is_array( $prop ) && in_array( 'string', (array) ( $prop['type'] ?? 'string' ), true );
+			if ( ! $is_text || false === strpos( $about, 'YYYY-MM-DD' ) || false !== strpos( $about, 'HH' ) ) {
+				continue;
+			}
+			if ( ! array_key_exists( $key, $input ) || null === $input[ $key ] || '' === $input[ $key ] ) {
+				continue;
+			}
+			if ( ! is_string( $input[ $key ] ) ) {
+				return AbilityInput::date( '-', (string) $key );
+			}
+			$invalid = AbilityInput::date( $input[ $key ], (string) $key );
+			if ( $invalid ) {
+				return $invalid;
+			}
+			$dates[ $key ] = $input[ $key ];
+		}
+
+		foreach ( self::DATE_PAIRS as $pair ) {
+			if ( isset( $dates[ $pair[0] ], $dates[ $pair[1] ] ) && $dates[ $pair[0] ] > $dates[ $pair[1] ] ) {
+				return new WP_Error(
+					'doublescale_invalid_date',
+					sprintf(
+						/* translators: 1: start field, 2: end field */
+						__( '%1$s must not be after %2$s.', 'doublescale' ),
+						$pair[0],
+						$pair[1]
+					),
+					array(
+						'status' => 400,
+						'field'  => $pair[0],
+					)
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Wrap an execute callback so no exception escapes to the caller.
 	 *
 	 * Two distinct problems this solves:
@@ -165,7 +267,16 @@ final class AbilityGuard {
 	public static function wrap_execute( string $name, callable $callback ): callable {
 		return static function ( $input = null ) use ( $name, $callback ) {
 			try {
-				$result = call_user_func( $callback, is_array( $input ) ? $input : array() );
+				$input = self::clean_text( is_array( $input ) ? $input : array() );
+
+				// One rule for every date filter, checked before any query runs:
+				// a bad date used to reach the database and break the reply.
+				$bad_date = self::date_error( $name, $input );
+				if ( $bad_date ) {
+					return $bad_date;
+				}
+
+				$result = call_user_func( $callback, $input );
 
 				if ( ! is_wp_error( $result ) && self::is_write( $name ) && self::changed_something( $result ) ) {
 					/**
@@ -193,6 +304,21 @@ final class AbilityGuard {
 					 * @param int    $user_id User the write ran as.
 					 */
 					do_action( 'doublescale_ability_write', $name, $input, $result, get_current_user_id() );
+				}
+
+				if ( is_wp_error( $result )
+					&& 'doublescale_not_found' === $result->get_error_code()
+					&& AbilityResult::HIDDEN_RECORD === $result->get_error_message() ) {
+					// "get-deal" -> "deal": the sentence a missing record gets.
+					$noun = preg_replace( '/^[a-z]+-/', '', substr( strrchr( '/' . $name, '/' ), 1 ) );
+
+					return AbilityResult::not_found(
+						sprintf(
+							/* translators: %s: kind of record, e.g. invoice */
+							__( 'No %s found with that id.', 'doublescale' ),
+							str_replace( '-', ' ', (string) $noun )
+						)
+					);
 				}
 
 				return $result;

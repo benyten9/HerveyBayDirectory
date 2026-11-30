@@ -138,6 +138,36 @@ final class SupportAbilities {
 				'execute_callback' => array( self::class, 'get_ticket_thread' ),
 			),
 
+			'doublescale/get-ticket-report' => array(
+				'module_slug'      => 'support',
+				'label'            => __( 'Get ticket report', 'doublescale' ),
+				'description'      => __( 'In the summary, open counts every unsolved ticket (open plus pending); open_only and pending give the two apart. Ticket numbers over a period: new, open, resolved and closed counts, first-reply and resolution times, a breakdown by status and priority, and how many met the service targets. Scoped to what you can see: a support agent who works only their own tickets gets only their own.', 'doublescale' ),
+				'category'         => AbilityCategories::SUPPORT,
+				'permission'       => $permission,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'from'          => array(
+							'type'        => 'string',
+							'description' => 'Start date, YYYY-MM-DD.',
+						),
+						'to'            => array(
+							'type'        => 'string',
+							'description' => 'End date, YYYY-MM-DD.',
+						),
+						'mailbox_id'    => array(
+							'type'        => 'integer',
+							'description' => 'Only tickets of this mailbox.',
+						),
+						'agent_user_id' => array(
+							'type'        => 'integer',
+							'description' => 'Only tickets of this agent. Support managers only.',
+						),
+					),
+				),
+				'execute_callback' => array( self::class, 'get_ticket_report' ),
+			),
+
 			'doublescale/get-support-summary' => array(
 				'module_slug'      => 'support',
 				'label'            => __( 'Get support summary', 'doublescale' ),
@@ -342,7 +372,7 @@ final class SupportAbilities {
 
 		$search = isset( $input['search'] ) ? trim( (string) $input['search'] ) : '';
 		if ( '' !== $search ) {
-			$query->where( 'title', 'LIKE', '%' . $search . '%' );
+			$query->where( 'title', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( $search ) . '%' );
 		}
 
 		// Applied LAST and unconditionally, so no caller-supplied filter can
@@ -608,6 +638,19 @@ final class SupportAbilities {
 					__( 'You do not have permission to reassign tickets.', 'doublescale' )
 				);
 			}
+			// An id that is nobody, or someone who cannot work tickets, used
+			// to unassign the ticket while reporting success.
+			$agent = get_userdata( (int) $input['agent_user_id'] );
+			if ( ! $agent || ! Permissions::has_support_access( (int) $agent->ID ) ) {
+				return new \WP_Error(
+					'doublescale_invalid_agent',
+					__( 'agent_user_id must be a team member who works on tickets.', 'doublescale' ),
+					array(
+						'status' => 400,
+						'field'  => 'agent_user_id',
+					)
+				);
+			}
 			$updates['agent_user_id'] = (int) $input['agent_user_id'];
 		}
 
@@ -632,6 +675,56 @@ final class SupportAbilities {
 	}
 
 	/**
+	 * Summary, breakdown and service-target figures, through the screen's own routes.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param array<string, mixed> $input Ability input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function get_ticket_report( array $input ) {
+		$invalid = AbilityInput::first_error(
+			array(
+				AbilityInput::date( $input['from'] ?? null, 'from' ),
+				AbilityInput::date( $input['to'] ?? null, 'to' ),
+				AbilityInput::id( $input['mailbox_id'] ?? null, 'mailbox_id' ),
+				AbilityInput::id( $input['agent_user_id'] ?? null, 'agent_user_id' ),
+			)
+		);
+		if ( $invalid ) {
+			return $invalid;
+		}
+
+		if ( ! empty( $input['from'] ) && ! empty( $input['to'] ) && (string) $input['from'] > (string) $input['to'] ) {
+			return new \WP_Error(
+				'doublescale_invalid_date',
+				__( 'from must not be after to.', 'doublescale' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$keys    = array( 'from', 'to', 'mailbox_id', 'agent_user_id' );
+		$summary = \DoubleScale\Core\Abilities\RestRead::get( '/support/reports/summary', $input, $keys );
+		if ( is_wp_error( $summary ) ) {
+			return $summary;
+		}
+
+		$out = array( 'summary' => $summary );
+
+		$breakdown = \DoubleScale\Core\Abilities\RestRead::get( '/support/reports/breakdown', $input, $keys );
+		if ( ! is_wp_error( $breakdown ) ) {
+			$out['breakdown'] = $breakdown;
+		}
+
+		$sla = \DoubleScale\Core\Abilities\RestRead::get( '/support/reports/sla', $input, $keys );
+		if ( ! is_wp_error( $sla ) ) {
+			$out['service_targets'] = $sla;
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Open a ticket for an existing contact.
 	 *
 	 * Delegates to {@see TicketService::create_ticket()} so mailbox resolution,
@@ -648,15 +741,24 @@ final class SupportAbilities {
 				AbilityInput::required( $input, array( 'contact_id', 'title', 'content' ) ),
 				AbilityInput::id( $input['contact_id'] ?? null, 'contact_id' ),
 				AbilityInput::enum( $input['priority'] ?? null, TicketPriority::all(), 'priority' ),
+				AbilityInput::visible_text( $input['title'] ?? null, 'title' ),
 			)
 		);
 		if ( $invalid ) {
 			return $invalid;
 		}
 
+		// A contact the caller may not see is treated exactly like one that does
+		// not exist: the service is asked for an id no contact has, so the
+		// refusal is the service's own and the two cases cannot be told apart.
+		$contact_id = (int) $input['contact_id'];
+		if ( \DoubleScale\Core\Scope\OwnerScope::contact_reference_error( $contact_id ) ) {
+			$contact_id = 2147483647;
+		}
+
 		$result = self::ticket_service()->create_ticket(
 			array(
-				'contact_id'    => (int) $input['contact_id'],
+				'contact_id'    => $contact_id,
 				'title'         => (string) $input['title'],
 				'content'       => (string) $input['content'],
 				'priority'      => isset( $input['priority'] ) ? (string) $input['priority'] : TicketPriority::NORMAL,
@@ -800,6 +902,12 @@ final class SupportAbilities {
 				$body = $data[ $key ];
 				break;
 			}
+		}
+
+		// An event (status set, ticket assigned) carries no text of its own:
+		// name what happened, as the ticket's timeline does.
+		if ( '' === $body ) {
+			$body = \DoubleScale\Modules\Activities\Services\ActivityManager::support_event_message( $data );
 		}
 
 		return AbilityResult::truncate( $body );

@@ -15,6 +15,7 @@ use DoubleScale\Core\Container;
 use DoubleScale\Core\Services\ShortcodePageProvisioner;
 use DoubleScale\Modules\Sales\AbstractSalesChildModule;
 use DoubleScale\Pro\Modules\CreditNotes\Abilities\CreditNoteAbilities;
+use DoubleScale\Pro\Modules\CreditNotes\Abilities\CreditNoteDraftAbilities;
 
 final class Module extends AbstractSalesChildModule {
 
@@ -26,7 +27,7 @@ final class Module extends AbstractSalesChildModule {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return CreditNoteAbilities::definitions();
+		return array_merge( CreditNoteAbilities::definitions(), CreditNoteDraftAbilities::definitions() );
 	}
 
 	public function slug(): string {

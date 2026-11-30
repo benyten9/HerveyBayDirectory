@@ -15,6 +15,7 @@ use DoubleScale\Core\Container;
 use DoubleScale\Core\Services\ShortcodePageProvisioner;
 use DoubleScale\Modules\Sales\AbstractSalesChildModule;
 use DoubleScale\Pro\Modules\Contracts\Abilities\ContractAbilities;
+use DoubleScale\Pro\Modules\Contracts\Abilities\ContractDraftAbilities;
 use DoubleScale\Pro\Modules\Contracts\Renderer\ContractFrontendHandler;
 use DoubleScale\Pro\Modules\Contracts\Rest\Controllers\RestContractController;
 use DoubleScale\Pro\Modules\Contracts\Rest\Controllers\RestContractTypeController;
@@ -36,7 +37,7 @@ final class Module extends AbstractSalesChildModule {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return ContractAbilities::definitions();
+		return array_merge( ContractAbilities::definitions(), ContractDraftAbilities::definitions() );
 	}
 
 	public function version(): string {

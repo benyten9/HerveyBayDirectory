@@ -134,6 +134,11 @@ abstract class Process {
 	public function set_phpmailer() {
 		$this->phpmailer->XMailer = 'DoubleScale Pro SMTP ' . $this->provider->name;
 		$this->set_headers( $this->phpmailer->getCustomHeaders() );
+		// API providers build their own message from these headers, and the
+		// Message-ID lives on its own PHPMailer property.
+		if ( ! empty( $this->phpmailer->MessageID ) ) {
+			$this->set_header( 'Message-ID', $this->phpmailer->MessageID );
+		}
 		$this->set_from( $this->get_from_email(), $this->get_from_name() );
 		$this->set_recipients(
 			array(

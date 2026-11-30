@@ -92,7 +92,13 @@ final class AbilityScope {
 			return null;
 		}
 
-		return AbilityResult::forbidden( $message );
+		// Answers exactly like a record that does not exist: a refusal that
+		// says "not yours" lets anyone count ids and learn which records
+		// belong to other people. The message is the caller's, kept only so
+		// call sites read the same; it is not shown.
+		unset( $message );
+
+		return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 	}
 
 	/**

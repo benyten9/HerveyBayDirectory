@@ -580,8 +580,8 @@ final class Permissions {
 	/**
 	 * Check if the user may assign a sales rep on proposals, invoices, etc.
 	 *
-	 * Sales Reps are limited to self-assignment. Project Managers, Project
-	 * Members, CRM/Sales managers, and administrators may pick any sales-team user.
+	 * Sales Reps are limited to self-assignment. Project Managers, CRM/Sales
+	 * managers, and administrators may pick any sales-team user.
 	 *
 	 * @param int|null $user_id User ID (null for current user).
 	 * @return bool
@@ -601,7 +601,12 @@ final class Permissions {
 			return true;
 		}
 
-		return self::has_project_access( $user_id );
+		// Project Managers bill their clients, so they pick the sales rep. A
+		// Project Member does not: this rule also opens every sales document
+		// (invoices, proposals, contracts, credit notes) to whoever has it,
+		// and members log time without seeing money.
+		return self::is_project_manager( $user_id )
+			|| user_can( $user_id, 'doublescale_project_manage_all_projects' );
 	}
 
 	/**

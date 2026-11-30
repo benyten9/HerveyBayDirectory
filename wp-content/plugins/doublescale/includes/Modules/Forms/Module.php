@@ -19,6 +19,7 @@ defined( 'ABSPATH' ) || exit;
 use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Abilities\ProvidesAbilities;
 use DoubleScale\Modules\Forms\Abilities\FormAbilities;
+use DoubleScale\Modules\Forms\Abilities\FormDraftAbilities;
 use DoubleScale\Core\Container;
 
 final class Module extends AbstractModule implements ProvidesAbilities {
@@ -31,7 +32,7 @@ final class Module extends AbstractModule implements ProvidesAbilities {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return FormAbilities::definitions();
+		return array_merge( FormAbilities::definitions(), FormDraftAbilities::definitions() );
 	}
 
 	public function slug(): string {

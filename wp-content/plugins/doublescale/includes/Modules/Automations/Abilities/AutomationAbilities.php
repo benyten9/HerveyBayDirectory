@@ -18,10 +18,14 @@ use DoubleScale\Modules\Automations\Models\AutomationModel;
  * Automations are executable workflows, not records — which is exactly why
  * only the read half lives here.
  *
- * An agent editing a workflow does not change one row; it changes something
- * that will keep running by itself, against every contact that enters it, long
- * after the conversation ends. A single wrong edit amplifies. Reading one runs
- * nothing and enrolls nobody, so it carries none of that.
+ * An agent editing a live workflow does not change one row; it changes
+ * something that will keep running by itself, against every contact that
+ * enters it, long after the conversation ends. A single wrong edit amplifies.
+ * Reading one runs nothing and enrolls nobody, so it carries none of that.
+ *
+ * Writing is a separate class: {@see AutomationDraftAbilities} lets an agent
+ * author a workflow, but only ever as a draft, which does not run until a
+ * person activates it in the app.
  */
 final class AutomationAbilities {
 
@@ -128,7 +132,7 @@ final class AutomationAbilities {
 		}
 
 		if ( ! empty( $input['search'] ) ) {
-			$query->where( 'name', 'LIKE', '%' . sanitize_text_field( (string) $input['search'] ) . '%' );
+			$query->where( 'name', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( sanitize_text_field( (string) $input['search'] ) ) . '%' );
 		}
 
 		$total = (int) $query->count();

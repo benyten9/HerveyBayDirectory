@@ -45,6 +45,7 @@ class AutomationContactsTable extends Migration {
 		 * next_step BIGINT(20) UNSIGNED NOT NULL
 		 * status VARCHAR(255) NOT NULL
 		 * data TEXT
+		 * subject VARCHAR(64) NULL — what the run is about, e.g. project:12 (one run per subject)
 		 * execution_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		 * created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		 * updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -56,6 +57,7 @@ class AutomationContactsTable extends Migration {
 			next_step BIGINT(20) UNSIGNED NOT NULL,
 			status VARCHAR(255) NOT NULL,
 			data TEXT,
+			subject VARCHAR(64) NULL DEFAULT NULL,
 			execution_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -63,7 +65,8 @@ class AutomationContactsTable extends Migration {
 			KEY contact_id (contact_id),
 			KEY automation_id (automation_id),
 			KEY current_step (current_step),
-			KEY next_step (next_step)';
+			KEY next_step (next_step),
+			KEY automation_contact_subject (automation_id, contact_id, subject)';
 
 		return $query;
 	}

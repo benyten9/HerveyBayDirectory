@@ -56,15 +56,27 @@ final class ContactEnrollment {
 			return false;
 		}
 
-		$automation_contact = $this->automation->contacts()->where( 'contact_id', $contact->id )->first();
-
-		if ( $automation_contact && ! $multiple_runs && ! $test_mode ) {
-			return false;
-		}
-
 		$data = $this->args['data'] ?? array();
 		if ( ! is_array( $data ) ) {
 			$data = array();
+		}
+
+		// What the run is about (e.g. "project:12"), set by triggers that fire
+		// for a record rather than for the person. By default the contact then
+		// enters once per subject (a client with two websites gets a run for
+		// each); the admin can choose once per contact instead
+		// (`run_once_per` = contact) or every time ("multiple runs").
+		$subject  = self::subject_from( $data );
+		$once_per = (string) $this->automation->get_setting( 'run_once_per', 'subject' );
+
+		$existing = $this->automation->contacts()->where( 'contact_id', $contact->id );
+		if ( null !== $subject && 'contact' !== $once_per ) {
+			$existing->where( 'subject', $subject );
+		}
+		$automation_contact = $existing->first();
+
+		if ( $automation_contact && ! $multiple_runs && ! $test_mode ) {
+			return false;
 		}
 
 		$booking_id = 0;
@@ -86,7 +98,7 @@ final class ContactEnrollment {
 				'contact_id'    => $contact->id,
 				'status'        => 'active',
 				'data'          => $data,
-			)
+			) + ( null !== $subject ? array( 'subject' => $subject ) : array() )
 		);
 
 		/**
@@ -100,6 +112,24 @@ final class ContactEnrollment {
 		do_action( 'doublescale_automation_contact_enter', $this->automation, $automation_contact );
 
 		return $automation_contact;
+	}
+
+	/**
+	 * The run's subject from the trigger data, or null.
+	 *
+	 * Null until the `subject` column exists, so enrollment keeps its old
+	 * behaviour (once per contact) on a site whose schema has not caught up.
+	 *
+	 * @param array<string, mixed> $data Trigger data.
+	 * @return string|null
+	 */
+	public static function subject_from( array $data ): ?string {
+		$subject = isset( $data['subject'] ) && is_scalar( $data['subject'] ) ? trim( (string) $data['subject'] ) : '';
+		if ( '' === $subject || ! preg_match( '/^[a-z_]+:[0-9]+$/', $subject ) || strlen( $subject ) > 64 ) {
+			return null;
+		}
+
+		return \DoubleScale\Modules\Automations\Migrations\AutomationContactsTableSubjectColumn::is_ready() ? $subject : null;
 	}
 
 	public function maybe_create_contact(): ContactModel {

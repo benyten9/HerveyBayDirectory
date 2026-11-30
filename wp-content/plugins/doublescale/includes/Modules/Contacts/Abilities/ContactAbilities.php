@@ -59,7 +59,7 @@ final class ContactAbilities {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'search' => array(
+						'search'  => array(
 							'type'        => 'string',
 							'description' => 'Free-text match on first name, last name, email, company, or phone.',
 						),
@@ -134,10 +134,21 @@ final class ContactAbilities {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'type' => array(
+						'type'   => array(
 							'type'        => 'string',
 							'description' => 'Restrict to one kind. Defaults to both.',
 							'enum'        => array( 'tag', 'list' ),
+						),
+						'limit'  => array(
+							'type'        => 'integer',
+							'description' => 'How many tags and how many lists to return per call (1 to 100, default 100).',
+							'minimum'     => 1,
+							'maximum'     => 100,
+						),
+						'offset' => array(
+							'type'        => 'integer',
+							'description' => 'Skip this many tags and this many lists. Use with has_more to read the rest.',
+							'minimum'     => 0,
 						),
 					),
 				),
@@ -231,7 +242,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'update_contact' ),
 			),
 
-			'doublescale/create-contacts-bulk' => array(
+			'doublescale/create-contacts-bulk'  => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Create contacts in bulk', 'doublescale' ),
 				'description'      => __( 'Add many contacts in one call. Email must be unique per contact. Creating contacts does not email them. Set dry_run to preview without writing. Rows are processed independently — some may succeed while others fail. Check errors before reporting success.', 'doublescale' ),
@@ -267,7 +278,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'create_contacts_bulk' ),
 			),
 
-			'doublescale/update-contacts-bulk' => array(
+			'doublescale/update-contacts-bulk'  => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Update contacts in bulk', 'doublescale' ),
 				'description'      => __( 'Change name, phone, or company on many contacts in one call. Email and subscription status are not editable here. Provide exactly one of: contacts (per-row objects), contact_ids, or filter. With contact_ids or filter, the patch fields apply to every match. Set dry_run to preview the match count without writing. Rows are processed independently — some may succeed while others fail. Check errors before reporting success.', 'doublescale' ),
@@ -323,7 +334,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'update_contacts_bulk' ),
 			),
 
-			'doublescale/add-contact-tags'     => array(
+			'doublescale/add-contact-tags'      => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Add tags to contacts', 'doublescale' ),
 				'description'      => __( 'Attach existing tags to contacts. Does not create tags — call list-contact-segments to resolve names to ids. Provide exactly one of: contact_id, contact_ids, or filter. Set dry_run to preview the match count without writing. Tags already on a contact are left as-is.', 'doublescale' ),
@@ -348,7 +359,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'add_contact_tags' ),
 			),
 
-			'doublescale/remove-contact-tags'  => array(
+			'doublescale/remove-contact-tags'   => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Remove tags from contacts', 'doublescale' ),
 				'description'      => __( 'Detach tags from contacts. The tag itself is not deleted. Provide exactly one of: contact_id, contact_ids, or filter. Set dry_run to preview without writing.', 'doublescale' ),
@@ -373,7 +384,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'remove_contact_tags' ),
 			),
 
-			'doublescale/add-contact-lists'    => array(
+			'doublescale/add-contact-lists'     => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Add contacts to lists', 'doublescale' ),
 				'description'      => __( 'Put contacts on existing lists. Does not create lists — call list-contact-segments to resolve names to ids. Provide exactly one of: contact_id, contact_ids, or filter. Set dry_run to preview without writing. Contacts already on a list are left as-is.', 'doublescale' ),
@@ -398,7 +409,7 @@ final class ContactAbilities {
 				'execute_callback' => array( self::class, 'add_contact_lists' ),
 			),
 
-			'doublescale/remove-contact-lists' => array(
+			'doublescale/remove-contact-lists'  => array(
 				'module_slug'      => 'contacts',
 				'label'            => __( 'Remove contacts from lists', 'doublescale' ),
 				'description'      => __( 'Take contacts off lists. The list itself is not deleted. Provide exactly one of: contact_id, contact_ids, or filter. Set dry_run to preview without writing.', 'doublescale' ),
@@ -441,6 +452,30 @@ final class ContactAbilities {
 	}
 
 	/**
+	 * Refuse contact text that would not fit its column.
+	 *
+	 * The database cut an over-long value silently, so a 313-character email
+	 * address was stored as a different, shorter one and the call reported
+	 * success. Telling the agent which field is too long is the only safe
+	 * answer.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param array<string, mixed> $input Ability input.
+	 * @return \WP_Error|null
+	 */
+	private static function text_length_error( array $input ): ?\WP_Error {
+		return AbilityInput::first_error(
+			array(
+				AbilityInput::length( $input['email'] ?? null, 'email', 191 ),
+				AbilityInput::length( $input['first_name'] ?? null, 'first_name', 255 ),
+				AbilityInput::length( $input['last_name'] ?? null, 'last_name', 255 ),
+				AbilityInput::length( $input['company_name'] ?? null, 'company_name', 191 ),
+			)
+		);
+	}
+
+	/**
 	 * Create a contact.
 	 *
 	 * @since 1.0.0
@@ -449,7 +484,12 @@ final class ContactAbilities {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function create_contact( array $input ) {
-		$invalid = AbilityInput::required( $input, array( 'email' ) );
+		$invalid = AbilityInput::first_error(
+			array(
+				AbilityInput::required( $input, array( 'email' ) ),
+				self::text_length_error( $input ),
+			)
+		);
 		if ( $invalid ) {
 			return $invalid;
 		}
@@ -495,6 +535,11 @@ final class ContactAbilities {
 			);
 		}
 
+		$problem = self::field_problem( $input );
+		if ( $problem ) {
+			return $problem;
+		}
+
 		if ( AbilityBulk::is_preview( $input ) ) {
 			return array(
 				'created'      => false,
@@ -503,16 +548,20 @@ final class ContactAbilities {
 			);
 		}
 
-		$contact = ContactModel::create(
-			array(
-				'email'        => $email,
-				'first_name'   => isset( $input['first_name'] ) ? (string) $input['first_name'] : '',
-				'last_name'    => isset( $input['last_name'] ) ? (string) $input['last_name'] : '',
-				'phone'        => isset( $input['phone'] ) ? (string) $input['phone'] : '',
-				'company_name' => isset( $input['company_name'] ) ? (string) $input['company_name'] : '',
-				'email_status' => 'unverified',
-			)
-		);
+		try {
+			$contact = ContactModel::create(
+				array(
+					'email'        => $email,
+					'first_name'   => isset( $input['first_name'] ) ? (string) $input['first_name'] : '',
+					'last_name'    => isset( $input['last_name'] ) ? (string) $input['last_name'] : '',
+					'phone'        => isset( $input['phone'] ) ? (string) $input['phone'] : '',
+					'company_name' => isset( $input['company_name'] ) ? (string) $input['company_name'] : '',
+					'email_status' => 'unverified',
+				)
+			);
+		} catch ( \Exception $e ) {
+			return self::rejected_by_model( $e );
+		}
 
 		if ( ! $contact ) {
 			return new \WP_Error(
@@ -542,6 +591,7 @@ final class ContactAbilities {
 			array(
 				AbilityInput::required( $input, array( 'id' ) ),
 				AbilityInput::id( $input['id'] ?? null, 'id' ),
+				self::text_length_error( $input ),
 			)
 		);
 		if ( $invalid ) {
@@ -551,6 +601,24 @@ final class ContactAbilities {
 		$contact = OwnerScope::current()->apply_contact_editable( ContactModel::query() )->where( 'id', (int) $input['id'] )->first();
 		if ( ! $contact ) {
 			return AbilityResult::not_found( __( 'No contact found with that id.', 'doublescale' ) );
+		}
+
+		$problem = self::field_problem( $input );
+		if ( $problem ) {
+			return $problem;
+		}
+
+		// A blank phone used to erase the stored number. An assistant often
+		// sends "" for a field it knows nothing about, so it never erases.
+		if ( isset( $input['phone'] ) && '' === trim( (string) $input['phone'] ) && '' !== trim( (string) $contact->phone ) ) {
+			return new \WP_Error(
+				'doublescale_invalid_phone',
+				__( 'phone cannot be blanked here; leave it out to keep the number. To remove a phone, the screen is needed.', 'doublescale' ),
+				array(
+					'status' => 400,
+					'field'  => 'phone',
+				)
+			);
 		}
 
 		$changed = array();
@@ -582,12 +650,78 @@ final class ContactAbilities {
 			);
 		}
 
-		$contact->save();
+		// The model checks the phone format and uniqueness while saving and
+		// throws. Left alone that surfaces as an opaque "internal error" the
+		// agent cannot act on; here it says what is wrong.
+		try {
+			$contact->save();
+		} catch ( \Exception $e ) {
+			return self::rejected_by_model( $e );
+		}
 
 		return array(
 			'updated'    => true,
 			'contact_id' => (int) $contact->id,
 			'changed'    => $changed,
+		);
+	}
+
+	/**
+	 * A clear refusal for a phone or name that would be silently thrown away.
+	 *
+	 * The model keeps only the digits of a phone and strips markup from names,
+	 * so "abc" saved as an empty phone (erasing the old number) and a name made
+	 * only of markup saved as nothing, both reported as success.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param array<string, mixed> $input Tool input or one bulk row.
+	 * @return \WP_Error|null
+	 */
+	private static function field_problem( array $input ): ?\WP_Error {
+		$bad_phone = AbilityInput::phone( $input['phone'] ?? null );
+		if ( $bad_phone ) {
+			return $bad_phone;
+		}
+
+		foreach ( array( 'first_name', 'last_name', 'company_name' ) as $field ) {
+			if ( ! isset( $input[ $field ] ) || '' === trim( (string) $input[ $field ] ) ) {
+				continue;
+			}
+			if ( '' === trim( wp_strip_all_tags( (string) $input[ $field ] ) ) ) {
+				return new \WP_Error(
+					'doublescale_invalid_field',
+					/* translators: %s: field name */
+					sprintf( __( '%s is only markup, which is removed; give plain text.', 'doublescale' ), $field ),
+					array(
+						'status' => 400,
+						'field'  => $field,
+					)
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Turn the contact model's validation exception into an error the agent can
+	 * act on: the model's own message (invalid phone, a phone or email another
+	 * contact already has) with a 409 for a clash and a 400 otherwise.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param \Exception $e Exception thrown while saving.
+	 * @return \WP_Error
+	 */
+	private static function rejected_by_model( \Exception $e ): \WP_Error {
+		$message = $e->getMessage();
+		$clash   = false !== stripos( $message, 'already exists' );
+
+		return new \WP_Error(
+			$clash ? 'doublescale_contact_conflict' : 'doublescale_contact_invalid',
+			$message,
+			array( 'status' => $clash ? 409 : 400 )
 		);
 	}
 
@@ -1044,7 +1178,7 @@ final class ContactAbilities {
 
 		$search = isset( $filter['search'] ) ? trim( (string) $filter['search'] ) : '';
 		if ( '' !== $search ) {
-			$like = '%' . $search . '%';
+			$like = '%' . $GLOBALS['wpdb']->esc_like( $search ) . '%';
 			$query->where(
 				static function ( $sub ) use ( $like ) {
 					$sub->where( 'first_name', 'LIKE', $like )
@@ -1295,16 +1429,33 @@ final class ContactAbilities {
 	 * @return array<string, mixed>
 	 */
 	public static function list_segments( array $input ): array {
-		$type = isset( $input['type'] ) ? (string) $input['type'] : '';
-		$out  = array();
+		$type   = isset( $input['type'] ) ? (string) $input['type'] : '';
+		$limit  = AbilityResult::limit( $input, 100 );
+		$offset = AbilityResult::offset( $input );
+		$out    = array();
 
+		// A site can have hundreds of tags; one call used to return all of them
+		// and flood the agent's context. Each kind is paged on its own and
+		// has_more says whether either kind has more to read.
 		if ( 'list' !== $type ) {
-			$out['tags'] = self::shape_terms( TagModel::query()->orderBy( 'name' )->get() );
+			$total             = (int) TagModel::query()->count();
+			$page              = TagModel::query()->orderBy( 'name' )->orderBy( 'id' )->offset( $offset )->limit( $limit )->get();
+			$out['tags']       = self::shape_terms( $page );
+			$out['tags_total'] = $total;
+			$more              = ( $offset + count( $out['tags'] ) ) < $total;
 		}
 
 		if ( 'tag' !== $type ) {
-			$out['lists'] = self::shape_terms( ListModel::query()->orderBy( 'name' )->get() );
+			$total              = (int) ListModel::query()->count();
+			$page               = ListModel::query()->orderBy( 'name' )->orderBy( 'id' )->offset( $offset )->limit( $limit )->get();
+			$out['lists']       = self::shape_terms( $page );
+			$out['lists_total'] = $total;
+			$more_lists         = ( $offset + count( $out['lists'] ) ) < $total;
 		}
+
+		$out['limit']    = $limit;
+		$out['offset']   = $offset;
+		$out['has_more'] = ( $more ?? false ) || ( $more_lists ?? false );
 
 		return $out;
 	}

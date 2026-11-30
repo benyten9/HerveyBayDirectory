@@ -143,7 +143,7 @@ final class FormAbilities {
 		}
 
 		if ( ! empty( $input['search'] ) ) {
-			$query->where( 'name', 'LIKE', '%' . sanitize_text_field( (string) $input['search'] ) . '%' );
+			$query->where( 'name', 'LIKE', '%' . $GLOBALS['wpdb']->esc_like( sanitize_text_field( (string) $input['search'] ) ) . '%' );
 		}
 
 		$total = (int) $query->count();

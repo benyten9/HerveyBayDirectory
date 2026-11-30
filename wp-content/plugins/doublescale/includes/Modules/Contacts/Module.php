@@ -16,6 +16,7 @@ use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Abilities\ProvidesAbilities;
 use DoubleScale\Core\Container;
 use DoubleScale\Modules\Contacts\Abilities\ContactAbilities;
+use DoubleScale\Modules\Contacts\Abilities\ContactSegmentAbilities;
 
 final class Module extends AbstractModule implements ProvidesAbilities {
 
@@ -31,7 +32,7 @@ final class Module extends AbstractModule implements ProvidesAbilities {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return ContactAbilities::definitions();
+		return array_merge( ContactAbilities::definitions(), ContactSegmentAbilities::definitions() );
 	}
 
 	public function label(): string {

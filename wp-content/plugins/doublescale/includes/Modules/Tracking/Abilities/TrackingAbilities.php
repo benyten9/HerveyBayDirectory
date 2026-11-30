@@ -14,7 +14,9 @@ use DoubleScale\Core\Abilities\AbilityResult;
 use DoubleScale\Core\Constants\MessageDirection;
 use DoubleScale\Core\Constants\MessageSourceTypes;
 use DoubleScale\Core\Constants\TrackingStatus;
+use DoubleScale\Core\Scope\OwnerScope;
 use DoubleScale\Core\UserRoles\Permissions;
+use DoubleScale\Modules\Contacts\Models\ContactModel;
 use DoubleScale\Modules\Tracking\Models\CommunicationTrackingModel;
 
 /**
@@ -114,7 +116,7 @@ final class TrackingAbilities {
 			'doublescale/get-engagement-summary' => array(
 				'module_slug'      => 'tracking',
 				'label'            => __( 'Get engagement summary', 'doublescale' ),
-				'description'      => __( 'Sent, opened, and clicked counts with open and click rates. Pass contact_id for one contact’s engagement, or omit it for the whole site. Rates are null when nothing was sent, never zero, so an empty period is not mistaken for poor performance.', 'doublescale' ),
+				'description'      => __( 'Sent, opened, and clicked counts with open and click rates, for messages DoubleScale sent (mail that arrived is not counted). Pass contact_id for one contact’s engagement, or omit it for the whole site. Rates are null when nothing was sent, never zero, so an empty period is not mistaken for poor performance.', 'doublescale' ),
 				'category'         => AbilityCategories::CONTACTS,
 				'permission'       => $permission,
 				'input_schema'     => array(
@@ -218,6 +220,12 @@ final class TrackingAbilities {
 	public static function get_engagement_summary( $input ) {
 		$input = (array) $input;
 
+		// Only messages DoubleScale sent. The tracking table also holds mail
+		// that arrived (a connected inbox, replies), which can never be
+		// "opened" by a recipient; counting it as sent made a real 10% open
+		// rate read as 1.8% on a site with many inbound messages.
+		$input['direction'] = 'outbound';
+
 		$sent    = (int) self::filtered_query( $input )->count();
 		$opened  = (int) self::filtered_query( $input )->where( 'opened', 1 )->count();
 		$clicked = (int) self::filtered_query( $input )->where( 'clicked', 1 )->count();
@@ -233,6 +241,7 @@ final class TrackingAbilities {
 			'click_rate' => $sent > 0 ? round( $clicked / $sent * 100, 1 ) : null,
 			'contact_id' => isset( $input['contact_id'] ) ? (int) $input['contact_id'] : null,
 			'channel'    => isset( $input['channel'] ) ? (string) $input['channel'] : 'all',
+			'direction'  => 'outbound',
 		);
 	}
 
@@ -249,6 +258,15 @@ final class TrackingAbilities {
 	 */
 	private static function filtered_query( array $input ) {
 		$query = CommunicationTrackingModel::query();
+
+		// Messages belong to contacts, so a user who may only see some
+		// contacts reads only those contacts' messages. Without this the
+		// history and the totals covered every contact on the site. Applied
+		// before the caller's filters; they can only narrow it further.
+		$scope = OwnerScope::current();
+		if ( ! $scope->sees_all( 'contacts' ) ) {
+			$query->whereIn( 'contact_id', $scope->apply_contact_visibility( ContactModel::query() )->select( 'id' ) );
+		}
 
 		if ( ! empty( $input['contact_id'] ) ) {
 			$query->where( 'contact_id', (int) $input['contact_id'] );

@@ -130,6 +130,10 @@ class BookingSmsNotifier {
 				return;
 			}
 
+			if ( 'attendee' === $this->infer_recipient( $key ) && $booking->get_meta( 'guest_not_invited' ) ) {
+				return;
+			}
+
 			$sms_settings = $this->get_sms_settings( $booking );
 			$notification = Arr::get( $sms_settings, $key );
 			if ( empty( $notification ) ) {
@@ -258,6 +262,9 @@ class BookingSmsNotifier {
 
 		$merge_tags = MergeTagsManager::instance();
 
+		// A change made without telling the guest (free's GuestSilence).
+		$guest_muted = array_key_exists( 'notify_guest', $context ) && false === $context['notify_guest'];
+
 		foreach ( $keys as $key ) {
 			$notification = Arr::get( $sms_settings, $key );
 			if ( empty( $notification ) ) {
@@ -277,6 +284,9 @@ class BookingSmsNotifier {
 			$body = $merge_tags->process_merge_tags( $body, $booking );
 
 			$recipient_type = Arr::get( $notification, 'recipient', $this->infer_recipient( $key ) );
+			if ( $guest_muted && 'attendee' === $recipient_type ) {
+				continue;
+			}
 			$phone          = $this->resolve_phone( $booking, $recipient_type );
 			if ( empty( $phone ) ) {
 				continue;

@@ -427,7 +427,8 @@ class Integration extends Abstract_Integration {
 			);
 
 			$attendees = array_merge(
-				array( $mainGuest ),
+				// Booked without telling the guest: the host's calendar only.
+				$booking->get_meta( 'guest_not_invited' ) ? array() : array( $mainGuest ),
 				$additionalHosts,
 				$additionalGuests
 			);

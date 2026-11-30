@@ -17,6 +17,8 @@ use DoubleScale\Modules\Sales\Models\TaxModel;
 use DoubleScale\Pro\Modules\Deals\Models\DealModel;
 use DoubleScale\Pro\Modules\Projects\Models\ProjectModel;
 use DoubleScale\Pro\Modules\Projects\Rest\ProjectShaper;
+use DoubleScale\Pro\Modules\Projects\Models\ProjectTagModel;
+use DoubleScale\Pro\Modules\Projects\Models\ProjectModel as ProjectTagsProject;
 use DoubleScale\Pro\Modules\Projects\Services\ProjectTeam;
 use DoubleScale\Pro\Modules\Projects\Models\ProjectDiscussionModel;
 use DoubleScale\Pro\Modules\Projects\Services\ProjectActivityLogger;
@@ -108,6 +110,33 @@ class RestProjectController extends RestController {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'create_item_permissions_check' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/tags',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'bulk_tags' ),
+				'permission_callback' => array( $this, 'bulk_tags_permissions_check' ),
+				'args'                => array(
+					'ids'     => array(
+						'type'     => 'array',
+						'items'    => array( 'type' => 'integer' ),
+						'required' => true,
+					),
+					'tag_ids' => array(
+						'type'     => 'array',
+						'items'    => array( 'type' => 'integer' ),
+						'required' => true,
+					),
+					'mode'    => array(
+						'type'     => 'string',
+						'enum'     => array( 'add', 'remove' ),
+						'required' => true,
+					),
 				),
 			)
 		);
@@ -298,6 +327,7 @@ class RestProjectController extends RestController {
 		$total    = ProjectManager::instance()->count_projects_with_filters( $filters );
 		// One query for the whole page; member_ids() reads it back per row.
 		ProjectTeam::members_for_projects( $projects->pluck( 'id' )->all() );
+		ProjectTagModel::prime_for_projects( $projects->pluck( 'id' )->all() );
 		$data     = array();
 		foreach ( $projects as $project ) {
 			$data[] = $this->prepare_item_for_response( $project, $request );
@@ -402,6 +432,11 @@ class RestProjectController extends RestController {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
+		}
+
+		$tag_ids = $request->get_param( 'tag_ids' );
+		if ( is_array( $tag_ids ) ) {
+			$project->sync_tags( $tag_ids );
 		}
 
 		return new WP_REST_Response( $this->prepare_item_for_response( $project->fresh( array( 'status', 'contact', 'owner' ) ), $request ), 201 );
@@ -526,6 +561,11 @@ class RestProjectController extends RestController {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
+		}
+
+		$tag_ids = $request->get_param( 'tag_ids' );
+		if ( is_array( $tag_ids ) ) {
+			$project->sync_tags( $tag_ids );
 		}
 
 		return new WP_REST_Response( $this->prepare_item_for_response( $project->fresh( array( 'status', 'contact', 'owner', 'custom_fields' ) ), $request ), 200 );
@@ -929,6 +969,8 @@ class RestProjectController extends RestController {
 			)->values()->all();
 		}
 
+		$data['tags'] = ProjectTagModel::for_project( (int) $project->id );
+
 		// One answer to "how is this billed", also for projects saved before fee types.
 		$data['fee_type'] = $project->effectiveFeeType();
 		$data['tax']      = null;
@@ -969,6 +1011,13 @@ class RestProjectController extends RestController {
 			'deal_id'    => array( 'type' => 'integer' ),
 			'owner_id'   => array( 'type' => 'integer' ),
 			'team_member_id' => array( 'type' => 'integer' ),
+			// Projects with any of these tags.
+			'tag_ids'    => array(
+				'type'  => 'array',
+				'items' => array( 'type' => 'integer' ),
+			),
+			// Custom field conditions: cf[<field id>][op] and cf[<field id>][value].
+			'cf'         => array( 'type' => 'object' ),
 			'page'       => array( 'type' => 'integer', 'default' => 1 ),
 			'per_page'   => array( 'type' => 'integer', 'default' => 50 ),
 			'sort_by'    => array(
@@ -994,6 +1043,8 @@ class RestProjectController extends RestController {
 			'deal_id'    => $request->get_param( 'deal_id' ),
 			'owner_id'   => $request->get_param( 'owner_id' ),
 			'team_member_id' => $request->get_param( 'team_member_id' ),
+			'tag_ids'    => $request->get_param( 'tag_ids' ),
+			'cf'         => $request->get_param( 'cf' ),
 			'page'       => $request->get_param( 'page' ),
 			'per_page'   => $request->get_param( 'per_page' ),
 			'sort_by'    => $request->get_param( 'sort_by' ),
@@ -1131,6 +1182,74 @@ class RestProjectController extends RestController {
 	}
 
 	public function create_item_permissions_check( $request ) {
+		return user_can( get_current_user_id(), 'doublescale_project_manage_own_projects' )
+			|| user_can( get_current_user_id(), 'doublescale_project_manage_all_projects' );
+	}
+
+	/**
+	 * Add or remove tags on many projects (Projects list bulk action).
+	 *
+	 * Projects the user may not manage are skipped. Enrolments that the tag
+	 * hooks start ("Tag added to project") are queued in chunks, as bulk
+	 * tagging contacts does.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function bulk_tags( $request ) {
+		if ( ! ProjectTagsProject::tags_ready() ) {
+			return new WP_Error( 'project_tags_unavailable', __( 'Project tags are not set up yet. Reload the page and try again.', 'doublescale' ), array( 'status' => 503 ) );
+		}
+
+		$ids     = array_values( array_unique( array_filter( array_map( 'intval', (array) $request->get_param( 'ids' ) ) ) ) );
+		$tag_ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $request->get_param( 'tag_ids' ) ) ) ) );
+		$mode    = 'remove' === $request->get_param( 'mode' ) ? 'remove' : 'add';
+
+		if ( empty( $ids ) || empty( $tag_ids ) ) {
+			return new WP_Error( 'invalid_request', __( 'Choose at least one project and one tag.', 'doublescale' ), array( 'status' => 400 ) );
+		}
+
+		$batch = class_exists( '\DoubleScale\Modules\Automations\Engine\TriggerBatch' );
+		if ( $batch ) {
+			\DoubleScale\Modules\Automations\Engine\TriggerBatch::begin();
+		}
+
+		$updated = 0;
+		$skipped = 0;
+		try {
+			foreach ( ProjectTagsProject::whereIn( 'id', $ids )->get() as $project ) {
+				if ( ! Capabilities::can_manage_project( (int) $project->id ) ) {
+					++$skipped;
+					continue;
+				}
+				$changed = 'remove' === $mode ? $project->remove_tags( $tag_ids ) : $project->add_tags( $tag_ids );
+				if ( $changed ) {
+					++$updated;
+				}
+			}
+		} finally {
+			if ( $batch ) {
+				\DoubleScale\Modules\Automations\Engine\TriggerBatch::end();
+			}
+		}
+
+		return new WP_REST_Response(
+			array(
+				'total'   => count( $ids ),
+				'updated' => $updated,
+				'skipped' => $skipped,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Bulk tagging: users who manage projects (each project is checked again).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return bool
+	 */
+	public function bulk_tags_permissions_check( $request ) {
 		return user_can( get_current_user_id(), 'doublescale_project_manage_own_projects' )
 			|| user_can( get_current_user_id(), 'doublescale_project_manage_all_projects' );
 	}
@@ -1755,7 +1874,7 @@ class RestProjectController extends RestController {
 			'project_id'    => (int) $project_id,
 			'activity_type' => $type,
 			'event_key'     => $event_key,
-			'data'          => $data,
+			'data'          => \DoubleScale\Pro\Core\ActivityFileLinks::refresh( $data ),
 			'created_at'    => (string) $activity->created_at,
 		);
 

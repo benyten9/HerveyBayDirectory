@@ -18,6 +18,11 @@ export default defineConfig({
 				'src/shared/ui'
 			),
 			'@doublescale/components': path.join(srcDir, 'components'),
+			// As in webpack.config.js: free's shared sales components (ConfirmDialog …).
+			'@doublescale-free/sales-components': path.join(
+				freePluginDir,
+				'src/components/sales'
+			),
 			// Pro ships its own config module; webpack.config.js resolves this to
 			// `__dirname/src/config`, not the free plugin's. The two have diverged
 			// (unknown-slug defaults differ), so tests must exercise Pro's copy.

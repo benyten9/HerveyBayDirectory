@@ -97,6 +97,13 @@ final class Module extends AbstractModule {
 		$manager->register( Razorpay\Integration::instance(), true );
 		$manager->register( AuthorizeNet\Integration::instance(), true );
 		$manager->register( new Slack\Integration(), true );
+		// OttoKit stays hidden (no card, no routes, no events) until OttoKit
+		// approves the DoubleScale app. Turn it on for testing with
+		// define( 'DOUBLESCALE_OTTOKIT_ENABLED', true ) in wp-config.php.
+		// Zapier is not affected: it reads the event list directly.
+		if ( self::ottokit_enabled() ) {
+			$manager->register( new Ottokit\Integration(), true );
+		}
 		$manager->register( new MetaWhatsapp\Integration() );
 
 		$registry = \DoubleScale\Pro\Modules\Inbox\Services\MessageProviderRegistry::instance();
@@ -104,5 +111,21 @@ final class Module extends AbstractModule {
 		$registry->register( new \DoubleScale\Pro\Modules\Inbox\MessageProviders\MetaWhatsappProvider() );
 
 		do_action( 'doublescale_register_message_providers' );
+	}
+
+	/**
+	 * Whether the OttoKit integration is switched on.
+	 *
+	 * @return bool
+	 */
+	public static function ottokit_enabled(): bool {
+		$enabled = defined( 'DOUBLESCALE_OTTOKIT_ENABLED' ) && DOUBLESCALE_OTTOKIT_ENABLED;
+
+		/**
+		 * Filters whether the OttoKit integration is switched on.
+		 *
+		 * @param bool $enabled Default from DOUBLESCALE_OTTOKIT_ENABLED.
+		 */
+		return (bool) apply_filters( 'doublescale_ottokit_enabled', $enabled );
 	}
 }

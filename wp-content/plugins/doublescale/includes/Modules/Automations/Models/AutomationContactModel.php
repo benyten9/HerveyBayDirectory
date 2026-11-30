@@ -57,6 +57,7 @@ class AutomationContactModel extends Model {
 		'next_step',
 		'status',
 		'data',
+		'subject',
 		'execution_time',
 		'created_at',
 		'updated_at',

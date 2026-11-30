@@ -334,6 +334,8 @@ final class RulesManager {
 					'project_overdue',
 					'project_comment_posted',
 					'project_converted_from_deal',
+					'project_tag_applied',
+					'project_tag_removed',
 				),
 				'is_disabled' => ! function_exists( 'doublescale_is_module_active' )
 					|| ! doublescale_is_module_active( 'projects' ),
@@ -351,6 +353,8 @@ final class RulesManager {
 					'project_overdue',
 					'project_comment_posted',
 					'project_converted_from_deal',
+					'project_tag_applied',
+					'project_tag_removed',
 				),
 				'is_disabled' => ! function_exists( 'doublescale_is_module_active' )
 					|| ! doublescale_is_module_active( 'projects' ),

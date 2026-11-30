@@ -762,10 +762,11 @@ class TicketService {
 		}
 
 		global $wpdb;
-		// NOW(): the same clock as created_at (CURRENT_TIMESTAMP), so the
-		// difference is the real wait whatever the server's time zone.
+		// UTC, like created_at (the model writes it in UTC). NOW() is the
+		// database server's local time: on a server in Cairo every first
+		// response read two hours late.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}doublescale_support_tickets SET first_response_at = NOW() WHERE id = %d AND first_response_at IS NULL", (int) $ticket->id ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}doublescale_support_tickets SET first_response_at = UTC_TIMESTAMP() WHERE id = %d AND first_response_at IS NULL", (int) $ticket->id ) );
 		$this->refresh_columns( $ticket, array( 'first_response_at' ) );
 	}
 
@@ -784,7 +785,7 @@ class TicketService {
 
 		if ( in_array( $status, array( TicketStatus::RESOLVED, TicketStatus::CLOSED ), true ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET resolved_at = NOW() WHERE id = %d AND resolved_at IS NULL", (int) $ticket->id ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET resolved_at = UTC_TIMESTAMP() WHERE id = %d AND resolved_at IS NULL", (int) $ticket->id ) );
 		} else {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET resolved_at = NULL WHERE id = %d AND resolved_at IS NOT NULL", (int) $ticket->id ) );

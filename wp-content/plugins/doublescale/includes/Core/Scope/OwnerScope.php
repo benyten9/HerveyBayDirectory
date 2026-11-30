@@ -190,7 +190,10 @@ final class OwnerScope {
 			return null;
 		}
 
-		return AbilityResult::forbidden( $message );
+		// Same answer as a record that does not exist; see AbilityScope.
+		unset( $message );
+
+		return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 	}
 
 	// ------------------------------------------------------------------

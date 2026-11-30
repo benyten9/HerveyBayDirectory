@@ -100,6 +100,115 @@ final class AbilityInput {
 	}
 
 	/**
+	 * Validate the length of a text value.
+	 *
+	 * Models reject over-long or too-short text by throwing, which an agent
+	 * sees only as an opaque internal error; checking here tells it which
+	 * field and what the limit is.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed  $value Supplied value.
+	 * @param string $field Field name, for the message.
+	 * @param int    $max   Longest accepted length in characters.
+	 * @param int    $min   Shortest accepted length when the value is supplied.
+	 * @return WP_Error|null Null when the value is acceptable or absent.
+	 */
+	public static function length( $value, string $field, int $max, int $min = 0 ): ?WP_Error {
+		if ( null === $value || ! is_scalar( $value ) ) {
+			return null;
+		}
+
+		$length = mb_strlen( (string) $value );
+
+		if ( $length <= $max && $length >= $min ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'doublescale_invalid_value',
+			sprintf(
+				/* translators: 1: field name, 2: shortest length, 3: longest length, 4: length supplied */
+				__( '%1$s must be between %2$d and %3$d characters (you sent %4$d).', 'doublescale' ),
+				$field,
+				$min,
+				$max,
+				$length
+			),
+			array(
+				'status' => 400,
+				'field'  => $field,
+				'min'    => $min,
+				'max'    => $max,
+			)
+		);
+	}
+
+	/**
+	 * Refuse a title or name that would be saved as nothing.
+	 *
+	 * Spaces, or markup with no words in it, are removed on the way in, which
+	 * left a blank record behind or an internal error from the model.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param mixed  $value Supplied value; null means it was not given.
+	 * @param string $field Field name, for the message.
+	 * @return WP_Error|null Null when the value is acceptable.
+	 */
+	public static function visible_text( $value, string $field ): ?WP_Error {
+		if ( null === $value || ! is_scalar( $value ) ) {
+			return null;
+		}
+
+		if ( '' !== trim( sanitize_text_field( (string) $value ) ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'doublescale_invalid_value',
+			/* translators: %s: field name */
+			sprintf( __( '%s needs some plain text; spaces and markup are removed.', 'doublescale' ), $field ),
+			array(
+				'status' => 400,
+				'field'  => $field,
+			)
+		);
+	}
+
+	/**
+	 * Refuse text that is not a phone number. Empty is left to the caller.
+	 *
+	 * @since 1.11.2
+	 *
+	 * @param mixed  $value Supplied value.
+	 * @param string $field Field name, for the message.
+	 * @return WP_Error|null Null when the value is acceptable.
+	 */
+	public static function phone( $value, string $field = 'phone' ): ?WP_Error {
+		if ( null === $value || ! is_scalar( $value ) || '' === trim( (string) $value ) ) {
+			return null;
+		}
+
+		$phone  = (string) $value;
+		$digits = (string) preg_replace( '/[^0-9]/', '', $phone );
+
+		if ( '' !== $digits && ! preg_match( '/[^0-9+\s().\-]/', $phone ) && strlen( $digits ) >= 5 && strlen( $digits ) <= 15 ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'doublescale_invalid_phone',
+			/* translators: %s: field name */
+			sprintf( __( '%s must be a phone number: digits, optionally with +, spaces, dashes, dots or brackets (5 to 15 digits).', 'doublescale' ), $field ),
+			array(
+				'status' => 400,
+				'field'  => $field,
+			)
+		);
+	}
+
+	/**
 	 * Validate a YYYY-MM-DD date.
 	 *
 	 * Rejects impossible calendar dates too — "2026-02-31" matches the shape

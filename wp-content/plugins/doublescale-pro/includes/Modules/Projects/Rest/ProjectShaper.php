@@ -45,7 +45,9 @@ class ProjectShaper {
 
 		return array(
 			'title'       => (string) $project->title,
-			'description' => (string) ( $project->description ?? '' ),
+			// Rendered as HTML on a page anyone with the link opens, so it is
+			// cleaned on the way out too, whatever wrote it.
+			'description' => wp_kses_post( (string) ( $project->description ?? '' ) ),
 			'status'      => $project->status
 				? array(
 					'id'           => (int) $project->status->id,

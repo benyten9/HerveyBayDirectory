@@ -409,6 +409,11 @@ class Integration extends Abstract_Integration {
 					'topic'        => $entity_name,
 				);
 
+				// Booked without telling the guest: Zoom gets no invitee.
+				if ( $booking->get_meta( 'guest_not_invited' ) ) {
+					unset( $meeting_data['settings'] );
+				}
+
 				// Remove any empty values recursively.
 				$meeting_data = array_filter( $meeting_data );
 

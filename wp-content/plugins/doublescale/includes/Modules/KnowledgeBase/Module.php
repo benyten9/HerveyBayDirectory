@@ -30,6 +30,7 @@ use DoubleScale\Core\Abilities\ProvidesAbilities;
 use DoubleScale\Core\AbstractModule;
 use DoubleScale\Core\Container;
 use DoubleScale\Core\Services\ShortcodePageProvisioner;
+use DoubleScale\Modules\KnowledgeBase\Abilities\KbDraftAbilities;
 use DoubleScale\Modules\KnowledgeBase\Abilities\KnowledgeBaseAbilities;
 use DoubleScale\Modules\KnowledgeBase\Renderer\ArticleEditorAssets;
 use DoubleScale\Modules\KnowledgeBase\Renderer\ArticlePageHandler;
@@ -134,7 +135,7 @@ final class Module extends AbstractModule implements ProvidesAbilities {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public function abilities(): array {
-		return KnowledgeBaseAbilities::definitions();
+		return array_merge( KnowledgeBaseAbilities::definitions(), KbDraftAbilities::definitions() );
 	}
 
 	public function boot( Container $container ): void {

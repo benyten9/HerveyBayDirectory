@@ -74,8 +74,8 @@ final class EmailNotifications {
 	public function on_created( $booking, $context = array() ): void {
 		$this->safely(
 			$booking,
-			function ( BookingModel $b ) {
-				$this->send_booking_created_email( $b );
+			function ( BookingModel $b ) use ( $context ) {
+				$this->send_booking_created_email( $b, ! GuestSilence::mutes( $context ) );
 			}
 		);
 	}
@@ -85,6 +85,10 @@ final class EmailNotifications {
 			$booking,
 			function ( BookingModel $b ) use ( $context ) {
 				$actor = is_array( $context ) ? ( $context['actor'] ?? '' ) : '';
+				// The organizer's own change emails only the guest.
+				if ( 'organizer' === $actor && GuestSilence::mutes( $context ) ) {
+					return;
+				}
 				// Email content differs by who initiated the cancel. For system-driven
 				// cancellations (payment timeout / deletion) we fall through to the
 				// attendee variant since there's no organizer action to acknowledge.
@@ -102,6 +106,10 @@ final class EmailNotifications {
 			$booking,
 			function ( BookingModel $b ) use ( $context ) {
 				$actor = is_array( $context ) ? ( $context['actor'] ?? '' ) : '';
+				// The organizer's own change emails only the guest.
+				if ( 'organizer' === $actor && GuestSilence::mutes( $context ) ) {
+					return;
+				}
 				if ( 'organizer' === $actor ) {
 					$this->send_organizer_rescheduled_email( $b );
 				} else {
@@ -390,7 +398,7 @@ final class EmailNotifications {
 	 */
 	public function send_attendee_reminder_email( $booking_id ) {
 		$booking = BookingModel::find( (int) $booking_id );
-		if ( ! $booking ) {
+		if ( ! $booking || GuestSilence::not_invited( $booking ) ) {
 			return;
 		}
 		$email_notifications = $booking->getNotificationSettings();
@@ -649,13 +657,13 @@ final class EmailNotifications {
 	/**
 	 * @param BookingModel $booking
 	 */
-	public function send_booking_created_email( $booking ) {
+	public function send_booking_created_email( $booking, $notify_guest = true ) {
 		$email_notifications = $booking->getNotificationSettings();
 
 		$attendee_confirmation  = $this->is_notification_enabled( $email_notifications, 'attendee_confirmation' );
 		$organizer_notification = $this->is_notification_enabled( $email_notifications, 'organizer_notification' );
 
-		if ( $attendee_confirmation ) {
+		if ( $attendee_confirmation && $notify_guest ) {
 			$attendee_template = Arr::get( $email_notifications, 'attendee_confirmation.template' );
 			$this->send_attendee_confirmation_email( $booking, $attendee_template );
 		}

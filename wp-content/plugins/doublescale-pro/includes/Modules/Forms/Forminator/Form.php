@@ -78,11 +78,54 @@ class Form extends Abstracts_Form {
 	 */
 	public function get_fields( $form_id ) {
 		$form_fields = Forminator_API::get_form_fields( $form_id );
-		$fields      = array();
 
-		if ( empty( $form_fields ) ) {
-			return $fields;
+		if ( empty( $form_fields ) || is_wp_error( $form_fields ) ) {
+			return array();
 		}
+
+		return self::fields_for_mapping( $form_fields );
+	}
+
+	/**
+	 * Name parts of a Forminator Name field: setting key => [ answer key, default label ].
+	 *
+	 * With "multiple names" on, Forminator answers a Name field with one entry
+	 * per part (`first-name`, `last-name`…), so each part is offered for
+	 * mapping on its own, like the parts of an address.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	private static function name_parts() {
+		return array(
+			'prefix' => array( 'prefix', __( 'Prefix', 'doublescale' ) ),
+			'fname'  => array( 'first-name', __( 'First Name', 'doublescale' ) ),
+			'mname'  => array( 'middle-name', __( 'Middle Name', 'doublescale' ) ),
+			'lname'  => array( 'last-name', __( 'Last Name', 'doublescale' ) ),
+		);
+	}
+
+	/**
+	 * Whether a Forminator field setting is switched on ("true", true or 1).
+	 *
+	 * @param array  $raw Field settings.
+	 * @param string $key Setting key.
+	 * @return bool
+	 */
+	private static function setting_on( $raw, $key ) {
+		return isset( $raw[ $key ] ) && filter_var( $raw[ $key ], FILTER_VALIDATE_BOOLEAN );
+	}
+
+	/**
+	 * The fields a form offers for mapping, from Forminator's field models.
+	 *
+	 * Addresses and split names are offered part by part; a split Name field
+	 * is also offered whole, as the full name.
+	 *
+	 * @param array $form_fields Forminator field models (element_id, type, field_label, raw).
+	 * @return array
+	 */
+	public static function fields_for_mapping( $form_fields ) {
+		$fields = array();
 
 		$address_fields = array(
 			'street_address',
@@ -94,6 +137,11 @@ class Form extends Abstracts_Form {
 		);
 
 		foreach ( $form_fields as $field ) {
+			// Forminator_Form_Field_Model serves `raw` through __get() and has no
+			// __isset(), so isset()/?? always say it is missing: read it directly.
+			$raw = ( property_exists( $field, 'raw' ) || method_exists( $field, '__get' ) ) ? $field->raw : array();
+			$raw = is_array( $raw ) ? $raw : array();
+
 			if ( 'group' === $field->type ) {
 				continue;
 			}
@@ -101,8 +149,8 @@ class Form extends Abstracts_Form {
 				foreach ( $address_fields as $address_field ) {
 					$address_field_id   = 'line' === $address_field ? $field->element_id . '_address_line' : $field->element_id . '_' . $address_field;
 					$address_field_slug = 'street_address' === $address_field ? $address_field : "address_{$address_field}";
-					if ( 'true' === $field->raw[ $address_field_slug ] ) {
-						$fields[ $address_field_id ] = $field->raw[ "{$address_field_slug}_label" ];
+					if ( isset( $raw[ $address_field_slug ] ) && 'true' === $raw[ $address_field_slug ] ) {
+						$fields[ $address_field_id ] = $raw[ "{$address_field_slug}_label" ] ?? $address_field;
 					}
 				}
 				continue;
@@ -112,6 +160,22 @@ class Form extends Abstracts_Form {
 				'label' => $field->field_label,
 				'type'  => $field->type,
 			);
+
+			if ( 'name' === $field->type && self::setting_on( $raw, 'multiple_name' ) ) {
+				$name_label = '' !== trim( (string) $field->field_label ) ? (string) $field->field_label : __( 'Name', 'doublescale' );
+				foreach ( self::name_parts() as $setting => list( $part, $default_label ) ) {
+					if ( ! self::setting_on( $raw, $setting ) ) {
+						continue;
+					}
+					$part_label = isset( $raw[ "{$setting}_label" ] ) && '' !== trim( (string) $raw[ "{$setting}_label" ] ) ? (string) $raw[ "{$setting}_label" ] : $default_label;
+
+					$fields[ $field->element_id . '_' . $part ] = array(
+						/* translators: 1: the form's Name field label, 2: a name part such as "First Name" */
+						'label' => sprintf( __( '%1$s: %2$s', 'doublescale' ), $name_label, $part_label ),
+						'type'  => 'text',
+					);
+				}
+			}
 		}
 
 		return $fields;
@@ -243,6 +307,21 @@ class Form extends Abstracts_Form {
 						$prepared_fields[ $address_field_id ] = $field['value'][ $address_field ];
 					}
 				}
+				continue;
+			}
+
+			if ( 'name' === $field['field_type'] && is_array( $field['value'] ) ) {
+				// A split name: each part on its own, the whole as the full name.
+				$parts = array();
+				foreach ( self::name_parts() as list( $part ) ) {
+					$value = isset( $field['value'][ $part ] ) ? trim( (string) $field['value'][ $part ] ) : '';
+
+					$prepared_fields[ $field['name'] . '_' . $part ] = $value;
+					if ( '' !== $value ) {
+						$parts[] = $value;
+					}
+				}
+				$prepared_fields[ $field['name'] ] = implode( ' ', $parts );
 				continue;
 			}
 

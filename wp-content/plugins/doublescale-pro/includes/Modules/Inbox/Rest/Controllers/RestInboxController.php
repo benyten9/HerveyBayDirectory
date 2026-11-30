@@ -155,7 +155,7 @@ class RestInboxController extends WP_REST_Controller {
 	 *
 	 * @return bool
 	 */
-	private static function can_read_inbox(): bool {
+	public static function can_read_inbox(): bool {
 		if ( ! current_user_can( 'doublescale_access' ) ) {
 			return false;
 		}
@@ -183,6 +183,21 @@ class RestInboxController extends WP_REST_Controller {
 	 * @return \DoubleScale\Vendor\Illuminate\Database\Eloquent\Builder
 	 */
 	private function get_inbox_base_query( $user_id, $channel = null ) {
+		return self::scoped_query( (int) $user_id, $channel );
+	}
+
+	/**
+	 * The privacy-scoped inbox query, shared by the screen and the AI tools so
+	 * both show exactly the same messages.
+	 *
+	 * @since 1.7.1
+	 *
+	 * @param int         $user_id Current WordPress user ID.
+	 * @param string|null $channel Optional channel filter ('email', 'sms', 'whatsapp').
+	 *
+	 * @return \DoubleScale\Vendor\Illuminate\Database\Eloquent\Builder
+	 */
+	public static function scoped_query( int $user_id, $channel = null ) {
 		if ( $channel && isset( self::CHANNEL_TYPE_MAP[ $channel ] ) ) {
 			$types = array( self::CHANNEL_TYPE_MAP[ $channel ] );
 		} else {

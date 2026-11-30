@@ -14,6 +14,7 @@ use DoubleScale\Core\Abilities\AbilityCategories;
 use DoubleScale\Core\Abilities\AbilityInput;
 use DoubleScale\Core\Abilities\AbilityResult;
 use DoubleScale\Core\Constants\ActivityTypes;
+use DoubleScale\Core\Scope\OwnerScope;
 use DoubleScale\Core\UserRoles\Permissions;
 use DoubleScale\Modules\Activities\Services\ActivityManager;
 use DoubleScale\Modules\Contacts\Abilities\ContactAbilities;
@@ -193,6 +194,8 @@ final class ActivityAbilities {
 						),
 						'duration'   => array(
 							'type'        => 'integer',
+							'minimum'     => 0,
+							'maximum'     => 1440,
 							'description' => 'Call length in minutes.',
 						),
 						'outcome'    => array(
@@ -294,6 +297,8 @@ final class ActivityAbilities {
 						),
 						'duration'    => array(
 							'type'        => 'integer',
+							'minimum'     => 0,
+							'maximum'     => 1440,
 							'description' => 'Call length in minutes, applied to every matched contact (contact_ids or filter).',
 						),
 						'outcome'     => array(
@@ -331,7 +336,8 @@ final class ActivityAbilities {
 	 * @return \WP_Error|null Null when the contact exists.
 	 */
 	private static function assert_contact_exists( int $contact_id ): ?\WP_Error {
-		if ( ContactModel::query()->where( 'id', $contact_id )->count() > 0 ) {
+		// Visible contacts only: a note or call on someone else's contact answers like a missing one.
+		if ( OwnerScope::current()->apply_contact_visibility( ContactModel::query() )->where( 'id', $contact_id )->count() > 0 ) {
 			return null;
 		}
 
@@ -424,6 +430,18 @@ final class ActivityAbilities {
 		$missing = self::assert_contact_exists( (int) $input['contact_id'] );
 		if ( $missing ) {
 			return $missing;
+		}
+
+		// Bulk rows skip the schema, so the bound is checked here too.
+		if ( isset( $input['duration'] ) && ( ! is_numeric( $input['duration'] ) || (int) $input['duration'] < 0 || (int) $input['duration'] > 1440 ) ) {
+			return new \WP_Error(
+				'doublescale_invalid_field',
+				__( 'duration must be the call length in minutes, from 0 to 1440.', 'doublescale' ),
+				array(
+					'status' => 400,
+					'field'  => 'duration',
+				)
+			);
 		}
 
 		if ( AbilityBulk::is_preview( $input ) ) {
@@ -547,6 +565,14 @@ final class ActivityAbilities {
 			return AbilityResult::not_found( __( 'Provide a valid contact id.', 'doublescale' ) );
 		}
 
+		// A contact this user may not see answers exactly like one that does
+		// not exist: its whole history (messages, notes, calls) stays hidden
+		// and the reply does not reveal that the contact is there.
+		$hidden = OwnerScope::contact_reference_error( $contact_id );
+		if ( $hidden ) {
+			return AbilityResult::not_found( __( 'Contact not found.', 'doublescale' ) );
+		}
+
 		$limit = AbilityResult::limit( $input, 20, 50 );
 
 		$filters = array( 'contact_id' => $contact_id );
@@ -555,6 +581,17 @@ final class ActivityAbilities {
 		}
 		if ( ! empty( $input['date_to'] ) ) {
 			$filters['date_to'] = (string) $input['date_to'];
+		}
+
+		// The timeline mixes in tickets, sales documents, projects and tasks,
+		// which have their own access rules. A row the caller could not open
+		// through its own tool stays out of the timeline too, and is left out
+		// before paging so that the page and the total agree.
+		$filters['hide_activity_types'] = self::types_hidden_from_caller();
+		$filters['hide_activity_ids']   = self::rows_hidden_from_caller( $contact_id );
+		$task_ids                       = self::visible_task_ids( $contact_id );
+		if ( null !== $task_ids ) {
+			$filters['only_task_ids'] = $task_ids;
 		}
 
 		$timeline = ActivityManager::instance()->get_unified_timeline( $filters, $limit, 1 );
@@ -575,13 +612,148 @@ final class ActivityAbilities {
 			$items[] = self::shape_entry( $row );
 		}
 
+		$total = (int) ( $meta['total'] ?? count( $items ) );
+
 		return array(
 			'contact_id' => $contact_id,
 			'items'      => $items,
-			'total'      => (int) ( $meta['total'] ?? count( $items ) ),
+			'total'      => $total,
 			'limit'      => $limit,
-			'has_more'   => (int) ( $meta['total'] ?? 0 ) > count( $items ),
+			'has_more'   => $total > count( $items ),
 		);
+	}
+
+	/**
+	 * Activity types the caller's role does not cover.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function types_hidden_from_caller(): array {
+		$hidden = array();
+		// A support agent keeps the rows of their own tickets (checked row by
+		// row in rows_hidden_from_caller()); someone outside support sees none.
+		if ( ! Permissions::can_manage_all_tickets() && ! Permissions::has_support_access() ) {
+			$hidden = array_merge( $hidden, array( 'support_reply', 'support_note', 'support_event' ) );
+		}
+		if ( ! Permissions::can_manage_all_projects() ) {
+			$hidden = array_merge( $hidden, array( 'project_created', 'project_status_changed', 'project_event' ) );
+		}
+
+		return $hidden;
+	}
+
+	/**
+	 * Of one contact's rows, those about a ticket or a sales document the
+	 * caller cannot open. Row by row: which ticket or which invoice it is
+	 * decides, not only the kind of row.
+	 *
+	 * @param int $contact_id Contact id.
+	 * @return array<int, int> Activity ids to leave out.
+	 */
+	private static function rows_hidden_from_caller( int $contact_id ): array {
+		$documents = \DoubleScale\Modules\Documents\Abilities\DocumentAbilities::class;
+		// Nothing to look for when every ticket and document is open to them.
+		if ( Permissions::can_manage_all_tickets() && $documents::opens_every_document() ) {
+			return array();
+		}
+
+		global $wpdb;
+		$p        = $wpdb->prefix . 'doublescale_';
+		$contact  = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_CONTACT;
+		$ticket   = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_TICKET;
+		$proposal = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_PROPOSAL;
+		$invoice  = \DoubleScale\Modules\Activities\Models\ActivityAssociationModel::ENTITY_TYPE_INVOICE;
+
+		// One line per row and link; a row with several links comes back
+		// several times and is gathered below.
+		$found = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT a.id, a.activity_type, a.data, s.entity_type, s.entity_id FROM {$p}activities a JOIN {$p}activity_associations c ON c.activity_id = a.id AND c.entity_type = %d AND c.entity_id = %d LEFT JOIN {$p}activity_associations s ON s.activity_id = a.id AND s.entity_type IN (%d, %d, %d) WHERE s.id IS NOT NULL OR a.activity_type LIKE %s OR a.data LIKE %s OR a.data LIKE %s OR a.data LIKE %s OR a.data LIKE %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table prefix.
+				$contact,
+				$contact_id,
+				$ticket,
+				$proposal,
+				$invoice,
+				$wpdb->esc_like( 'support_' ) . '%',
+				'%' . $wpdb->esc_like( '"invoice_id"' ) . '%',
+				'%' . $wpdb->esc_like( '"proposal_id"' ) . '%',
+				'%' . $wpdb->esc_like( '"contract_id"' ) . '%',
+				'%' . $wpdb->esc_like( '"credit_note_id"' ) . '%'
+			)
+		);
+
+		$rows = array();
+		foreach ( $found ? $found : array() as $line ) {
+			$id = (int) $line->id;
+			if ( ! isset( $rows[ $id ] ) ) {
+				$data        = json_decode( (string) $line->data, true );
+				$rows[ $id ] = array(
+					'support'      => 0 === strpos( (string) $line->activity_type, 'support_' ),
+					'tickets'      => array(),
+					'invoices'     => empty( $data['invoice_id'] ) ? array() : array( (int) $data['invoice_id'] ),
+					'proposals'    => empty( $data['proposal_id'] ) ? array() : array( (int) $data['proposal_id'] ),
+					'contracts'    => empty( $data['contract_id'] ) ? array() : array( (int) $data['contract_id'] ),
+					'credit_notes' => empty( $data['credit_note_id'] ) ? array() : array( (int) $data['credit_note_id'] ),
+				);
+			}
+			if ( (int) $line->entity_type === $ticket ) {
+				$rows[ $id ]['tickets'][] = (int) $line->entity_id;
+			} elseif ( (int) $line->entity_type === $invoice ) {
+				$rows[ $id ]['invoices'][] = (int) $line->entity_id;
+			} elseif ( (int) $line->entity_type === $proposal ) {
+				$rows[ $id ]['proposals'][] = (int) $line->entity_id;
+			}
+		}
+
+		$own_tickets = null;
+		if ( ! Permissions::can_manage_all_tickets() ) {
+			$named       = array_unique( array_merge( array( 0 ), ...array_values( array_column( $rows, 'tickets' ) ) ) );
+			$in          = implode( ',', array_map( 'intval', $named ) );
+			$own_tickets = array_map(
+				'intval',
+				(array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$p}support_tickets WHERE id IN ({$in}) AND agent_user_id = %d", get_current_user_id() ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table prefix and integers.
+			);
+		}
+
+		$kinds = array( 'invoices', 'proposals', 'contracts', 'credit_notes' );
+		$asked = array();
+		foreach ( $kinds as $kind ) {
+			$asked[ $kind ] = array_merge( array(), ...array_values( array_column( $rows, $kind ) ) );
+		}
+		$open = $documents::openable_documents( $asked );
+
+		$hidden = array();
+		foreach ( $rows as $id => $row ) {
+			$closed = $row['support'] && null !== $own_tickets && ! array_intersect( $row['tickets'], $own_tickets );
+			foreach ( $kinds as $kind ) {
+				$closed = $closed || array() !== array_diff( $row[ $kind ], $open[ $kind ] );
+			}
+			if ( $closed ) {
+				$hidden[] = $id;
+			}
+		}
+
+		return $hidden;
+	}
+
+	/**
+	 * Of one contact's tasks, the ones the caller may open.
+	 *
+	 * @param int $contact_id Contact id.
+	 * @return array<int, int>|null Null when the caller sees every task.
+	 */
+	private static function visible_task_ids( int $contact_id ): ?array {
+		$access = '\\DoubleScale\\Pro\\Modules\\Tasks\\Services\\TaskAccess';
+		$model  = '\\DoubleScale\\Pro\\Modules\\Tasks\\Models\\TaskModel';
+		if ( Permissions::can_assign_task_assignee() || ! class_exists( $access ) || ! class_exists( $model ) ) {
+			return null;
+		}
+
+		$tasks = $model::query()
+			->where( 'entity_type', \DoubleScale\Core\Constants\TaskEntityType::CONTACT )
+			->where( 'entity_id', $contact_id );
+
+		return array_map( 'intval', $access::apply_visibility( $tasks )->pluck( 'id' )->all() );
 	}
 
 	/**
@@ -636,6 +808,31 @@ final class ActivityAbilities {
 			}
 		}
 
+		// This feed spans every record on the site (tickets, projects, deal
+		// values, other people's calls and emails) and the service only checks
+		// access per deal or task, not per row. Anyone below sales-manager
+		// level therefore reads only what they did themselves; a user_id
+		// asked for in the input cannot widen that. Last, so no filter above
+		// can undo it.
+		if ( ! Permissions::sees_all_records( 'activities' ) ) {
+			$filters['user_id'] = get_current_user_id();
+		}
+
+		// Someone who sees every activity (a sales manager) still may not read
+		// ticket replies or project history unless their role covers those
+		// areas; those tools are refused to them, so the feed must not be a
+		// way around that.
+		$hidden_types = array();
+		if ( ! Permissions::can_manage_all_tickets() ) {
+			$hidden_types = array_merge( $hidden_types, array( 'support_reply', 'support_note', 'support_event' ) );
+		}
+		if ( ! Permissions::can_manage_all_projects() ) {
+			$hidden_types = array_merge( $hidden_types, array( 'project_created', 'project_status_changed', 'project_event' ) );
+		}
+		if ( array() !== $hidden_types ) {
+			$filters['exclude_activity_types'] = $hidden_types;
+		}
+
 		// get_activities() rather than get_unified_timeline(): the unified
 		// version is a UNION across sources that deliberately ignores
 		// activity_type (see its own comment), and this ability is built around
@@ -658,6 +855,59 @@ final class ActivityAbilities {
 			$limit,
 			$offset
 		);
+	}
+
+	/**
+	 * A readable line for an activity whose type has no sentence of its own.
+	 *
+	 * Built from the payload the activity stored: the text of a reply or note,
+	 * or the change an event recorded. Empty when the payload says nothing a
+	 * reader could use, so the caller keeps whatever it already had.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $type    Activity type, e.g. support_reply.
+	 * @param mixed  $payload Stored payload (array, or JSON from a raw query).
+	 * @return string
+	 */
+	private static function describe_payload( string $type, $payload ): string {
+		if ( is_string( $payload ) ) {
+			$payload = json_decode( $payload, true );
+		}
+
+		if ( ! is_array( $payload ) ) {
+			return '';
+		}
+
+		$label  = ucfirst( str_replace( '_', ' ', $type ) );
+		$ticket = isset( $payload['ticket_id'] ) ? ' on ticket #' . (int) $payload['ticket_id'] : '';
+
+		if ( ! empty( $payload['content'] ) && is_string( $payload['content'] ) ) {
+			$text = trim( wp_strip_all_tags( $payload['content'] ) );
+
+			return '' === $text ? '' : $label . $ticket . ': ' . $text;
+		}
+
+		if ( ! empty( $payload['field'] ) && array_key_exists( 'to', $payload ) ) {
+			return sprintf(
+				'%s%s: %s changed from %s to %s',
+				$label,
+				$ticket,
+				(string) $payload['field'],
+				isset( $payload['from'] ) && '' !== (string) $payload['from'] ? (string) $payload['from'] : 'empty',
+				'' !== (string) $payload['to'] ? (string) $payload['to'] : 'empty'
+			);
+		}
+
+		if ( ! empty( $payload['title'] ) && is_string( $payload['title'] ) ) {
+			return $label . ': ' . $payload['title'];
+		}
+
+		if ( ! empty( $payload['event_key'] ) && is_string( $payload['event_key'] ) ) {
+			return $label . $ticket . ': ' . str_replace( '_', ' ', $payload['event_key'] );
+		}
+
+		return '';
 	}
 
 	/**
@@ -708,6 +958,17 @@ final class ActivityAbilities {
 			$payload = is_array( $data['data'] ) ? $data['data'] : array();
 			if ( ! empty( $payload['title'] ) && is_string( $payload['title'] ) ) {
 				$body = $payload['title'];
+			}
+		}
+
+		// Some types (ticket replies, notes, events) have no sentence of their
+		// own, so the formatter falls back to "<user> performed an action",
+		// which tells a reader nothing. Say what happened from the payload.
+		if ( '' === $body || false !== stripos( $body, 'performed an action' ) ) {
+			$described = self::describe_payload( (string) ( $data['activity_type'] ?? '' ), $data['data'] ?? null );
+
+			if ( '' !== $described ) {
+				$body = $described;
 			}
 		}
 

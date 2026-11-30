@@ -548,6 +548,20 @@ class Emails {
 		remove_filter( 'wp_mail_from_name', array( $this, 'get_from_name' ) );
 		remove_filter( 'wp_mail_content_type', array( $this, 'get_content_type' ) );
 		remove_action( 'phpmailer_init', array( $this, 'configure_phpmailer' ) );
+
+		$this->reset_message_id();
+	}
+
+	/**
+	 * WordPress reuses one PHPMailer object for the whole request and never
+	 * clears its Message-ID, so ours would be repeated on the next email.
+	 */
+	private function reset_message_id() {
+		global $phpmailer;
+
+		if ( $this->message_id && is_object( $phpmailer ) && $phpmailer->MessageID === $this->message_id ) {
+			$phpmailer->MessageID = '';
+		}
 	}
 
 	/**
@@ -564,9 +578,32 @@ class Emails {
 	public function configure_phpmailer( $phpmailer ) {
 		if ( $this->message_id ) {
 			$phpmailer->MessageID = $this->message_id;
+			$this->remove_custom_header( $phpmailer, 'Message-ID' );
 		}
 
 		$phpmailer->addCustomHeader( 'X-Plugin-Sent', '1' );
+	}
+
+	/**
+	 * Drop a custom header PHPMailer already writes itself.
+	 *
+	 * wp_mail() turns the "Message-ID:" line from get_headers() into a custom
+	 * header, while PHPMailer writes its own from $MessageID. Two of them make
+	 * an invalid message, which Microsoft 365 rejects as corrupt.
+	 *
+	 * @param \PHPMailer\PHPMailer\PHPMailer $phpmailer PHPMailer instance.
+	 * @param string                         $name      Header name.
+	 */
+	private function remove_custom_header( $phpmailer, $name ) {
+		$headers = $phpmailer->getCustomHeaders();
+
+		$phpmailer->clearCustomHeaders();
+
+		foreach ( $headers as $header ) {
+			if ( 0 !== strcasecmp( (string) $header[0], $name ) ) {
+				$phpmailer->addCustomHeader( $header[0], $header[1] ?? '' );
+			}
+		}
 	}
 
 	/**

@@ -102,7 +102,10 @@ class ContactCustomField extends MergeTag {
 if ( class_exists( CustomFieldModel::class ) ) {
 	( static function () {
 		try {
-			$fields = method_exists( CustomFieldModel::class, 'cached_all' ) ? CustomFieldModel::cached_all() : CustomFieldModel::all();
+			// Contact fields only: project and deal fields have their own tags.
+			$fields = method_exists( CustomFieldModel::class, 'cached_for_scope' )
+				? CustomFieldModel::cached_for_scope( 'contact' )
+				: CustomFieldModel::where( 'scope', 'contact' )->get();
 			foreach ( $fields as $custom_field ) {
 				MergeTagsManager::instance()->register( new ContactCustomField( $custom_field ) );
 			}
