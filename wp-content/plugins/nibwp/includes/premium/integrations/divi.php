@@ -216,11 +216,17 @@ function nibwp_divi_info_execute(array $input): array|WP_Error
     }
 
     $presets = [];
-    if (class_exists('ET_Builder_Element') && method_exists('ET_Builder_Element', 'get_global_presets')) {
+    $d5 = nibwp_divi_engine() === 'D5' && class_exists('\\ET\\Builder\\Packages\\GlobalData\\GlobalData');
+    if ($d5) {
+        $colors = (array) \ET\Builder\Packages\GlobalData\GlobalData::get_global_colors();
+        $presets = (array) \ET\Builder\Packages\GlobalData\GlobalPreset::get_data();
+    } elseif (class_exists('ET_Builder_Element') && method_exists('ET_Builder_Element', 'get_global_presets')) {
         $presets = (array) ET_Builder_Element::get_global_presets();
     }
+    // On Divi 5 the Divi Pro skill does the building, editing and managing.
+    $pro = $d5 && function_exists('wp_has_ability') && wp_has_ability('nibwp/divi-pro-build');
 
-    return [
+    return ($pro ? ['divi_pro' => 'Use the nibwp/divi-pro-* tools to build, edit and manage Divi 5: nibwp/load-skill-playbook { skill_id:"divi-pro" } first.'] : []) + [
         'divi_active'     => true,
         'distribution'    => nibwp_divi_is_plugin() ? 'divi-builder-plugin' : 'divi-theme',
         'theme_name'      => (string) $theme->get('Name'),
@@ -462,6 +468,49 @@ function nibwp_divi_colors_execute(array $input): array|WP_Error
         return nibwp_divi_err('divi_inactive', 'Divi is not active on this site.', 404);
     }
     $action = (string) ($input['action'] ?? '');
+
+    // Divi 5 keeps colors in et_global_data with labels and status; Divi 4's
+    // et_global_colors is only its migration source, so writing there changes nothing.
+    $gd = '\\ET\\Builder\\Packages\\GlobalData\\GlobalData';
+    if (nibwp_divi_engine() === 'D5' && class_exists($gd)) {
+        $colors = (array) $gd::get_global_colors();
+        if ($action === 'get') {
+            return ['engine' => 'D5', 'global_colors' => $colors, 'count' => count($colors)];
+        }
+        if ($action === 'set' || $action === 'add' || $action === 'update') {
+            $new = $action === 'set' ? (array) ($input['colors'] ?? []) : [(string) ($input['id'] ?? '') => ['color' => (string) ($input['color'] ?? '')]];
+            $out = [];
+            foreach ($new as $cid => $row) {
+                $cid = (string) $cid;
+                $row = (array) $row;
+                if (!str_starts_with($cid, 'gcid-') || ($row['color'] ?? '') === '') {
+                    return nibwp_divi_err('bad_color', 'Colors need a gcid-… id and a color.');
+                }
+                $out[$cid] = array_merge((array) ($colors[$cid] ?? []), [
+                    'color' => sanitize_text_field((string) $row['color']),
+                    'status' => (($row['active'] ?? ($input['active'] ?? 'yes')) === 'no') ? 'inactive' : 'active',
+                    'label' => (string) ($row['label'] ?? ($colors[$cid]['label'] ?? $cid)),
+                    'lastUpdated' => gmdate('Y-m-d\TH:i:s.000\Z'),
+                ]);
+            }
+            $gd::set_global_colors($out);
+
+            return ['engine' => 'D5', 'global_colors' => $gd::get_global_colors()];
+        }
+        if ($action === 'remove') {
+            $cid = (string) ($input['id'] ?? '');
+            if (!isset($colors[$cid])) {
+                return nibwp_divi_err('not_found', 'No global color ' . $cid);
+            }
+            // Divi 5 keeps references working by archiving rather than deleting.
+            $gd::set_global_colors([$cid => array_merge((array) $colors[$cid], ['status' => 'inactive'])]);
+
+            return ['engine' => 'D5', 'archived' => $cid];
+        }
+
+        return nibwp_divi_err('bad_action', 'Unknown action: ' . $action);
+    }
+
     $raw    = nibwp_divi_opt_get('et_global_colors', []);
     if (is_string($raw)) {
         $raw = json_decode($raw, true) ?: [];
@@ -774,6 +823,31 @@ function nibwp_divi_presets_execute(array $input): array|WP_Error
         return nibwp_divi_err('divi_inactive', 'Divi is not active on this site.', 404);
     }
     $action = (string) ($input['action'] ?? '');
+
+    // Divi 5 presets live in builder_global_presets_d5 and go through Divi's own
+    // prepare/save, which also keeps its caches and the Divi 4 copy in step.
+    $gp = '\\ET\\Builder\\Packages\\GlobalData\\GlobalPreset';
+    if (nibwp_divi_engine() === 'D5' && class_exists($gp)) {
+        $data = (array) $gp::get_data();
+        if ($action === 'get') {
+            return ['engine' => 'D5', 'presets' => $data];
+        }
+        if ($action === 'get_module') {
+            $module = (string) ($input['module'] ?? '');
+            $name = str_starts_with($module, 'et_pb_') ? 'divi/' . str_replace('_', '-', substr($module, 6)) : (str_contains($module, '/') ? $module : 'divi/' . $module);
+
+            return ['engine' => 'D5', 'module' => $name, 'presets' => $data['module'][$name] ?? null];
+        }
+        if ($action === 'set_raw') {
+            if (!is_array($input['presets'] ?? null)) {
+                return nibwp_divi_err('no_presets', 'Provide "presets" ({module:{…}, group:{…}}) to store.');
+            }
+
+            return ['engine' => 'D5', 'updated' => true, 'presets' => $gp::save_data($gp::prepare_data($input['presets']))];
+        }
+
+        return nibwp_divi_err('bad_action', 'Unknown action: ' . $action);
+    }
 
     $get_presets = static function () {
         if (class_exists('ET_Builder_Element') && method_exists('ET_Builder_Element', 'get_global_presets')) {

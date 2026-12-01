@@ -262,7 +262,7 @@ function nibwp_visual_shortcuts(): array
         ['label' => __('Skills', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-skills')],
         ['label' => __('Integrations', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-integrations')],
         ['label' => __('Status', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-status')],
-        ['label' => __('Activity log', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-audit-log')],
+        ['label' => __('History', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-history')],
     ];
 
     // The site's own menu, whatever plugins put in it, after the handful of

@@ -147,11 +147,29 @@ final class FailureNotice {
 	}
 
 	/**
+	 * Neutral guidance for a completed request that produced nothing usable. It suggests a way to ask, never a fault.
+	 *
+	 * @param string $kind builder, listing or general.
+	 */
+	public static function rephrase_message( string $kind = 'general' ): string {
+		if ( 'builder' === $kind ) {
+			return 'Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained.';
+		}
+		if ( 'listing' === $kind ) {
+			return 'Try rephrasing, e.g. “Write a short description for this listing” or “Fill in the address and phone number”. Your listing and conversation are retained.';
+		}
+		return 'Try rephrasing, e.g. “Show how many listings each directory has” or “Add a price field to the directory form”. Your content and conversation are retained.';
+	}
+
+	/**
 	 * Return a short visitor notice without account, billing or provider details.
 	 *
 	 * @param string $code Stable runtime error.
 	 */
 	public static function visitor_message( string $code ): string {
+		if ( 'output_unusable' === $code ) {
+			return 'Try asking about a specific business, category or detail. Your conversation is saved.';
+		}
 		if ( 'generation_stalled' === $code ) { return 'I stopped a request that was repeating without progress. Your conversation is saved. Try asking in a different way.'; }
 		if ( 'managed_uncertain' === $code ) {
 			return 'The AI service could not confirm this answer. Your conversation is saved. Please contact the site owner if this continues.';
@@ -184,6 +202,9 @@ final class FailureNotice {
 		$notice = self::message( $code, $source, $task, $diagnostic );
 		if ( null !== $notice ) {
 			return $notice;
+		}
+		if ( 'output_unusable' === $code ) {
+			return self::rephrase_message( 'general' );
 		}
 		if ( 'provider_configuration_changed' === $code ) {
 			return 'The configured AI model changed after this turn started. Start a new request using the updated configuration.';
@@ -233,6 +254,9 @@ final class FailureNotice {
 		}
 		if ( in_array( $code, array( 'invalid_input', 'evidence_stale', 'stale_evidence', 'context_unavailable' ), true ) ) {
 			return 'The listing details or directory changed. Review the current fields before starting a new request.';
+		}
+		if ( 'output_unusable' === $code ) {
+			return self::rephrase_message( 'listing' );
 		}
 		if ( 'scope_mismatch' === $code ) {
 			return 'These changes do not match the selected listing fields. Choose the field you want to edit and try again. Your listing is unchanged.';

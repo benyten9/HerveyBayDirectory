@@ -11,9 +11,13 @@ namespace DirectoristAIPro\Builder;
 
 /** Reuses installed policies and current native catalog; this packet never authorizes a write. */
 final class BuilderAuthoringContract {
-	/** Full trusted native descriptors include their typed creation schemas. */
-	public const MAX_METADATA_BYTES = 65536;
-	public const MAX_METADATA_DEPTH = 32;
+	// Full trusted native descriptors include their typed creation schemas. The packet, control-index
+	// and component bounds are model-context bounds, raised together with their transport decoders.
+	public const MAX_METADATA_BYTES  = 65536;
+	public const PACKET_BYTES        = 98304;
+	public const CONTROL_INDEX_BYTES = 65536;
+	public const MAX_COMPONENTS      = 400;
+	public const MAX_METADATA_DEPTH  = 32;
 
 	private BuilderPlanningPolicyRegistry $policies;
 	private RelationshipValidator $relationships;
@@ -353,7 +357,7 @@ final class BuilderAuthoringContract {
 		foreach ( $components as $component ) {
 			$card                 = (object) array( 'provider_id' => $component->source_provider_id, 'native_id' => $component->native_id, 'availability' => $component->availability, 'operations' => array_values( array_unique( array_map( static fn( object $feature ): string => $feature->operation, $component->features ), SORT_STRING ) ) );
 			$packet->components[] = $card;
-			if ( count( $packet->components ) > 100 || strlen( wp_json_encode( $packet ) ) > 24576 ) {
+			if ( count( $packet->components ) > self::MAX_COMPONENTS || strlen( wp_json_encode( $packet ) ) > self::PACKET_BYTES ) {
 				array_pop( $packet->components );
 				break;
 			}
@@ -371,7 +375,7 @@ final class BuilderAuthoringContract {
 		if ( $native_factory && ( ! $insertion_only || $control_paths ) ) {
 			throw new \DirectoristAIPro\Validation\ContractException( 'unsupported_contract', 'A native factory packet requires its matched insertion-only contract.' );
 		}
-		$packet_byte_limit = $native_factory ? self::MAX_METADATA_BYTES : 24576;
+		$packet_byte_limit = self::PACKET_BYTES;
 		if ( $insertion_schemas && ( ! $insertion_only || $control_paths || count( $insertion_schemas ) > 7 ) ) { throw new \DirectoristAIPro\Validation\ContractException( 'unsupported_contract', 'Bounded native insertion schemas require a matched insertion-only contract.' ); }
 		if ( $insertion_schemas ) { self::assert_metadata( (object) $insertion_schemas ); }
 		if ( count( $control_paths ) > 200 ) {
@@ -528,7 +532,7 @@ final class BuilderAuthoringContract {
 			if ( $control_paths && $new_component && null !== $insert && null !== $creation_controls ) {
 				$creation = $creation_controls( clone $identity, $control_paths );
 				if ( null !== $creation ) {
-					( new \DirectoristAIPro\Validation\JsonDecoder( 16384, 16 ) )->check( $creation );
+					( new \DirectoristAIPro\Validation\JsonDecoder( self::PACKET_BYTES, 16 ) )->check( $creation );
 					if ( ! $creation instanceof \stdClass || array( 'controls', 'schema' ) !== array_keys( get_object_vars( $creation ) ) || ! is_array( $creation->controls ) || count( $creation->controls ) > 200 || ! $creation->schema instanceof \stdClass ) {
 						throw new \DirectoristAIPro\Validation\ContractException( 'unsupported_contract', 'Native creation control read is invalid.' ); }
 					foreach ( $creation->controls as $control ) {
@@ -620,7 +624,7 @@ final class BuilderAuthoringContract {
 			$packet->control_index          = array();
 			$packet->control_index_complete = true;
 			foreach ( $control_index as $item ) {
-				if ( strlen( $canonical->encode( $packet->control_index ) ) + strlen( $canonical->encode( $item ) ) > 16384 ) {
+				if ( strlen( $canonical->encode( $packet->control_index ) ) + strlen( $canonical->encode( $item ) ) > self::CONTROL_INDEX_BYTES ) {
 					$packet->control_index_complete = false;
 					break;
 				}
@@ -630,7 +634,7 @@ final class BuilderAuthoringContract {
 			// hints. A hint never substitutes for the complete control schema.
 			foreach ( $packet->control_index as $item ) {
 				foreach ( $control_hints[ $item->provider_id . '|' . $item->native_id ] ?? array() as $path => $hint ) {
-					if ( strlen( $canonical->encode( $packet->control_index ) ) + strlen( $hint ) + strlen( $path ) + 32 > 16384 ) {
+					if ( strlen( $canonical->encode( $packet->control_index ) ) + strlen( $hint ) + strlen( $path ) + 32 > self::CONTROL_INDEX_BYTES ) {
 						break; }
 					$item->hints          = $item->hints ?? new \stdClass();
 					$item->hints->{$path} = $hint;
@@ -784,7 +788,7 @@ final class BuilderAuthoringContract {
 			$packet->diagnostics               = array_values( array_filter( $packet->diagnostics ?? array(), static fn( object $item ): bool => 'requested_controls_unresolved' !== ( $item->code ?? null ) ) );
 			$packet->diagnostics[]             = (object) array( 'code' => 'requested_controls_unresolved' );
 			$packet->next_read                 = 'Some requested_control_paths have no complete returned public contract. Use missing_control_paths and the qualified canonical choices in control_index; request the exact intended component and canonical group path. Ambiguous member names require a canonical group choice. Do not repeat the unchanged unresolved read or propose a partial change. A control_path_resolutions entry resolves inspection only: set_control must use its canonical control_path and the entire closed group copied from the selected node, preserving every unchanged member. Unknown or unavailable controls require clarification.';
-			if ( strlen( ( new \DirectoristAIPro\Validation\JsonCanonicalizer() )->encode( $packet ) ) > 24576 ) {
+			if ( strlen( ( new \DirectoristAIPro\Validation\JsonCanonicalizer() )->encode( $packet ) ) > self::PACKET_BYTES ) {
 				self::narrow( $packet, 'authoring_contract_byte_bound_exceeded', array() );
 			}
 		}
@@ -813,14 +817,14 @@ final class BuilderAuthoringContract {
 			unset( $packet->control_path_resolutions, $packet->missing_control_paths, $packet->ambiguous_control_paths );
 		}
 		$canonical = new \DirectoristAIPro\Validation\JsonCanonicalizer();
-		if ( strlen( $canonical->encode( $packet ) ) > 24576 ) {
+		if ( strlen( $canonical->encode( $packet ) ) > self::PACKET_BYTES ) {
 			unset( $packet->requested_control_paths );
 		}
-		while ( strlen( $canonical->encode( $packet ) ) > 24576 && $packet->retry_authoring_groups ) {
+		while ( strlen( $canonical->encode( $packet ) ) > self::PACKET_BYTES && $packet->retry_authoring_groups ) {
 			array_pop( $packet->retry_authoring_groups );
 			$packet->retry_authoring_groups_complete = false;
 		}
-		if ( strlen( $canonical->encode( $packet ) ) > 24576 ) {
+		if ( strlen( $canonical->encode( $packet ) ) > self::PACKET_BYTES ) {
 			$packet->control_index          = array();
 			$packet->control_index_complete = false;
 		}

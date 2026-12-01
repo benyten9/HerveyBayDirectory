@@ -126,7 +126,22 @@ final class EffectLedger {
 					$db->readiness()->assert_ready();
 				}
 				$operations = $db->table( 'operations' );
-				$initial    = array(
+				if ( null !== $plan->approval_id && ! $reconciliation && ! $existing_only ) {
+					// Approval then operation is the lock order shared with erasure and pruning.
+					$approval    = $db->rows( 'SELECT state,reserved_operation_public_id FROM ' . $db->table( 'approvals' ) . ' WHERE id=%d FOR UPDATE', array( $plan->approval_id ) );
+					$prior_state = $db->scalar( "SELECT state FROM $operations WHERE public_id=%s", array( $plan->operation_id ) );
+					// Replay of an operation that already ran or is being reconciled returns
+					// its durable receipt below and never needs a live approval. Creating or
+					// starting an operation does: the exact approval must still exist, be
+					// reserved, and be bound to this operation. A revoked, consumed, pruned
+					// or foreign approval cannot start new work.
+					if ( null === $prior_state || in_array( $prior_state, array( 'pending', 'cancelled' ), true ) ) {
+						if ( ! $approval || 'reserved' !== $approval[0]['state'] || $approval[0]['reserved_operation_public_id'] !== $plan->operation_id ) {
+							throw new ContractException( 'approval_required', 'A reserved approval bound to this operation is required to start it.' );
+						}
+					}
+				}
+				$initial = array(
 					'operation_id'     => $plan->operation_id,
 					'plan_hash'        => $plan->hash(),
 					'proposal_hash'    => $plan->proposal_hash,

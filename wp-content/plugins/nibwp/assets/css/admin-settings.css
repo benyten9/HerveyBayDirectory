@@ -89,6 +89,20 @@
                     color: var(--nw-text);
                     cursor: pointer;
                 }
+                .nibwp-tool-search {
+                    display: block;
+                    width: 100%;
+                    max-width: 360px;
+                    margin: 0 0 10px;
+                }
+                .nibwp-tool-checklist label[hidden] {
+                    display: none;
+                }
+                .nibwp-tool-empty {
+                    margin: 4px 0;
+                    font-size: 13px;
+                    color: var(--nw-text-2);
+                }
                 .nibwp-tool-checklist label:hover {
                     color: var(--nw-accent, #2271b1);
                 }

@@ -27,7 +27,8 @@ final class UsageLimits {
 		'run_repair_rounds'      => 5000,
 		'run_input_tokens'       => 4000000,
 		'run_output_tokens'      => 4000000,
-		'request_output_tokens'  => 16384,
+		// Equals ModelRequest::MAX_OUTPUT_TOKENS, above every current model maximum.
+		'request_output_tokens'  => 1048576,
 	);
 	private const LEGACY_DEFAULTS = array(
 		'actor_rounds'           => 50,

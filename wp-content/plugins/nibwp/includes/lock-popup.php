@@ -33,6 +33,10 @@ function nibwp_render_lock_popup(): void
     if ($rendered) {
         return;
     }
+    // The Pro offer lightbox (includes/pro-offer.php) replaced this one.
+    if (function_exists('nibwp_offer_lightbox')) {
+        return;
+    }
     // Only render on NIBWP admin pages.
     $page = isset($_GET['page']) ? (string) $_GET['page'] : '';
     if (!str_starts_with($page, 'nibwp')) {

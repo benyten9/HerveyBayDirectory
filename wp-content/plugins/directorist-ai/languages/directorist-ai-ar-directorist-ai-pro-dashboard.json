@@ -1,0 +1,20 @@
+{
+ "translation-revision-date": "2026-11-30 00:00+0000",
+ "generator": "manual",
+ "domain": "messages",
+ "locale_data": {
+  "messages": {
+   "": {
+    "domain": "directorist-ai",
+    "lang": "ar",
+    "plural-forms": "nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;"
+   },
+   "Ready for a new request": [
+    "جاهز لطلب جديد"
+   ],
+   "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained.": [
+    "جرّب إعادة الصياغة، مثل «اجعل عنوان بطاقة الإدراج أكبر» أو «اعرض السعر على كل بطاقة إدراج». تم الاحتفاظ بتصميمك ومحادثتك."
+   ]
+  }
+ }
+}

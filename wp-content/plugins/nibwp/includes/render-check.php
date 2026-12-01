@@ -185,6 +185,22 @@ function nibwp_render_check_render(string $builder, int $post_id, string $conten
         return '';
     }
 
+    if ($builder === 'divi') {
+        // Divi 5 resolves dynamic content and loops in its the_content pass,
+        // against the current post; do_blocks alone leaves them as CSS variables.
+        global $post;
+        $was = $post;
+        $post = get_post($post_id);
+        setup_postdata($post);
+        $html = (string) apply_filters('the_content', $post ? $post->post_content : $content);
+        $post = $was;
+        if ($was) {
+            setup_postdata($was);
+        }
+
+        return $html;
+    }
+
     if ($builder === 'etch') {
         // Etch renders through the ordinary content filters.
         $post = get_post($post_id);

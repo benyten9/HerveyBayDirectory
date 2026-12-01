@@ -7,10 +7,17 @@
 
 namespace DirectoristAIPro\Orchestration;
 
+use DirectoristAIPro\Domain\DirectoristInspector;
 use DirectoristAIPro\Validation\ContractException;
 
 /** Public catalog metadata supplies vocabulary, never permissions or listing facts. */
 final class VisitorEvidencePolicy {
+	/** Coverage marker for multi-option checklists: owners can tick options but never state an option is absent. */
+	public const TICKED_OPTIONS_ONLY = 'ticked_options_only';
+
+	/** Writer guidance for switches and checklists, which can only confirm what an owner enabled or ticked. */
+	public const SELECTION_INTERPRETATION = 'Owners can only confirm what they enabled or ticked. A switch or amenity that is not listed is unconfirmed: say it is not listed or cannot be confirmed, never No, unavailable or not offered. A fact with coverage ticked_options_only lists its confirmed options only; an option missing from it is not stated either way.';
+
 	private const ADDRESS_PRECISION_FEEDBACK = 'The retrieved address is a known published value. State that exact value and the known location. If the user needs greater precision, say: I cannot verify a more specific street address from the retrieved address value. Do not claim that the listing omits a street address or that only this address is published; other source details were not checked.';
 	private const RESERVATION_EXEMPT = '/\\b(?:without (?:having to )?(?:book(?:ing)?|reserv(?:e|ing|ation))|no (?:need to (?:book|reserve)|(?:booking|reservation)s? (?:is |are )?(?:required|needed))|(?:do not|don.t|need not|needn.t) (?:need to )?(?:book|reserve)|(?:booking|reservation)s? (?:is |are )?(?:not required|not needed|optional)|(?:do not|don.t) require (?:a )?(?:booking|reservation)|utan att (?:boka|reservera)|(?:behöver|måste) inte (?:boka|reservera)|(?:bokning|reservation) (?:krävs|behövs) inte|sin (?:reservar|una reserva)|no (?:necesitas|hace falta|es necesario) reservar|no se requiere (?:una )?reserva|reserva no (?:es )?(?:obligatoria|necesaria)|reservas? (?:es |son )?opcional(?:es)?)\\b/iu';
 	private const RESERVATION_REQUIRED = '/\\b(?:(?:must|need to|have to) (?:book|reserve)|(?:booking|reservation)s? (?:is |are )?(?:required|needed)|(?:bokning|reservation) (?:krävs|behövs)|(?:måste|behöver) (?:boka|reservera)|(?:debes|tienes que|hay que|es necesario) reservar|se requiere (?:una )?reserva|reserva (?:es )?(?:obligatoria|necesaria|requerida))\\b/iu';
@@ -279,6 +286,345 @@ final class VisitorEvidencePolicy {
 			$coverage[ $fact['subject'] ][ $fact['field'] ] = in_array( $state, array( 'unknown', 'missing' ), true ) ? 'checked_unknown' : 'known';
 		}
 		return $coverage;
+	}
+
+
+	/**
+	 * Switches and checklist options this answer's evidence leaves unconfirmed, bound to the listing they belong to.
+	 *
+	 * An unset switch and an unticked option are not confirmed negatives. Labels come from the public directory schema,
+	 * so prose can be checked per listing and per option without reading any value the visitor could not see.
+	 *
+	 * @param object $delivery Server-produced visitor delivery.
+	 * @return array<int,array{listing:int,title:?string,labels:string[]}> Unconfirmed targets.
+	 */
+	public static function selection_targets( object $delivery ): array {
+		if ( 'grounded' !== ( $delivery->kind ?? null ) || ! is_object( $delivery->response ?? null ) ) {
+			return array();
+		}
+		$entries = array();
+		foreach ( $delivery->response->cards ?? array() as $card ) {
+			foreach ( $card->facts ?? array() as $fact ) {
+				$entries[ $card->listing_id ]['directory'] = $card->directory_id;
+
+				$entries[ $card->listing_id ]['facts'][ $fact->field_id ] = array( $fact->state, $fact->value );
+			}
+		}
+		$sets = $delivery->response->comparisons ?? array();
+		if ( isset( $delivery->response->comparison ) ) {
+			$sets[] = $delivery->response->comparison;
+		}
+		foreach ( $sets as $set ) {
+			foreach ( $set->rows ?? array() as $row ) {
+				foreach ( $row->cells ?? array() as $cell ) {
+					$entries[ $cell->listing_id ]['directory'] = $set->directory_id;
+
+					$entries[ $cell->listing_id ]['facts'][ $row->field_id ] = array( $cell->state, $cell->value );
+				}
+			}
+		}
+		$inspector = new DirectoristInspector();
+		$fields    = array();
+		$targets   = array();
+		foreach ( $entries as $listing => $entry ) {
+			$directory = $entry['directory'] ?? null;
+			if ( ! is_int( $directory ) ) {
+				continue;
+			}
+			$fields[ $directory ] = $fields[ $directory ] ?? $inspector->public_selection_fields( $directory );
+			$labels               = array();
+			foreach ( $fields[ $directory ] as $field_id => $meta ) {
+				if ( ! isset( $entry['facts'][ $field_id ] ) ) {
+					continue;
+				}
+				list( $state, $value ) = $entry['facts'][ $field_id ];
+				if ( 'switch' === $meta['kind'] ) {
+					if ( 'known' !== $state || true !== $value ) {
+						$labels[] = $meta['label'];
+					}
+				} elseif ( 'known' !== $state || ! is_array( $value ) ) {
+					$labels = array_merge( $labels, array( $meta['label'] ), array_values( $meta['options'] ) );
+				} else {
+					$ticked = array_map( 'strval', $value );
+					foreach ( $meta['options'] as $option => $label ) {
+						if ( ! in_array( (string) $option, $ticked, true ) ) {
+							$labels[] = $label;
+						}
+					}
+				}
+			}
+			$title = $entry['facts']['title'] ?? null;
+			if ( $labels ) {
+				$targets[] = array(
+					'listing' => (int) $listing,
+					'title'   => $title && 'known' === $title[0] && is_string( $title[1] ) && mb_strlen( $title[1] ) >= 3 ? $title[1] : null,
+					'labels'  => array_values( array_unique( array_filter( array_map( 'trim', $labels ), static fn( string $label ): bool => mb_strlen( $label ) >= 2 ) ) ),
+				);
+			}
+		}
+		return $targets;
+	}
+
+	/**
+	 * Words such as "switch" that a field label may carry but prose rarely repeats.
+	 *
+	 * @param string $label Public field or option label.
+	 */
+	private static function selection_variants( string $label ): array {
+		$short = trim( (string) preg_replace( '/\s+(?:switch|toggle|option|options|checkbox|feature|available|\?)$/iu', '', $label ) );
+		return array_values( array_unique( array_filter( array( $label, $short ), static fn( string $item ): bool => mb_strlen( $item ) >= 2 ) ) );
+	}
+
+	/**
+	 * Not-listed and cannot-confirm wording (English, Swedish, Arabic, Spanish, French, German).
+	 *
+	 * @param string $sentence One sentence of prose.
+	 */
+	private static function selection_uncertain( string $sentence ): bool {
+		return 1 === preg_match( '/\b(?:not (?:been )?(?:listed|published|stated|specified|confirmed|shown)|(?:isn|aren|wasn|weren)[\x27’]t (?:listed|published|stated|specified|confirmed)|(?:cannot|can[\x27’]t|could not|couldn[\x27’]t|unable to) (?:be )?(?:confirm\w*|verif\w*)|unconfirmed|unknown|no information)\b|(?<![\p{L}])(?:inte (?:list(?:ad|at)\w*|angiv\w*|publicerad\w*|publicerat|bekräftad\w*|bekräftat|specificerad\w*|specificerat)|kan inte (?:bekräftas|verifieras|bekräfta)|okänd\w*|ej (?:angiven|angivet|listad|listat))(?![\p{L}])|غير (?:مدرج\w*|مذكور\w*|محدد\w*|مؤكد\w*|منشور\w*|معروف\w*)|لا يمكن (?:تأكيد|التحقق)|لم يتم (?:تأكيد|ذكر|إدراج)|(?<![\p{L}])(?:no (?:está|figura|aparece|consta)\b[^.!?]{0,20}(?:listad\w*|publicad\w*|indicad\w*)|no consta|no se puede confirmar|sin confirmar|desconocid\w*)|(?<![\p{L}])(?:non (?:répertorié\w*|indiqué\w*|précisé\w*|confirmé\w*)|pas (?:indiqué\w*|précisé\w*|listé\w*|confirmé\w*)|ne peut pas être confirmé\w*|inconnu\w*)|(?<![\p{L}])(?:nicht (?:angegeben|aufgeführt|gelistet|bestätigt|genannt)|kann nicht bestätigt werden|unbekannt)(?![\p{L}])/iu', $sentence );
+	}
+
+	/**
+	 * Confirmed-negative wording near a label: "no", "lacks", "without", "inte", "saknar", Arabic negation, and similar.
+	 *
+	 * @param string $window Text around one label.
+	 */
+	private static function selection_negative( string $window ): bool {
+		return 1 === preg_match( '/(?<![\p{L}\p{N}])(?:no|not|none|never|without|lacks?|lacking|unavailable|n[\x27’]t|nope)(?![\p{L}\p{N}])|(?<![\p{L}])(?:inte|ingen|inget|inga|saknar|saknas|utan|finns inte)(?![\p{L}])|(?<![\p{L}])(?:sin|ningún|ninguna|carece|nada|pas de|sans|aucun\w*|kein\w*|nicht|ohne)(?![\p{L}])|(?<![\p{L}])(?:لا|ليس\w*|بدون|دون|يفتقر|غير (?:متوفر\w*|متاح\w*))(?![\p{L}])/iu', $window );
+	}
+
+	/**
+	 * A listing title is a name, never evidence wording (a place may be called "Unknown Cafe").
+	 *
+	 * @param string $sentence One sentence of prose.
+	 * @param array  $targets Result of selection_targets().
+	 */
+	private static function selection_plain( string $sentence, array $targets ): string {
+		foreach ( $targets as $target ) {
+			if ( null !== $target['title'] ) {
+				$sentence = (string) preg_replace( '/(?<![\p{L}\p{N}])' . preg_quote( $target['title'], '/' ) . '(?![\p{L}\p{N}])/iu', 'the listing', $sentence );
+			}
+		}
+		return $sentence;
+	}
+
+	/**
+	 * Whether a sentence names an unconfirmed target and uses the not-listed wording.
+	 *
+	 * @param string $sentence One sentence of prose.
+	 * @param array  $targets Result of selection_targets().
+	 */
+	private static function selection_sentence( string $sentence, array $targets ): bool {
+		if ( ! $targets || ! self::selection_uncertain( self::selection_plain( $sentence, $targets ) ) ) {
+			return false;
+		}
+		foreach ( $targets as $target ) {
+			foreach ( $target['labels'] as $label ) {
+				foreach ( self::selection_variants( $label ) as $variant ) {
+					if ( false !== mb_stripos( $sentence, $variant ) ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Reject a confirmed negative about an unset switch or an unticked option.
+	 *
+	 * Only owner-ticked options are facts. Saying "no parking" for an unset switch, or for an option missing from a ticked list,
+	 * states something the owner never said; "not listed" and "cannot be confirmed" remain the correct wording.
+	 *
+	 * @param string $message Proposed answer.
+	 * @param array  $targets Result of selection_targets().
+	 * @throws ContractException A confirmed negative about an unconfirmed target.
+	 */
+	public static function assert_selection_claims( string $message, array $targets ): void {
+		if ( ! $targets ) {
+			return;
+		}
+		foreach ( preg_split( '/(?<=[.!?؟])\s+|(?<=[。！？])\s*|\n+/u', $message ) as $sentence ) {
+			if ( '' === trim( $sentence ) || self::selection_uncertain( self::selection_plain( $sentence, $targets ) ) ) {
+				continue;
+			}
+			$named = array_values( array_filter( $targets, static fn( array $target ): bool => null !== $target['title'] && false !== mb_stripos( $sentence, $target['title'] ) ) );
+			foreach ( $named ? $named : $targets as $target ) {
+				foreach ( $target['labels'] as $label ) {
+					foreach ( self::selection_variants( $label ) as $variant ) {
+						$offset   = 0;
+						$position = mb_stripos( $sentence, $variant, $offset );
+						while ( false !== $position ) {
+							$before = mb_substr( $sentence, max( 0, $position - 60 ), min( 60, $position ) );
+							$after  = mb_substr( $sentence, $position + mb_strlen( $variant ), 60 );
+							if ( self::selection_negative( $before . ' ' . $after ) ) {
+								throw new ContractException( 'invalid_output', 'The owner never said ' . $label . ' is absent: an unset switch or an unticked option is not listed, not a No. Say that it is not listed or cannot be confirmed for this listing, without stating that the listing lacks it.' );
+							}
+							$offset   = $position + max( 1, mb_strlen( $variant ) );
+							$position = mb_stripos( $sentence, $variant, $offset );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Sameness across compared listings needs verified evidence: "identical", "the same", "no differences" and
+	 * their locale equivalents hold only for a field that is known and equal for every listing, or for the whole
+	 * comparison when every compared field is. Unrelated uses such as "the same day" are left alone.
+	 *
+	 * @param string $message Proposed visitor answer.
+	 * @param object $delivery Server-produced visitor delivery.
+	 * @throws ContractException An unverified sameness claim.
+	 */
+	public static function assert_sameness_claims( string $message, object $delivery ): void {
+		$response = $delivery->response ?? null;
+		if ( 'grounded' !== ( $delivery->kind ?? null ) || ! is_object( $response ) || 'compare' !== ( $response->task->kind ?? null ) ) {
+			return;
+		}
+		$sets = is_array( $response->comparisons ?? null ) ? $response->comparisons : array();
+		if ( isset( $response->comparison ) && is_object( $response->comparison ) ) {
+			$sets[] = $response->comparison;
+		}
+		$sets = array_values( array_filter( $sets, static fn( $set ): bool => is_object( $set ) && count( $set->listing_ids ?? array() ) > 1 ) );
+		if ( ! $sets ) {
+			return;
+		}
+		// Per set: field id => true when every listing has a known cell and all values are equal.
+		$equal  = static function ( object $set ): array {
+			$out = array();
+			foreach ( $set->rows ?? array() as $row ) {
+				$seen  = array();
+				$known = true;
+				foreach ( $set->listing_ids as $id ) {
+					$cell = null;
+					foreach ( $row->cells ?? array() as $candidate ) {
+						if ( ( $candidate->listing_id ?? null ) === $id ) {
+							$cell = $candidate;
+						}
+					}
+					if ( null === $cell || 'known' !== ( $cell->state ?? null ) ) {
+						$known = false;
+						break;
+					}
+					$norm   = static function ( $value ) use ( &$norm ) {
+						if ( is_string( $value ) ) {
+							$value = mb_strtolower( trim( $value ) );
+							return is_numeric( $value ) ? (string) (float) $value : $value;
+						}
+						if ( is_array( $value ) || is_object( $value ) ) {
+							$value = array_map( $norm, (array) $value );
+							array_is_list( $value ) ? sort( $value ) : ksort( $value );
+						}
+						return is_float( $value ) || is_int( $value ) ? (string) (float) $value : $value;
+					};
+					$seen[] = wp_json_encode( $norm( $cell->value ?? null ), JSON_UNESCAPED_UNICODE );
+				}
+				$out[ (string) $row->field_id ] = $known && 1 === count( array_unique( $seen ) );
+			}
+			return $out;
+		};
+		$tables = array_map( $equal, $sets );
+		$word   = '(?<![\p{L}\p{N}])';
+		// Field vocabulary: the concept regex found in prose maps to field ids found in the comparison.
+		$concepts = array(
+			'price'     => array( '(?:ال)?(?:price|cost|rates?|pris|prix|tarif|preis|precio|coste|kosten|سعر|أسعار|اسعار|تكلفة)\w*', '/price|cost|rate|fee/i' ),
+			'rating'    => array( '(?:rating|score|review|betyg|omdöme|note|avis|bewertung|valoraci|puntuaci|calificaci|تقييم|تقيم)\w*', '/rating|review|score/i' ),
+			'hours'     => array( '(?:hours|opening|schedule|öppettid|horaire|öffnungszeit|horario|ساعات|مواعيد)\w*', '/hour|opening|schedule/i' ),
+			'address'   => array( '(?:address|adress|adresse|dirección|direccion|عنوان)\w*', '/address/i' ),
+			'amenities' => array( '(?:amenit|features?|facilit|bekvämlighet|faciliteter|équipement|ausstattung|servicios|comodidades|instalaciones|مرافق|وسائل|خدمات)\w*', '/amenit|feature|facilit/i' ),
+		);
+
+		$fields = array();
+		foreach ( $tables as $table ) {
+			foreach ( array_keys( $table ) as $field ) {
+				if ( 'title' !== $field ) {
+					$fields[ $field ] = true;
+				}
+			}
+		}
+		foreach ( array_keys( $fields ) as $field ) {
+			$term = trim( preg_replace( '/[\s_\-]+/', ' ', $field ) );
+			if ( mb_strlen( $term ) >= 3 && ! isset( $concepts[ $field ] ) ) {
+				$concepts[ 'field:' . $field ] = array( preg_quote( $term, '/' ) . '\w*', '/^' . preg_quote( (string) $field, '/' ) . '$/' );
+			}
+		}
+		$concept_re = '(?:' . implode( '|', array_column( $concepts, 0 ) ) . ')';
+		// Does every compared field pass? $only limits it to fields matching one concept.
+		$verified = static function ( ?string $only ) use ( $tables, $concepts ): bool {
+			foreach ( $tables as $table ) {
+				$matched = false;
+				foreach ( $table as $field => $ok ) {
+					if ( 'title' === $field || ( null !== $only && ! preg_match( $concepts[ $only ][1], (string) $field ) ) ) {
+						continue;
+					}
+					$matched = true;
+					if ( ! $ok ) {
+						return false;
+					}
+				}
+				if ( ! $matched ) {
+					return false;
+				}
+			}
+			return true;
+		};
+		$which    = static function ( string $text ) use ( $concepts, $word ): ?string {
+			$best = null;
+			$pos  = PHP_INT_MAX;
+			foreach ( $concepts as $key => $concept ) {
+				if ( preg_match( '/' . $word . $concept[0] . '/iu', $text, $m, PREG_OFFSET_CAPTURE ) && $m[0][1] < $pos ) {
+					$best = $key;
+					$pos  = $m[0][1];
+				}
+			}
+			return $best;
+		};
+		// "the same <noun>" determiners per locale (en, sv, fr, de, es, ar); the noun decides whether the claim concerns a field.
+		$determiner = '(?:(?:the\s+)?same|samma|(?:(?:le|la|les|l[\x27’])\s*)?m[êe]mes?|(?:(?:der|die|das|den|dem|des)\s+)?(?:selbe[nrms]?|gleiche[nrms]?)|derselbe|dieselbe[n]?|dasselbe|denselben|demselben|(?:(?:el|la|los|las)\s+)?mism[oa]s?|نفس)';
+		// Standalone sameness adjectives and "no difference" phrases.
+		$adjective = '(?:identical|alike|indistinguishable|identisk\w*|likadan\w*|identiques?|pareil(?:le)?s?|identisch\w*|idéntic[oa]s?|identic[oa]s?|iguales|متطابق\w*|متماثل\w*|مطابق\w*|نفسه[ما]?|نفسها|(?:sind|ist)\s+gleich)';
+		$none      = '(?:no\s+(?:real\s+|significant\s+|major\s+)?differences?|ingen\s+skillnad|inga\s+skillnader|aucune\s+différence|aucune\s+difference|pas\s+de\s+différences?|keine?n?\s+Unterschied\w*|sin\s+diferencias|ninguna\s+diferencia|no\s+hay\s+diferencias?|لا\s+(?:يوجد\s+|توجد\s+)?(?:أي\s+)?(?:فرق|فروق|اختلاف\w*))';
+		$negation  = '/(?<![\p{L}\p{N}])(?:not|never|isn[\x27’]t|aren[\x27’]t|inte|ne|pas|nicht|no|non|ليس\w*|غير)(?![\p{L}\p{N}])[^.!?]{0,20}$/iu';
+		foreach ( preg_split( '/(?<=[.!?؟])\s+|\n+/u', $message ) as $sentence ) {
+			$claims = array();
+			if ( preg_match_all( '/' . $word . $determiner . '(?![\p{L}\p{N}])/iu', $sentence, $found, PREG_OFFSET_CAPTURE ) ) {
+				foreach ( $found[0] as [ $text, $offset ] ) {
+					$after = ltrim( substr( $sentence, $offset + strlen( $text ) ) );
+					$noun  = $which( mb_substr( $after, 0, 40 ) );
+					if ( null !== $noun && preg_match( '/^' . $concept_re . '/iu', $after ) ) {
+						$scope = $noun;
+					} elseif ( '' === $after || preg_match( '/^(?:[,;:.!?)\-–—]|(?:as|and|but|in|across|for|on|at|och|men|som|et|mais|und|aber|y|pero|como|و|لكن)(?![\p{L}]))/iu', $after ) ) {
+						$scope = $which( mb_substr( $sentence, max( 0, mb_strlen( substr( $sentence, 0, $offset ) ) - 40 ), 40 ) );
+					} else {
+						continue; // "the same day", "the same street": not a claim about listing facts.
+					}
+					$claims[] = array( $scope, substr( $sentence, 0, $offset ) );
+				}
+			}
+			foreach ( array( $adjective, $none ) as $kind => $pattern ) {
+				if ( preg_match_all( '/' . $word . $pattern . '(?![\p{L}\p{N}])/iu', $sentence, $found, PREG_OFFSET_CAPTURE ) ) {
+					foreach ( $found[0] as [ $text, $offset ] ) {
+						$before = substr( $sentence, 0, $offset );
+						$near   = substr( $sentence, max( 0, $offset - 40 ), min( 40, $offset ) ) . ' ' . substr( $sentence, $offset + strlen( $text ), 40 );
+						$scope  = $which( $near );
+						if ( null === $scope && 1 === preg_match( '/^نفس/u', $text ) ) {
+							continue; // Postposed نفسه ("itself") qualifies a field noun; alone it is "في الوقت نفسه" (at the same time).
+						}
+						$claims[] = array( $scope, 0 === $kind ? $before : '' );
+					}
+				}
+			}
+			foreach ( $claims as [ $scope, $before ] ) {
+				if ( '' !== $before && preg_match( $negation, $before ) ) {
+					continue; // "not identical" states a difference, not sameness.
+				}
+				if ( ! $verified( $scope ) ) {
+					throw new ContractException( 'invalid_output', 'Do not say the listings are identical, the same or without differences unless every compared field is known and equal for all of them. Name only the fields that match with their values; a field that is unknown for one listing is not listed for it and cannot be called the same. Return a new complete reply with its evidence references.' );
+				}
+			}
+		}
 	}
 
 	/**
@@ -585,10 +931,12 @@ final class VisitorEvidencePolicy {
 	 * @param string $message Proposed answer.
 	 * @param array  $facts Current released public evidence.
 	 * @param string $question Current visitor request, used only to recognize quoted old units.
+	 * @param array  $selections Unconfirmed switch and option targets from selection_targets().
 	 * @return void
 	 * @throws ContractException Proposed prose contradicts or exceeds its evidence.
 	 */
-	public static function assert_answer( string $message, array $facts, string $question = '' ): void {
+	public static function assert_answer( string $message, array $facts, string $question = '', array $selections = array() ): void {
+		self::assert_selection_claims( $message, $selections );
 		self::assert_pricing_branches( $message, $facts, $question );
 		self::assert_booking_sequence( $message );
 		self::assert_amount_order( $message, $facts );
@@ -623,6 +971,10 @@ final class VisitorEvidencePolicy {
 			if ( 'known' === ( $fields['address'] ?? null ) ) { ++$known_addresses; }
 		}
 		foreach ( preg_split( '/[.!?]\s+/u', $message ) as $sentence ) {
+			if ( self::selection_sentence( $sentence, $selections ) ) {
+				// A not-listed statement about an unconfirmed switch or unticked option is the required wording, not a publication-absence claim.
+				continue;
+			}
 			$claims = $sentence;
 			foreach ( $titles as $title ) { $claims = preg_replace( '/(?<![\p{L}\p{N}])' . preg_quote( $title, '/' ) . '(?![\p{L}\p{N}])/iu', 'the listing', $claims ); }
 			// Remove only a derived clock clause for one verified always-open target.

@@ -242,6 +242,7 @@ final class VisitorPlan {
 						'type'              => $field->value_type,
 						'operators'         => $field->operators,
 						'orderable'         => $field->orderable,
+						'confirmed_only'    => $field->confirmed_only ?? null,
 						'choices'           => $field->allowed_values,
 					),
 					static fn( $value ): bool => null !== $value && false !== $value && array() !== $value
@@ -281,7 +282,7 @@ final class VisitorPlan {
 				// term, condition or directory when a global catalog is large.
 				$rules = array(); $references = array(); $compact_fields = $shared_fields;
 				foreach ( $compact_fields as &$field ) {
-					$rule = array_intersect_key( $field, array_fill_keys( array( 'type', 'operators', 'orderable' ), true ) );
+					$rule = array_intersect_key( $field, array_fill_keys( array( 'type', 'operators', 'orderable', 'confirmed_only' ), true ) );
 					$key = wp_json_encode( $rule );
 					if ( ! isset( $references[ $key ] ) ) { $references[ $key ] = 'r' . ( count( $references ) + 1 ); $rules[ $references[ $key ] ] = $rule; }
 					$field = array_diff_key( $field, $rule ); $field['contract'] = $references[ $key ];
@@ -854,6 +855,27 @@ final class VisitorPlan {
 	}
 
 	/** Read a plainly requested field directly when the visitor target is already verified. */
+	/** Plans whose entire question is accounted for by their fields; server-owned and keyed by plan identity. */
+	private static ?\WeakMap $whole_requests = null;
+
+	private static function whole( object $plan ): object {
+		self::$whole_requests ??= new \WeakMap();
+		self::$whole_requests->offsetSet( $plan, true );
+		return $plan;
+	}
+
+	/**
+	 * Whether this reference plan answers the complete visitor request.
+	 *
+	 * Only a plan built by the exact whole-question templates of the reference shortcut qualifies; a partial or broader
+	 * question, even if its wording was recognized, returns false so the response writer answers it.
+	 *
+	 * @param object $plan Plan returned by a reference shortcut.
+	 */
+	public static function accounts_for_whole_request( object $plan ): bool {
+		return isset( self::$whole_requests[ $plan ] );
+	}
+
 	public static function referenced_details( array $run, Context $context, Gateway $gateway ): ?object {
 		$text  = preg_replace( '/\s+/u', ' ', trim( ( $run['checkpoint']->reply ?? $run['checkpoint']->intent )->text, " \t\n\r\0\x0B.!?" ) );
 		// A literal compound read must retain both requested attributes.
@@ -888,13 +910,26 @@ final class VisitorPlan {
 			'price'   => '/^(?:what(?:\x27s| is| are) (?:its|their) price|how much (?:is it|are they))$/iD',
 		);
 		$fields   = $ordinal->fields ?? ( null !== $hours ? array( 'hours', 'open_now' ) : array() );
+		// Whole-request accounting: true only when the entire question is one of the exact templates below.
+		$whole = null !== $ordinal || ( null !== $hours && self::whole_hours_question( $text, $run, $context ) );
 		if ( ( $access_question || null !== $hours ) && preg_match( '/\bFAQs?\b|\bfrequently asked questions\b/iu', $text ) ) {
 			$fields[] = 'faqs';
+			$whole    = false;
 		}
-		if ( preg_match( '/^what(?:\x27s| is| are) (?:its|their) (?:(?:actual|current|published) )*price(?: and (?:billing|price) (?:unit|period))?$/iuD', $text ) ) { $fields = array( 'price' ); }
-		if ( preg_match( '/\b(?:which|what)\b.*\b(?:cheapest|lowest price|costs? the least)\b/iu', $text ) ) { $fields = array( 'price' ); }
+		if ( preg_match( '/^what(?:\x27s| is| are) (?:its|their) (?:(?:actual|current|published) )*price(?: and (?:billing|price) (?:unit|period))?$/iuD', $text ) ) {
+			$fields = array( 'price' );
+			// "price and billing unit" asks for more than the price field supplies.
+			$whole = ! preg_match( '/\band\b/i', $text );
+		}
+		if ( preg_match( '/\b(?:which|what)\b.*\b(?:cheapest|lowest price|costs? the least)\b/iu', $text ) ) {
+			$fields = array( 'price' );
+			$whole  = false;
+		}
 		foreach ( $patterns as $candidate => $pattern ) {
 			if ( preg_match( $pattern, $text ) ) {
+				if ( ! $fields ) {
+					$whole = true;
+				}
 				$fields[] = $candidate;
 				break; }
 		}
@@ -916,6 +951,7 @@ final class VisitorPlan {
 				}
 				$fields[] = $names[ $name ];
 			}
+			$whole = true;
 		}
 		if ( ! $fields && ! $access_question ) {
 			return null; }
@@ -963,6 +999,16 @@ final class VisitorPlan {
 				}
 			}
 			$requested_fields = array_values( array_unique( $requested_fields ) );
+			// Directorist's native price lives in the pricing field. When a directory also has a separate price field, both are
+			// read so an unknown scalar can never stand in for a public pricing branch.
+			$catalog_ids = array_column( $catalog->fields, 'field_id' );
+			if ( in_array( 'price', $requested_fields, true ) && in_array( 'pricing', $catalog_ids, true ) ) {
+				$requested_fields[] = 'pricing';
+				if ( ! in_array( 'price', $catalog_ids, true ) ) {
+					$requested_fields = array_diff( $requested_fields, array( 'price' ) );
+				}
+				$requested_fields = array_values( array_unique( $requested_fields ) );
+			}
 			if ( ! $requested_fields || count( $requested_fields ) > 9 || array_diff( $requested_fields, array_column( $catalog->fields, 'field_id' ) ) ) {
 				return null; }
 			$comparisons[] = (object) array(
@@ -972,10 +1018,11 @@ final class VisitorPlan {
 			);
 		}
 		// A read still passes through the normal native visibility checks and final LLM writer.
-		return (object) array(
+		$plan = (object) array(
 			'intent'      => 'compare',
 			'comparisons' => $comparisons,
 		);
+		return $whole && 1 === count( $comparisons ) && 1 === count( $comparisons[0]->listing_ids ) ? self::whole( $plan ) : $plan;
 	}
 
 	/** Resolve one literal named public listing and one exact current public field label. */
@@ -1041,15 +1088,18 @@ final class VisitorPlan {
 		if ( 1 !== count( $fields ) ) {
 			return null;
 		}
-		return (object) array(
-			'intent'      => 'compare',
-			'comparisons' => array(
-				(object) array(
-					'directory_id' => $directory,
-					'listing_ids'  => array( $named[0]['id'] ),
-					'fields'       => array_values( array_unique( array( 'title', $fields[0]->field_id ) ) ),
+		// The whole question is the one literal label of the one named listing.
+		return self::whole(
+			(object) array(
+				'intent'      => 'compare',
+				'comparisons' => array(
+					(object) array(
+						'directory_id' => $directory,
+						'listing_ids'  => array( $named[0]['id'] ),
+						'fields'       => array_values( array_unique( array( 'title', $fields[0]->field_id ) ) ),
+					),
 				),
-			),
+			)
 		);
 	}
 
@@ -1122,6 +1172,25 @@ final class VisitorPlan {
 			'listing_ids' => array( $id ),
 			'fields'      => array_values( array_unique( $fields ) ),
 		);
+	}
+
+	/** An opening-hours request that asks for nothing else: the hours of the focus, an ordinal result or one exact title. */
+	private static function whole_hours_question( string $text, array $run, Context $context ): bool {
+		if ( ! preg_match( '/^(?:what(?:\x27s| is| are)|show(?: me)?|give(?: me)?|tell me) (?:the |its |their )?(?:opening|business) hours(?: (?:of|for) (.+))?$/iu', $text, $match ) ) {
+			return false;
+		}
+		if ( ! isset( $match[1] ) ) {
+			return true;
+		}
+		$normalize = static fn( string $value ): string => mb_strtolower( preg_replace( '/\s+/u', ' ', trim( $value ) ) );
+		if ( preg_match( '/^(?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last) [\p{L}]+$/iu', trim( $match[1] ) ) ) {
+			return true;
+		}
+		$scope                        = clone ( $run['checkpoint']->target_context ?? json_decode( $run['context_json'] ) );
+		$scope->available_directories = $run['checkpoint']->visitor_site->directories ?? array();
+		$named                        = self::current_named_listings( $text, $scope, $context );
+		$title                        = $normalize( $named[0]['title'] ?? '' );
+		return 1 === count( $named ) && in_array( $title, array( $normalize( $match[1] ), $normalize( preg_replace( '/^the /iu', '', trim( $match[1] ) ) ) ), true );
 	}
 
 	/** Bind a read-only hours question to a current public name or owned result position. */
@@ -1200,15 +1269,18 @@ final class VisitorPlan {
 				$context
 			);
 			$fields  = array_values( array_intersect( array( 'title', 'description', 'price', 'address' ), array_column( $catalog->fields, 'field_id' ) ) );
-			return (object) array(
-				'intent'      => 'compare',
-				'comparisons' => array(
-					(object) array(
-						'directory_id' => $listing->directory_id,
-						'listing_ids'  => array( $listing->id ),
-						'fields'       => $fields,
+			// The anchored "tell me more about the Nth listing" request is fully satisfied by the listing's detail set.
+			return self::whole(
+				(object) array(
+					'intent'      => 'compare',
+					'comparisons' => array(
+						(object) array(
+							'directory_id' => $listing->directory_id,
+							'listing_ids'  => array( $listing->id ),
+							'fields'       => $fields,
+						),
 					),
-				),
+				)
 			);
 		}
 		return null;

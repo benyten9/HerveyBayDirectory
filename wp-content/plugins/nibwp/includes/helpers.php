@@ -1075,6 +1075,18 @@ function nibwp_build_server_instructions()
         '',
         'Use WordPress hooks (actions/filters), template hierarchy, and REST API',
         'conventions. Write code that integrates with WordPress, not code that ignores it.',
+        '',
+        '## History',
+        '',
+        'Everything you change here is recorded in the owner\'s History with what it was before.',
+        'Changes made through WordPress functions can be undone; raw SQL and direct file writes cannot, so prefer the WordPress way.',
+        'After finishing a task that changed the site, call nibwp/history-note with one short sentence saying what you did and why, so the owner\'s History reads clearly.',
+        'Use nibwp/history-list to see what was done on this site before, and nibwp/history-get for the details of one change.',
+        'To take back a change of yours, call nibwp/history-undo with its id (dry_run first shows what would change). It refuses anything the owner changed since; tell the owner to undo those in History instead.',
+        '',
+        '## Protected actions',
+        '',
+        'Some actions are blocked for AI tools on this site and always fail: changing the admin email, the site address, who can register or the default role; making someone an administrator or changing an administrator\'s role, password or email; deleting an administrator; turning off NibWP; deleting application passwords; changing NibWP\'s own safety settings. Do not try to work around them. Tell the owner what is needed; they can do it themselves in wp-admin.',
     ]);
 
     return implode("\n", $lines);
@@ -1417,7 +1429,7 @@ function nibwp_render_admin_header(): void
             'section' => __('DATA', 'nibwp'),
             'items' => [
                 ['slug' => 'nibwp-memory', 'label' => __('Memory', 'nibwp'), 'icon' => '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="2" width="12" height="14" rx="1.5"/><path d="M6 2v14M12 2v14M3 9h12"/></svg>'],
-                ['slug' => 'nibwp-audit-log', 'label' => __('Audit Log', 'nibwp'), 'icon' => '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 2h8a1.5 1.5 0 011.5 1.5v11a1.5 1.5 0 01-1.5 1.5H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 2z"/><path d="M7 6h4M7 9h4M7 12h2"/></svg>'],
+                ['slug' => 'nibwp-history', 'label' => __('History', 'nibwp'), 'icon' => '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 2h8a1.5 1.5 0 011.5 1.5v11a1.5 1.5 0 01-1.5 1.5H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 2z"/><path d="M7 6h4M7 9h4M7 12h2"/></svg>'],
                 ['slug' => 'nibwp-sandbox', 'label' => __('Sandbox', 'nibwp'), 'icon' => '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="12" height="12" rx="1.5"/><rect x="6.5" y="6.5" width="5" height="5" rx="0.5"/></svg>'],
             ],
         ],
@@ -2315,7 +2327,7 @@ function nibwp_render_admin_footer(): void
         ['label' => __('AI Abilities', 'nibwp'), 'desc' => __('All registered MCP tools list', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp'), 'icon' => $icon('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>')],
         ['label' => __('Jobs', 'nibwp'), 'desc' => __('Outcome jobs, run now or schedule, approvals inbox, plain-English reports', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-jobs'), 'icon' => $icon('<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M3 12h18"/>')],
         ['label' => __('Memory', 'nibwp'), 'desc' => __('Cross-session AI memory entries, store recall', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-memory'), 'icon' => $icon('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 2v20M16 2v20M4 12h16"/>')],
-        ['label' => __('Audit Log', 'nibwp'), 'desc' => __('Tool call history stats debug', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-audit-log'), 'icon' => $icon('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>')],
+        ['label' => __('History', 'nibwp'), 'desc' => __('What AI tools changed on your site', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-history'), 'icon' => $icon('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>')],
         ['label' => __('Sandbox', 'nibwp'), 'desc' => __('AI-generated PHP files manage', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-sandbox'), 'icon' => $icon('<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>')],
         ['label' => __('Settings', 'nibwp'), 'desc' => __('Rate limits security content safety audit', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-settings'), 'icon' => $icon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>')],
         ['label' => __('Enable MCP', 'nibwp'), 'desc' => __('Turn on AI Abilities activate', 'nibwp'), 'url' => admin_url('admin.php?page=nibwp-connect'), 'icon' => $icon('<path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>')],
@@ -2894,8 +2906,8 @@ function nibwp_render_admin_footer(): void
             'topics' => [
                 ['title' => __('How AI Memory works', 'nibwp'), 'desc' => __('Cross-session context for agents', 'nibwp'), 'page' => 'nibwp-memory'],
                 ['title' => __('Storing project conventions', 'nibwp'), 'desc' => __('Save coding style, palette, APIs', 'nibwp'), 'page' => 'nibwp-memory'],
-                ['title' => __('Audit log explained', 'nibwp'), 'desc' => __('Every MCP tool call recorded', 'nibwp'), 'page' => 'nibwp-audit-log'],
-                ['title' => __('Log retention policy', 'nibwp'), 'desc' => __('Configure cleanup schedule', 'nibwp'), 'page' => 'nibwp-settings'],
+                ['title' => __('How History works', 'nibwp'), 'desc' => __('What AI tools changed, and what it was before', 'nibwp'), 'page' => 'nibwp-history'],
+                ['title' => __('How long History keeps changes', 'nibwp'), 'desc' => __('History, Settings tab', 'nibwp'), 'page' => 'nibwp-history'],
             ],
         ],
         'sandbox' => [
@@ -3085,7 +3097,7 @@ function nibwp_render_admin_footer(): void
                     </div>
                     <svg class="nw-help-topic__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </a>
-                <a class="nw-help-action nw-searchable" data-search="<?php /* translators: search keywords for a help-drawer quick action, lowercase, space-separated */ echo esc_attr(__('audit log history calls', 'nibwp')); ?>" href="<?php echo esc_url(admin_url('admin.php?page=nibwp-audit-log')); ?>">
+                <a class="nw-help-action nw-searchable" data-search="<?php /* translators: search keywords for a help-drawer quick action, lowercase, space-separated */ echo esc_attr(__('history audit log changes undo', 'nibwp')); ?>" href="<?php echo esc_url(admin_url('admin.php?page=nibwp-history')); ?>">
                     <div class="nw-help-action__icon" style="background:var(--nw-surface-3); color:var(--nw-text-muted);">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                     </div>

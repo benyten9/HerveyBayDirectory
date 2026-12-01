@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "id": "gutenberg.category-archive.initial-layout",
+  "revision": "1",
+  "builder": "gutenberg",
+  "applies_to": {
+    "document_kind": "template:taxonomy_category",
+    "also": [
+      "template:archive_listing",
+      "template:taxonomy_location",
+      "template:taxonomy_tag"
+    ],
+    "task": "initial_layout",
+    "action": "draft"
+  },
+  "tool": "builder.draft_propose",
+  "discovery": [
+    "Loop first. Inspect the saved template selection (selection from the fresh graph) with authoring_components limited to core/group, core/heading, core/paragraph and directorist-gb-integration/listings-loop, then, only if a returned contract requires it, listing-card-template. Never inspect card parts (listing-card-title, thumbnail, pricing) without their loop and card template in the same read.",
+    "On needs_narrowing or native_listing_context_required, halve the batch or use the declared first_loop/listing_grid_recipe; do not repeat the same read. The loop's default query already follows the archive's category, so keep queryMode default and add no directory query of your own unless the recipe declares it.",
+    "Propose once as soon as group, heading and loop contracts are in hand."
+  ],
+  "content": [
+    "A category archive needs: a clear section heading naming the directory and its category purpose, one short introductory paragraph visitors can scan, and the listing loop with numbered pagination. The loop's native default card shows title, image, price, rating and location; keep it.",
+    "Keep the saved page body; add one new section at the declared position. Write static heading and paragraph copy from supplied facts only; no invented counts, awards or verification claims.",
+    "Include every part the brief names (heading and loop), and add the intro paragraph for orientation."
+  ],
+  "variety": [
+    "Structure as an outer core/group section with a header group (heading, paragraph; own background and padding) above the loop, so the page has a visible title band, then the results.",
+    "Use responsive columns 3/2/1 (desktop/tablet/mobile) and a clear heading level 1 or 2 for the hierarchy; keep one accent background only.",
+    "Use declared initial_controls only on group and heading; never invent paths."
+  ],
+  "anti_patterns": [
+    "Leaving placeholder or existing-source text above the new section.",
+    "Putting a card field directly inside the loop (containment is loop -> card -> fields) or adding a second loop.",
+    "A heading with no intro and no section structure.",
+    "Repeating a failed or unchanged inspect."
+  ],
+  "examples": [
+    {
+      "brief": "Refine the category archive template for Accommodation with a heading and the listing loop.",
+      "note": "Only the subtree is shown: it is the value of changes[0].subtree inside builder.draft_propose input_json. Copy request_id (new), document, directory_id, scope, parent, position and snapshot_hash verbatim from the fresh inspect; never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section"
+            }
+          },
+          {
+            "client_id": "band",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "div",
+              "initial_controls": [
+                {
+                  "control_path": "style.color.background",
+                  "value": "#F3EEE4"
+                },
+                {
+                  "control_path": "style.spacing.padding.top",
+                  "value": "2rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.bottom",
+                  "value": "2rem"
+                }
+              ]
+            }
+          },
+          {
+            "client_id": "heading",
+            "provider_id": "wordpress/core",
+            "native_id": "core/heading",
+            "attributes": {
+              "content": "Accommodation",
+              "level": 1
+            }
+          },
+          {
+            "client_id": "intro",
+            "provider_id": "wordpress/core",
+            "native_id": "core/paragraph",
+            "attributes": {
+              "content": "Browse hotels, lodges and apartments in this category and compare prices, ratings and locations."
+            }
+          },
+          {
+            "client_id": "loop",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listings-loop",
+            "attributes": {
+              "queryMode": "default",
+              "queryType": "regular",
+              "designDirectoryTypeId": 7,
+              "listingsColumns": 3,
+              "paginationType": "numbered",
+              "responsive_settings": {
+                "listingsColumns": {
+                  "desktop": 3,
+                  "tablet": 2,
+                  "mobile": 1
+                }
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "band"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "band",
+            "target_client_id": "heading"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "band",
+            "target_client_id": "intro"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "loop"
+          }
+        ]
+      }
+    },
+    {
+      "brief": "Create the archive template for the restaurant category with a heading and results.",
+      "note": "Only the subtree is shown: it is the value of changes[0].subtree inside builder.draft_propose input_json. Copy request_id (new), document, directory_id, scope, parent, position and snapshot_hash verbatim from the fresh inspect; never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section"
+            }
+          },
+          {
+            "client_id": "heading",
+            "provider_id": "wordpress/core",
+            "native_id": "core/heading",
+            "attributes": {
+              "content": "Restaurants and cafes",
+              "level": 2
+            }
+          },
+          {
+            "client_id": "intro",
+            "provider_id": "wordpress/core",
+            "native_id": "core/paragraph",
+            "attributes": {
+              "content": "Find a table by cuisine and area, then open a listing for hours and contact details."
+            }
+          },
+          {
+            "client_id": "loop",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listings-loop",
+            "attributes": {
+              "queryMode": "default",
+              "queryType": "regular",
+              "designDirectoryTypeId": 7,
+              "listingsColumns": 3,
+              "paginationType": "numbered",
+              "responsive_settings": {
+                "listingsColumns": {
+                  "desktop": 3,
+                  "tablet": 2,
+                  "mobile": 1
+                }
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "heading"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "intro"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "section",
+            "target_client_id": "loop"
+          }
+        ]
+      }
+    }
+  ]
+}

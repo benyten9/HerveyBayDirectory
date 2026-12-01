@@ -20,8 +20,8 @@ if (!defined('ABSPATH')) {
  */
 
 const NIBWP_FREE_NOTICE_META = 'nibwp_free_pro_notice_dismissed';
-const NIBWP_FREE_NOTICE_PRO_URL = 'https://nibwp.com/item/pro';
-const NIBWP_FREE_NOTICE_LTD_URL = 'https://nibwp.com/early-bird/';
+const NIBWP_FREE_NOTICE_PRO_URL = 'https://nibwp.com/pricing/';
+const NIBWP_FREE_NOTICE_LTD_URL = 'https://nibwp.com/black-friday/';
 
 /**
  * @param string|null $screen_id   The current screen id; read from WordPress when null.
@@ -60,17 +60,27 @@ function nibwp_free_notice_render(): void
 {
     $dismiss_url = wp_nonce_url(add_query_arg('nibwp_dismiss_free_notice', '1', admin_url('index.php')), 'nibwp_dismiss_free_notice');
     $icon = plugins_url('assets/nibwp-icon.svg', dirname(__DIR__) . '/nibwp.php');
+    // The deal line and its button go away by themselves when the deal ends.
+    $deal = function_exists('nibwp_offer_deal_on') && nibwp_offer_deal_on();
+    $skills = function_exists('nibwp_offer_skill_count') ? nibwp_offer_skill_count() : 15;
     ?>
     <div class="notice nibwp-free-notice is-dismissible" data-nonce="<?php echo esc_attr(wp_create_nonce('nibwp_dismiss_free_notice')); ?>">
         <div class="nibwp-free-notice__icon"><img src="<?php echo esc_url($icon); ?>" alt="" width="34" height="44"></div>
         <div class="nibwp-free-notice__body">
             <p class="nibwp-free-notice__title"><?php esc_html_e('Let your AI build the whole site with NibWP Pro', 'nibwp'); ?></p>
-            <p class="nibwp-free-notice__text"><?php esc_html_e('100+ premium integrations — Elementor, Bricks, Etch, WooCommerce, ACF and more — plus 15 Pro skills that turn a design, a screenshot or a URL into real, editable pages.', 'nibwp'); ?></p>
-            <p class="nibwp-free-notice__ltd"><span class="nibwp-free-notice__badge"><?php esc_html_e('Lifetime deal', 'nibwp'); ?></span> <?php esc_html_e('Pay once, no renewals — every integration and skill, including the ones still to come.', 'nibwp'); ?></p>
+            <p class="nibwp-free-notice__text"><?php
+                /* translators: %d: number of Pro skills */
+                echo esc_html(sprintf(__('100+ premium integrations (Elementor, Bricks, Etch, Divi, WooCommerce, ACF and more), plus %d Pro skills that turn a design, a screenshot or a URL into real, editable pages.', 'nibwp'), $skills));
+            ?></p>
+            <?php if ($deal): ?>
+                <p class="nibwp-free-notice__ltd"><span class="nibwp-free-notice__badge"><?php esc_html_e('Black Friday', 'nibwp'); ?></span> <?php esc_html_e('A limited-time offer on NibWP Pro: every integration and skill, including the ones still to come.', 'nibwp'); ?></p>
+            <?php endif; ?>
         </div>
         <div class="nibwp-free-notice__actions">
             <a class="button button-primary" href="<?php echo esc_url(NIBWP_FREE_NOTICE_PRO_URL); ?>" target="_blank" rel="noopener"><?php esc_html_e('Get NibWP Pro', 'nibwp'); ?></a>
-            <a class="button" href="<?php echo esc_url(NIBWP_FREE_NOTICE_LTD_URL); ?>" target="_blank" rel="noopener"><?php esc_html_e('See the lifetime deal', 'nibwp'); ?></a>
+            <?php if ($deal): ?>
+                <a class="button" href="<?php echo esc_url(NIBWP_FREE_NOTICE_LTD_URL); ?>" target="_blank" rel="noopener"><?php esc_html_e('See the Black Friday offer', 'nibwp'); ?></a>
+            <?php endif; ?>
             <a class="nibwp-free-notice__dismiss" href="<?php echo esc_url($dismiss_url); ?>"><?php esc_html_e('No thanks', 'nibwp'); ?></a>
         </div>
     </div>

@@ -60,6 +60,9 @@ final class Readiness {
 					}
 					$status = $this->structure ? 'ready' : 'incomplete_schema';
 				}
+			} elseif ( null === $value && $this->interrupted_initial_install() ) {
+				// Only an initial install that never published its version reaches here.
+				$status = 'uninstalled';
 			} else {
 				$status = 'invalid_metadata';
 			}
@@ -82,6 +85,45 @@ final class Readiness {
 			'storage_status'   => $status,
 			'effects_enabled'  => 'ready' === $status,
 		);
+	}
+
+	/**
+	 * Recognize an initial install interrupted before it published schema_version.
+	 *
+	 * Schema::migrate creates the meta table before any other table and writes the
+	 * version last, so an interruption leaves a meta table with no version row and
+	 * possibly some tables. That state is resumable only while no data can exist:
+	 * the meta table has no rows at all, every owned table that exists is empty,
+	 * and the site's table namespace holds no table this build does not define.
+	 * Anything else (a deleted version row on a used install, foreign metadata,
+	 * populated or unrecognized tables) stays invalid_metadata and is never migrated.
+	 *
+	 * @return bool Whether resuming the initial installation cannot touch data.
+	 */
+	private function interrupted_initial_install(): bool {
+		try {
+			if ( 0 !== (int) $this->db->scalar( 'SELECT COUNT(*) FROM ' . $this->db->table( 'meta' ) ) ) {
+				return false;
+			}
+			$names = array();
+			foreach ( array_merge( array_keys( Schema::definitions() ), array( 'meta' ) ) as $table ) {
+				$names[ strtolower( trim( $this->db->table( $table ), '`' ) ) ] = $this->db->table( $table );
+			}
+			// Enumerate every table in this site's owned namespace, not only the ones this
+			// build knows. A table from a newer or foreign build means the install is not
+			// provably this build's empty skeleton, so recovery must not run.
+			$namespace = substr( trim( $this->db->table( 'meta' ), '`' ), 0, -4 );
+			$existing  = $this->db->rows( 'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LOWER(LEFT(TABLE_NAME,%d))=%s', array( strlen( $namespace ), strtolower( $namespace ) ) );
+			foreach ( $existing as $row ) {
+				$quoted = $names[ strtolower( $row['TABLE_NAME'] ) ] ?? null;
+				if ( null === $quoted || ( $quoted !== $this->db->table( 'meta' ) && null !== $this->db->scalar( 'SELECT 1 FROM ' . $quoted . ' LIMIT 1' ) ) ) {
+					return false;
+				}
+			}
+			return true;
+		} catch ( \Throwable $error ) {
+			return false;
+		}
 	}
 
 	/**

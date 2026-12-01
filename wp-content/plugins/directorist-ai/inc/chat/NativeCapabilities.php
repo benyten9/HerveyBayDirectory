@@ -41,7 +41,7 @@ final class NativeCapabilities {
 		$guest   = $context->actor()->is_guest();
 		$actions = array();
 
-		if ( self::section( $layout, 'review' ) && function_exists( 'directorist_is_review_enabled' ) && function_exists( 'directorist_can_current_user_review' ) && function_exists( 'directorist_can_guest_review' ) && directorist_is_review_enabled() ) {
+		if ( self::section( $layout, 'review' ) && self::review_helpers_available() && directorist_is_review_enabled() ) {
 			// A guest can follow the native login handoff; an ineligible user cannot write.
 			if ( $guest || directorist_can_current_user_review( $listing_id ) ) {
 				$actions[] = self::link( 'review', __( 'Write a review', 'directorist-ai' ), $url, $guest && ! directorist_can_guest_review() );
@@ -57,6 +57,16 @@ final class NativeCapabilities {
 			$actions[] = self::link( 'live_chat', __( 'Chat with the listing owner', 'directorist-ai' ), $url, $guest );
 		}
 		return $actions;
+	}
+
+	/** Every native helper that eligibility checks reach; a partial build omits the review action instead of erroring. */
+	private static function review_helpers_available(): bool {
+		foreach ( array( 'directorist_is_review_enabled', 'directorist_can_current_user_review', 'directorist_can_guest_review', 'directorist_user_review_exists', 'directorist_is_multiple_review_enabled', 'directorist_is_owner_review_enabled', 'directorist_is_guest_review_enabled', 'directorist_is_current_user_listing_author', 'directorist_is_listing_author', 'get_directorist_option' ) as $function ) {
+			if ( ! function_exists( $function ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

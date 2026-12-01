@@ -10,10 +10,54 @@ namespace DirectoristAIPro\Orchestration;
 use DirectoristAIPro\Validation\ContractException;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 
-/** Byte-tokenized inputs reserve every serialized byte plus bounded framing. */
+/**
+ * Calibrated, script-aware input reservation plus bounded framing.
+ *
+ * The estimate is an upper bound, not a measurement. Calibration (managed layout
+ * and chat receipts, 399 distinct requests, DeepSeek-V4-Flash): the service
+ * reported 3.67 to 4.90 request bytes per input token, 3.98 median for layout and
+ * 4.75 for chat. ASCII therefore reserves one token per 3.0 bytes, a 22% margin
+ * over the worst observed 3.67. The eval corpus has no long Arabic or CJK
+ * request, so those scripts cannot be calibrated from real usage. They reserve
+ * deliberately pessimistic per-character costs instead (see script_tokens), and
+ * any provider rejection still surfaces as a provider error, never silent
+ * truncation. Unverified context keeps its separate 64,000 ceiling.
+ */
 final class ProviderInputBudget {
 	private const MAX_INPUT    = 64000;
 	private const FRAME_TOKENS = 16;
+
+	/**
+	 * The service admits ceil(serialized body bytes / 3) + 4096. The plugin never estimates lower, so it
+	 * reserves the same 4096 plus 512 tokens for the body envelope it does not serialize here.
+	 */
+	public const SERVICE_RESERVE_TOKENS = 4608;
+
+	/** Reserve one token per this many ASCII bytes; worst observed ratio was 3.67. */
+	public const ASCII_BYTES_PER_TOKEN = 3.0;
+
+	/** Two-byte scripts (Arabic, Hebrew, Cyrillic, accented Latin): tokens per character. */
+	public const TWO_BYTE_TOKENS = 1;
+
+	/** Three-byte scripts (CJK, Thai, Devanagari): tokens per character. */
+	public const THREE_BYTE_TOKENS = 2;
+
+	/** Four-byte characters (emoji, rare CJK): tokens per character. */
+	public const FOUR_BYTE_TOKENS = 3;
+
+	/**
+	 * Reserve tokens for one UTF-8 string by script class.
+	 *
+	 * @param string $text Valid UTF-8 text, unescaped.
+	 * @return int Upper-bound token estimate.
+	 */
+	public static function script_tokens( string $text ): int {
+		$two   = (int) preg_match_all( '/[\xC0-\xDF]/', $text );
+		$three = (int) preg_match_all( '/[\xE0-\xEF]/', $text );
+		$four  = (int) preg_match_all( '/[\xF0-\xF7]/', $text );
+		$ascii = max( 0, strlen( $text ) - ( 2 * $two + 3 * $three + 4 * $four ) );
+		return (int) ceil( $ascii / self::ASCII_BYTES_PER_TOKEN ) + self::TWO_BYTE_TOKENS * $two + self::THREE_BYTE_TOKENS * $three + self::FOUR_BYTE_TOKENS * $four;
+	}
 
 	/**
 	 * Numeric observations from this instance's latest complete serialization.
@@ -41,12 +85,13 @@ final class ProviderInputBudget {
 	 * Freeze the same declaration DTOs produced by native using_abilities.
 	 *
 	 * @param ModelRequest $request Bounded request with exact ability names.
+	 * @param bool         $omit_child_controls Whether to use native styles on newly generated factory children.
 	 * @return ModelRequest Detached request with transport declaration snapshots.
 	 * @throws ModelException Native declaration preparation is unavailable or invalid.
 	 * @throws ContractException Complete input cannot fit after history compaction.
 	 * @throws \UnexpectedValueException Unavailable declaration caught at the redacted boundary.
 	 */
-	public function prepare( ModelRequest $request ): ModelRequest {
+	public function prepare( ModelRequest $request, bool $omit_child_controls = false ): ModelRequest {
 		$this->last_accounting           = null;
 		$prepared                        = clone $request;
 		$prepared->function_declarations = array();
@@ -90,7 +135,7 @@ final class ProviderInputBudget {
 				}
 				if ( $request->builder_initial_layout && BuilderFactoryTransport::ABILITY_NAME === $ability->get_name() ) {
 					if ( null !== $request->builder_initial_factory || null !== $request->builder_initial_factory_json ) {
-						$prepared->builder_initial_factory = BuilderFactoryTransport::prepare( $request->builder_initial_factory_json ?? $request->builder_initial_factory, BuilderCreationPrompt::declaration( $schema ) );
+						$prepared->builder_initial_factory = BuilderFactoryTransport::prepare( $request->builder_initial_factory_json ?? $request->builder_initial_factory, BuilderCreationPrompt::declaration( $schema ), $omit_child_controls );
 						$factory                           = BuilderFactoryTransport::declaration( $prepared->builder_initial_factory );
 					} else {
 						$schema = BuilderDraftTransport::declaration( BuilderCreationPrompt::declaration( $schema ) );
@@ -149,10 +194,10 @@ final class ProviderInputBudget {
 	}
 
 	/**
-	 * Reserve serialized content/tool bytes plus chat and tool framing tokens.
+	 * Reserve calibrated serialized content/tool tokens plus chat and tool framing tokens.
 	 *
 	 * @param ModelRequest $request Prepared native request.
-	 * @return int Input bound for byte-tokenized models with bounded framing.
+	 * @return int Calibrated input upper bound with bounded framing.
 	 * @throws ContractException Missing snapshots or an oversized bounded input.
 	 * @throws \UnexpectedValueException Invalid snapshot caught at the redacted boundary.
 	 */
@@ -200,22 +245,28 @@ final class ProviderInputBudget {
 			if ( $tools ) {
 				$input['tools'] = $tools;
 			}
-			$bytes = strlen( json_encode( $input, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION, 64 ) );
+			// Unescaped, so script classes are measured; escaped, as wp_json_encode sends it, so the service count is met.
+			$json      = json_encode( $input, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 64 );
+			$escaped   = json_encode( $input, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION, 64 );
+			$bytes     = strlen( $json );
+			$estimated = max( self::script_tokens( $json ), (int) ceil( strlen( $escaped ) / 3 ) );
 		} catch ( \Throwable $error ) {
 			throw new ContractException( 'unsupported_provider_capability', 'The native request declarations could not be serialized safely.' );
 		}
 		// Two input roles, one assistant prefill, and one frame per declared tool.
 		$framing               = self::FRAME_TOKENS * ( 3 + count( $tools ) );
-		$tokens                = $bytes + $framing;
-		$limit                 = $request->context_capacity_verified ? min( 262144, max( 1, $request->input_limit ) ) : min( self::MAX_INPUT, max( 1, $request->input_limit ) );
+		$tokens                = $estimated + $framing + self::SERVICE_RESERVE_TOKENS;
+		$limit                 = $request->context_capacity_verified ? min( ModelRequest::MAX_INPUT_UNITS, max( 1, $request->input_limit ) ) : min( self::MAX_INPUT, max( 1, $request->input_limit ) );
 		$this->last_accounting = array(
-			'revision'                        => 'serialized-byte-reservation-v1',
-			'unit'                            => 'conservative_byte_token_upper_bound',
+			'revision'                        => 'calibrated-script-token-estimate-v2',
+			'unit'                            => 'calibrated_token_upper_bound',
 			'prompt_bytes'                    => strlen( $request->prompt ),
 			'system_bytes'                    => strlen( $request->system_instruction ),
 			'declared_tool_count'             => count( $tools ),
 			'serialized_request_bytes'        => $bytes,
+			'estimated_input_tokens'          => $estimated,
 			'framing_reservation'             => $framing,
+			'service_reserve'                 => self::SERVICE_RESERVE_TOKENS,
 			'input_reservation'               => $tokens,
 			'input_policy_limit'              => $limit,
 			'fits_input_policy'               => $tokens <= $limit,

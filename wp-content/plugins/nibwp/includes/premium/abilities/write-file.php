@@ -163,7 +163,13 @@ function nibwp_write_file($input)
         $flags |= FILE_APPEND;
     }
 
+    if (function_exists('nibwp_history_file_before')) {
+        nibwp_history_file_before($resolved);
+    }
     $bytes_written = file_put_contents($resolved, $content, $flags);
+    if (function_exists('nibwp_history_file_after')) {
+        nibwp_history_file_after($resolved);
+    }
     if ($bytes_written === false) {
         return new WP_Error('write_failed', sprintf('Failed to write file: %s', $resolved));
     }

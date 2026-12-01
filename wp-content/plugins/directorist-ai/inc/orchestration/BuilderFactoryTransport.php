@@ -76,7 +76,7 @@ final class BuilderFactoryTransport {
 		if ( ! str_starts_with( $prompt, $prefix ) || ! str_ends_with( $prompt, $suffix ) ) {
 			throw new \UnexpectedValueException( 'The native factory context packet is unavailable.' );
 		}
-		$packet = ( new JsonDecoder( 131072, 48 ) )->decode( substr( $prompt, strlen( $prefix ), -strlen( $suffix ) ) );
+		$packet = ( new JsonDecoder( 524288, 48 ) )->decode( substr( $prompt, strlen( $prefix ), -strlen( $suffix ) ) );
 		if ( ! $packet instanceof \stdClass || 'builder' !== ( $packet->profile ?? null ) || ! is_array( $packet->fresh_tool_results ?? null ) ) {
 			throw new \UnexpectedValueException( 'The native factory context profile changed.' );
 		}
@@ -145,11 +145,11 @@ final class BuilderFactoryTransport {
 			// Supply advisory hints once; keep native receipts and their limits exact.
 			$summary->native_control_hints      = self::copy( $binding->native_control_hints );
 			$summary->native_control_hints_note = 'Partial canonical color guidance from the same installed native component schemas. Paths and command properties are component-specific. It grants no write authority; all exact native value/state schemas and current factory guards still apply. Inspect other genuinely missing controls; do not infer them from another component.';
-			if ( strlen( self::json( $packet ) ) > 65536 ) {
+			if ( strlen( self::json( $packet ) ) > 262144 ) {
 				unset( $summary->native_control_hints, $summary->native_control_hints_note );
 			}
 		}
-		( new JsonDecoder( 65536, 48 ) )->check( $packet );
+		( new JsonDecoder( 262144, 48 ) )->check( $packet );
 		return $prefix . self::json( $packet ) . $suffix;
 	}
 
@@ -175,13 +175,14 @@ final class BuilderFactoryTransport {
 	 *
 	 * @param object|string $binding Trusted descriptor or opaque admitted snapshot bytes.
 	 * @param array         $envelope Current registered native proposal envelope.
+	 * @param bool          $omit_child_controls Whether a new request should use native generated-child styles.
 	 * @return object Detached bounded snapshot, suitable for exact pending reuse.
 	 * @throws \UnexpectedValueException The descriptor, native schema or frozen digest changed.
 	 */
-	public static function prepare( $binding, array $envelope ): object {
+	public static function prepare( $binding, array $envelope, bool $omit_child_controls = false ): object {
 		$restoring = is_string( $binding );
 		if ( $restoring ) {
-			$binding = ( new JsonDecoder( 131072, 48 ) )->decode( $binding );
+			$binding = ( new JsonDecoder( 262144, 48 ) )->decode( $binding );
 		}
 		if ( ! $binding instanceof \stdClass ) {
 			throw new \UnexpectedValueException( 'The admitted factory snapshot is unavailable.' );
@@ -200,7 +201,13 @@ final class BuilderFactoryTransport {
 		$slots       = new \stdClass();
 		$required    = array();
 		foreach ( $binding->slots as $index => $slot ) {
-			$embedded = BuilderOneNodeFactoryBinding::embed_schema( $slot->attributes_schema, 's' . $index );
+			$attributes = $slot->attributes_schema;
+			if ( $omit_child_controls && ( $attributes->properties ?? null ) instanceof \stdClass ) {
+				$attributes             = clone $attributes;
+				$attributes->properties = clone $attributes->properties;
+				unset( $attributes->properties->initial_component_controls, $attributes->properties->initial_card_control_views );
+			}
+			$embedded = BuilderOneNodeFactoryBinding::embed_schema( $attributes, 's' . $index, $omit_child_controls );
 			if ( ! $embedded instanceof \stdClass ) {
 				throw new \UnexpectedValueException( 'A native factory slot schema cannot be embedded.' );
 			}
@@ -222,7 +229,7 @@ final class BuilderFactoryTransport {
 		if ( isset( $native->definitions ) ) {
 			$query_base->definitions = self::copy( $native->definitions );
 		}
-		$query = BuilderOneNodeFactoryBinding::embed_schema( $query_base, 'q' );
+		$query = BuilderOneNodeFactoryBinding::embed_schema( $query_base, 'q', $omit_child_controls );
 		if ( ! $query instanceof \stdClass ) {
 			throw new \UnexpectedValueException( 'The native directory query schema cannot be embedded.' );
 		}
@@ -550,7 +557,7 @@ final class BuilderFactoryTransport {
 		}
 		$registry = new SchemaRegistry();
 		$registry->register( 'factory.values', self::json( $snapshot->parameters ) );
-		$decoder = new JsonDecoder( 65536, 32 );
+		$decoder = new JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 );
 		$values  = $decoder->decode( $raw );
 		try {
 			( new ContractValidator( $registry, $decoder ) )->validate( $values, 'factory.values' );
@@ -633,7 +640,7 @@ final class BuilderFactoryTransport {
 			$input->directory_query = $values->directory_query;
 		}
 		$input->request_id = 'factory-' . substr( self::hash( array( $binding->authority, $input ) ), 0, 56 );
-		( new JsonDecoder( 65536, 32 ) )->check( $input );
+		( new JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 ) )->check( $input );
 		$authority = BuilderFactoryAuthority::from_binding( $binding, $input );
 		return (object) array(
 			'input'     => $input,
@@ -649,7 +656,7 @@ final class BuilderFactoryTransport {
 	 * @throws \UnexpectedValueException The native template is incomplete or ambiguous.
 	 */
 	private static function assert_binding( object $binding ): void {
-		( new JsonDecoder( 65536, 48 ) )->check( $binding );
+		( new JsonDecoder( 262144, 48 ) )->check( $binding );
 		$template = $binding->template ?? null;
 		$first    = $template->first_loop ?? null;
 		$nodes    = $first->subtree->nodes ?? null;

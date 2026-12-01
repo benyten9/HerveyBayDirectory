@@ -191,6 +191,9 @@ final class NativeConversationHistoryVerifier implements ConversationHistoryVeri
 		if ( in_array( $context->profile(), array( 'admin', 'owner' ), true ) && ( $selection->listing_form ?? null ) instanceof \stdClass ) {
 			$known[] = \DirectoristAIPro\AI\FailureNotice::listing_message( $code, $checkpoint );
 		}
+		if ( 'builder' === $context->profile() && 'output_unusable' === $code ) {
+			$known[] = \DirectoristAIPro\AI\FailureNotice::rephrase_message( 'builder' );
+		}
 		if ( 'visitor' === $context->profile() ) {
 			$known[] = \DirectoristAIPro\AI\FailureNotice::visitor_message( $code );
 		}

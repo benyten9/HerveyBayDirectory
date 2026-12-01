@@ -70,13 +70,14 @@ final class ModelResponse {
 	 * @param string          $provider_ref Non-secret result correlation hash.
 	 * @param string|null     $provider_id Native result provider ID, if available.
 	 * @param string|null     $model_id Native result model ID, if available.
+	 * @param int             $max_text_bytes Reply bytes allowed by the granted output capacity; never below 64 KiB.
 	 * @throws ContractException Malformed provider response.
 	 */
-	public function __construct( ?string $text, array $tool_calls, int $input_tokens, int $output_tokens, string $provider_ref, ?string $provider_id = null, ?string $model_id = null ) {
+	public function __construct( ?string $text, array $tool_calls, int $input_tokens, int $output_tokens, string $provider_ref, ?string $provider_id = null, ?string $model_id = null, int $max_text_bytes = ModelRequest::MIN_OUTPUT_BYTES ) {
 		if ( ( null === $text || '' === trim( $text ) ) && ! $tool_calls ) {
 			throw new ContractException( 'invalid_output', 'Model returned no usable content or tool call.' );
 		}
-		if ( null !== $text && strlen( $text ) > 65536 || count( $tool_calls ) > 8 || $input_tokens < 0 || $output_tokens < 0 || ! preg_match( '/^[a-f0-9]{64}$/D', $provider_ref ) || ( null === $provider_id ) !== ( null === $model_id ) || ( null !== $provider_id && ! preg_match( '/^[a-z0-9_-]{1,128}$/D', $provider_id ) ) || ( null !== $model_id && ! preg_match( '/^[A-Za-z0-9._:\/@+-]{1,191}$/D', $model_id ) ) ) {
+		if ( null !== $text && strlen( $text ) > min( ModelRequest::MAX_OUTPUT_BYTES, max( ModelRequest::MIN_OUTPUT_BYTES, $max_text_bytes ) ) || count( $tool_calls ) > 8 || $input_tokens < 0 || $output_tokens < 0 || ! preg_match( '/^[a-f0-9]{64}$/D', $provider_ref ) || ( null === $provider_id ) !== ( null === $model_id ) || ( null !== $provider_id && ! preg_match( '/^[a-z0-9_-]{1,128}$/D', $provider_id ) ) || ( null !== $model_id && ! preg_match( '/^[A-Za-z0-9._:\/@+-]{1,191}$/D', $model_id ) ) ) {
 			throw new ContractException( 'invalid_output', 'Model returned an invalid bounded response.' );
 		}
 		foreach ( $tool_calls as $call ) {

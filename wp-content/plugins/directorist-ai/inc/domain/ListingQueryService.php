@@ -62,6 +62,9 @@ final class ListingQueryService {
 			$this->prefilter_disabled = true;
 		}
 		self::$active_queries[ spl_object_id( $this ) ] = $this;
+		if ( \DirectoristAIPro\Readiness\DisclosurePolicy::runs_extension_callbacks() ) {
+			// Public disclosure consults plan-extension filters per listing, so the native profile cannot be observed.
+			$this->prefilter_disabled = true; }
 		$unsupported = false;
 		$observer = function ( $hook ) use ( &$unsupported ): void {
 			if ( ++$this->observation_work > 200000 ) {
@@ -902,6 +905,19 @@ final class ListingQueryService {
 	/** Ambiguous bytes and duplicate rows always remain possible without unserializing them. */
 	private function postmeta_rows_might_match( array $rows, array $plan ): bool {
 		$present = null !== $rows[0]['meta_id'];
+		if ( 'missing' === $plan['mode'] && 'switch' === $plan['widget'] ) {
+			// A stored switch is unknown unless it is enabled: a missing key, an empty string, 0 and any other
+			// non-enabled value all match "not listed", so the raw missing-key shortcut would drop real matches.
+			if ( ! $present ) {
+				return true;
+			}
+			foreach ( $rows as $row ) {
+				if ( ! is_string( $row['meta_value'] ) || ! in_array( strtolower( $row['meta_value'] ), array( '1', 'yes', 'on', 'true' ), true ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
 		if ( 'known' === $plan['mode'] || 'missing' === $plan['mode'] ) {
 			return 'known' === $plan['mode'] ? $present : ! $present;
 		}
@@ -1111,34 +1127,110 @@ final class ListingQueryService {
 		return hash( 'sha256', serialize( $rows ) );
 	}
 
-	/** Exact source hashes for the reviewed native implementation; unknown builds use legacy selection. */
-	private function native_sources(): array {
-		return array(
-			'wp-includes/class-wp-hook.php' => array( 'a66fe7372af72876fc702e50943f9a2a8dff4ed7394163e07491b80a06e27f1d', '7d5f86b7d25073a821dc971ce85febedff554175f861c7e0e8ee3bb2dfb48b94' ),
-			'wp-includes/class-wp-query.php' => array( '21953b48dc8fe948896ce6cac8cff3b575cf18553dd3ff2f8daec85c1cfe8e7e', '6db1f0aa772680920c0203a87b2624f4f14e1e8969624db5c12010bc816e040c' ),
-			'wp-includes/class-wp-tax-query.php' => array( '22eb4845078ec33afd9e5123c88817002542ce38f14ade73cf0a498ad5236c39' ),
-			'wp-includes/class-wp-term-query.php' => array( 'af18376c0aa11cac728190fac6dfe59770a1827fcfeda13ec95b53e4a8c70fbf' ),
-			'wp-includes/class-wp-term.php' => array( '4bceedaf4397db32016cc8e8032d4c02c2d1dda2ad966cd56a6b99d75c7f32ef' ),
-			'wp-includes/class-wp-taxonomy.php' => array( '055b2da70596c7d78efb51892b6e078940a35e6c9f0963a16eb43915f87a0805' ),
-			'wp-includes/class-wp-object-cache.php' => array( '1857b774bd9cfbafbd50a1b1424f7df637d202cf3f2253cda9798d4ad56f3cf0' ),
-			'wp-includes/cache.php' => array( 'a219c2b57cc9990b560c6b497c877db443b7e29239645a6a79b2d76839c46e19' ),
-			'wp-includes/cache-compat.php' => array( 'eebd7161af3ae4feabbcff8cf0206ada14a539635448050f066b1e6d7a2c345d' ),
-			'wp-includes/functions.php' => array( '1da1a76b610bca873081ed4cbc68b5dce303df0fad16570e6abae1d50b236faf', 'cac8a17e293df99f0683a88debd3ba5e5cce274183a4e9fd3c9f18375747f41c' ),
-			'wp-includes/formatting.php' => array( '922d8ce082d25d3375dae336feec1b13288df46e15c9c2dcac013c8cc2c44648', '69b5e5acd15fc70582e7edd09c6e201ffdd7f5ab4c5a0b481a9963a0acd604f8' ),
-			'wp-includes/post.php' => array( '2e6ac612f82a1aeb04e1e1de0c7e2a186e5f997f67e942026bfe9b211108811c', '522ae4ad3dd9e367840cd235cde9fe6ff01ae1e4dd96906c7b5dc0edbe81a56b' ),
-			'wp-includes/taxonomy.php' => array( '48af3bc6434c99beb2f274ba309590c4c063ab0c4984c6cc34d3697c5edbb1c3', '281f7aa456cb28bd09b1476b61ee7d9614db78de013f31667141a42c07e31c7b' ),
-			'wp-includes/meta.php' => array( 'b1b49d1d3ddbf10d0f17286f53c30ce9582c636a4679f9a0ef92ee5ebb020a3e' ),
-			'wp-includes/class-wpdb.php' => array( '99a30801ae7ed3ddb6faf5feef3b564210c8dc681fc42b8cd1ea7da0904218b5', 'e15403e90032dd0508811301505e491d4212de5152581a98f51b744a1a3903bd' ),
-			'wp-includes/post-formats.php' => array( '160a927cafe77d4288375beb614b0309615d2037a1a019e506ccb09aabec983e' ),
-			'wp-includes/class-wp-metadata-lazyloader.php' => array( 'c1df481157f06db91ab7f81fe68981db206beaa38721e6cab49a064110219467' ),
-			'wp-includes/capabilities.php' => array( '12e26e9aede307a7ad1eed11137f0ac0ca7db1c9a841ef77d3f83f960c7a7fee', 'f5aaf3dd6a3c669f244fd6f01ad3a906556afd55941b443f1e9b34f65bb08573' ),
+	/**
+	 * Reviewed WordPress core source hashes (WordPress 7.0 and 7.1 builds), shared by every Directorist profile.
+	 * Print the hashes of an installed build with scripts/native-source-hashes.php.
+	 */
+	private const WORDPRESS_SOURCES = array(
+		'wp-includes/class-wp-hook.php' => array( 'a66fe7372af72876fc702e50943f9a2a8dff4ed7394163e07491b80a06e27f1d', '7d5f86b7d25073a821dc971ce85febedff554175f861c7e0e8ee3bb2dfb48b94' ),
+		'wp-includes/class-wp-query.php' => array( '21953b48dc8fe948896ce6cac8cff3b575cf18553dd3ff2f8daec85c1cfe8e7e', '6db1f0aa772680920c0203a87b2624f4f14e1e8969624db5c12010bc816e040c' ),
+		'wp-includes/class-wp-tax-query.php' => array( '22eb4845078ec33afd9e5123c88817002542ce38f14ade73cf0a498ad5236c39' ),
+		'wp-includes/class-wp-term-query.php' => array( 'af18376c0aa11cac728190fac6dfe59770a1827fcfeda13ec95b53e4a8c70fbf' ),
+		'wp-includes/class-wp-term.php' => array( '4bceedaf4397db32016cc8e8032d4c02c2d1dda2ad966cd56a6b99d75c7f32ef' ),
+		'wp-includes/class-wp-taxonomy.php' => array( '055b2da70596c7d78efb51892b6e078940a35e6c9f0963a16eb43915f87a0805' ),
+		'wp-includes/class-wp-object-cache.php' => array( '1857b774bd9cfbafbd50a1b1424f7df637d202cf3f2253cda9798d4ad56f3cf0' ),
+		'wp-includes/cache.php' => array( 'a219c2b57cc9990b560c6b497c877db443b7e29239645a6a79b2d76839c46e19' ),
+		'wp-includes/cache-compat.php' => array( 'eebd7161af3ae4feabbcff8cf0206ada14a539635448050f066b1e6d7a2c345d' ),
+		'wp-includes/functions.php' => array( '1da1a76b610bca873081ed4cbc68b5dce303df0fad16570e6abae1d50b236faf', 'cac8a17e293df99f0683a88debd3ba5e5cce274183a4e9fd3c9f18375747f41c' ),
+		'wp-includes/formatting.php' => array( '922d8ce082d25d3375dae336feec1b13288df46e15c9c2dcac013c8cc2c44648', '69b5e5acd15fc70582e7edd09c6e201ffdd7f5ab4c5a0b481a9963a0acd604f8' ),
+		'wp-includes/post.php' => array( '2e6ac612f82a1aeb04e1e1de0c7e2a186e5f997f67e942026bfe9b211108811c', '522ae4ad3dd9e367840cd235cde9fe6ff01ae1e4dd96906c7b5dc0edbe81a56b' ),
+		'wp-includes/taxonomy.php' => array( '48af3bc6434c99beb2f274ba309590c4c063ab0c4984c6cc34d3697c5edbb1c3', '281f7aa456cb28bd09b1476b61ee7d9614db78de013f31667141a42c07e31c7b' ),
+		'wp-includes/meta.php' => array( 'b1b49d1d3ddbf10d0f17286f53c30ce9582c636a4679f9a0ef92ee5ebb020a3e' ),
+		'wp-includes/class-wpdb.php' => array( '99a30801ae7ed3ddb6faf5feef3b564210c8dc681fc42b8cd1ea7da0904218b5', 'e15403e90032dd0508811301505e491d4212de5152581a98f51b744a1a3903bd' ),
+		'wp-includes/post-formats.php' => array( '160a927cafe77d4288375beb614b0309615d2037a1a019e506ccb09aabec983e' ),
+		'wp-includes/class-wp-metadata-lazyloader.php' => array( 'c1df481157f06db91ab7f81fe68981db206beaa38721e6cab49a064110219467' ),
+		'wp-includes/capabilities.php' => array( '12e26e9aede307a7ad1eed11137f0ac0ca7db1c9a841ef77d3f83f960c7a7fee', 'f5aaf3dd6a3c669f244fd6f01ad3a906556afd55941b443f1e9b34f65bb08573' ),
+	);
+
+	/**
+	 * Reviewed Directorist source hashes keyed by exact plugin version. Certify a release by auditing its diff against
+	 * a certified version (docs/DEVELOPMENT.md), then adding its printed profile here; unlisted versions use the bounded path.
+	 */
+	private const DIRECTORIST_PROFILES = array(
+		'8.9.4' => array(
 			'directorist/includes/classes/class-listing.php' => array( 'b0d934c7a1d3a2164c313df69b02d38c73d162e29bfebe3e8c91ab4327e15b19' ),
 			'directorist/includes/classes/class-user.php' => array( 'bc85e3ccb5cbbdbe68aacf87686634263088db8d423da0346c1ec2c47e1e4252' ),
 			'directorist/includes/classes/class-roles.php' => array( '203e458860238a9eac5eca1df2f1cf24f88af1a634502f4d8e16e8462171febe' ),
 			'directorist/includes/review/init.php' => array( '2bca2ac1fa06d82f59826108aa9c90c00ea45050b6a4333ec1ce0b40393d05ce' ),
 			'directorist/includes/helper-functions.php' => array( 'f142b1e8a79cab1a3f318a4e7ad5e19d6357c26023b39ca459c546e241b614d3' ),
 			'directorist/includes/directorist-directory-functions.php' => array( 'd25753da7795fd8e879a83b33d2906737b425e466a0f27a0b5805b1b8b32df92' ),
-		);
+		),
+		'8.12.2' => array(
+			'directorist/includes/classes/class-listing.php' => array( 'b52b0b77f1466f91ab71e9b896e423a704177e318bf76dda8d8dbf520b773cad' ),
+			'directorist/includes/classes/class-user.php' => array( 'b1d09ee13fe3cd7cf41f4b1919e955087f02b74fd5a1f746d441b191f5ee5770' ),
+			'directorist/includes/classes/class-roles.php' => array( '203e458860238a9eac5eca1df2f1cf24f88af1a634502f4d8e16e8462171febe' ),
+			'directorist/includes/review/init.php' => array( 'ebdea574b7d0c1155353eda3bce2e0c1228c2a352fa1a5821cc38ac31266d889' ),
+			'directorist/includes/helper-functions.php' => array( 'ad5b3922d21f8fece3c513bdccf0b6c9f92c8fd69bb82ba15bcd5c915c609962' ),
+			'directorist/includes/directorist-directory-functions.php' => array( '7515dee49476b61a959bcc9af9fce09af6ea19920a039f890d02a899def7880a' ),
+			'directorist/includes/modules/mcp/safety/class-native-write-hooks.php' => array( '6cd9752295328187971a975d8d1e393460b0f3b20c1dd380287005be5ce5a73d' ),
+			'directorist/includes/order/class-mutation.php' => array( 'b296b47b4294676e926c7e4e3fdebddcfe1fa5077913a957e847a0f8d77f3f8a' ),
+		),
+	);
+
+	/** Hooks whose registered callbacks must all be audited for the fast path; taxonomy get_{taxonomy} hooks are added at runtime. */
+	private const NATIVE_HOOKS = array( 'all', 'pre_option_gmt_offset', 'parse_query', 'parse_tax_query', 'pre_get_posts', 'posts_pre_query', 'posts_selection', 'wp_allow_query_attachment_by_filename', 'query', 'get_terms_defaults', 'parse_term_query', 'pre_get_terms', 'get_terms_args', 'list_terms_exclusions', 'get_terms_fields', 'terms_clauses', 'terms_pre_query', 'get_terms_orderby', 'get_terms', 'wp_get_object_terms_args', 'get_object_terms', 'wp_get_object_terms', 'get_term', 'get_post_metadata', 'default_post_metadata', 'update_post_metadata_cache', 'get_term_metadata', 'default_term_metadata', 'update_term_metadata_cache', 'directorist_submission_form_fields', 'map_meta_cap', 'user_has_cap' );
+
+	/** Directorist versions with a reviewed fast-path source profile. */
+	public static function certified_directorist_versions(): array {
+		return array_keys( self::DIRECTORIST_PROFILES );
+	}
+
+	/** Reviewed WordPress plus Directorist source hashes for one exact Directorist version; null when uncertified. */
+	public static function certified_sources( string $directorist_version ): ?array {
+		return isset( self::DIRECTORIST_PROFILES[ $directorist_version ] ) ? array_merge( self::WORDPRESS_SOURCES, self::DIRECTORIST_PROFILES[ $directorist_version ] ) : null;
+	}
+
+	/** Exact source hashes for the active Directorist version's reviewed profile; unknown builds use legacy selection. */
+	private function native_sources(): array {
+		return defined( 'ATBDP_VERSION' ) && is_string( ATBDP_VERSION ) ? self::certified_sources( ATBDP_VERSION ) ?? array() : array();
+	}
+
+	/** Developer diagnostic for scripts/native-source-hashes.php: unreviewed source files and hook callbacks blocking the fast path. */
+	public function native_profile_blockers(): array {
+		$this->source_checks = array();
+		$blockers            = array();
+		$sources             = $this->native_sources();
+		if ( ! $sources ) {
+			return array( 'Directorist ' . ( defined( 'ATBDP_VERSION' ) ? ATBDP_VERSION : 'unknown' ) . ' has no certified source profile.' );
+		}
+		foreach ( array_keys( $sources ) as $relative ) {
+			if ( ! $this->native_source_supported( $relative ) ) {
+				$blockers[] = 'Source differs from the reviewed hash: ' . $relative;
+			}
+		}
+		$hooks = self::NATIVE_HOOKS;
+		foreach ( array( 'ATBDP_DIRECTORY_TYPE', 'ATBDP_CATEGORY', 'ATBDP_LOCATION', 'ATBDP_TAGS' ) as $constant ) {
+			if ( defined( $constant ) ) {
+				$hooks[] = 'get_' . constant( $constant );
+			}
+		}
+		foreach ( $hooks as $hook ) {
+			foreach ( $GLOBALS['wp_filter'][ $hook ]->callbacks ?? array() as $priority => $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					if ( ! $this->supported_callback( $hook, $priority, $callback ) ) {
+						$function   = $callback['function'];
+						$name       = is_string( $function ) ? $function : ( is_array( $function ) && isset( $function[1] ) && is_string( $function[1] ) ? ( is_object( $function[0] ) ? get_class( $function[0] ) : (string) $function[0] ) . '::' . $function[1] : 'closure' );
+						$blockers[] = sprintf( 'Unaudited callback on %s priority %d: %s', $hook, $priority, $name );
+					}
+				}
+			}
+		}
+		return $blockers;
+	}
+
+	/** The certified Directorist version whose fast path is active for this request, or null for the bounded fallback. */
+	public function certified_profile(): ?string {
+		return $this->native_profile_supported() ? ATBDP_VERSION : null;
 	}
 
 	/** Require pinned callable bodies and native query/cache classes, not spelling alone. */
@@ -1165,7 +1257,12 @@ final class ListingQueryService {
 			'pre_option_gmt_offset' => array( 'wp_timezone_override_offset' => array( 10, 1, 'wp-includes/functions.php' ) ),
 			'parse_query' => array( 'ATBDP_Listing::listing_type_search_query' => array( 10, 1, 'directorist/includes/classes/class-listing.php' ) ),
 			'pre_get_posts' => array( 'Directorist\\Review\\Bootstrap::override_comments_pagination' => array( 10, 1, 'directorist/includes/review/init.php' ), 'ATBDP_User::restrict_listing_to_the_author' => array( 10, 1, 'directorist/includes/classes/class-user.php' ) ),
-			'query' => array( 'wpdb::remove_placeholder_escape' => array( 0, 1, 'wp-includes/class-wpdb.php' ) ),
+			'query' => array(
+				'wpdb::remove_placeholder_escape' => array( 0, 1, 'wp-includes/class-wpdb.php' ),
+				// Directorist 8.12 audited observers: both return the SQL unchanged and only act on write or transaction statements.
+				'Directorist\\MCP\\Safety\\Native_Write_Hooks::order_query' => array( 0, 1, 'directorist/includes/modules/mcp/safety/class-native-write-hooks.php' ),
+				'Directorist\\Order\\Mutation::observe_transaction' => array( PHP_INT_MAX, 1, 'directorist/includes/order/class-mutation.php' ),
+			),
 			'get_terms' => array( '_post_format_get_terms' => array( 10, 3, 'wp-includes/post-formats.php' ) ),
 			'wp_get_object_terms' => array( '_post_format_wp_get_object_terms' => array( 10, 1, 'wp-includes/post-formats.php' ) ),
 			'get_term_metadata' => array( 'wp_check_term_meta_support_prefilter' => array( 10, 1, 'wp-includes/taxonomy.php' ), 'WP_Metadata_Lazyloader::lazyload_meta_callback' => array( 10, 5, 'wp-includes/class-wp-metadata-lazyloader.php' ) ),
@@ -1197,7 +1294,7 @@ final class ListingQueryService {
 		global $wpdb, $wp_object_cache, $wp_version, $pagenow, $post_type;
 		// Every boundary rehashes; callback observation reuses only that active-call check.
 		$this->source_checks = array();
-		if ( ! defined( 'ATBDP_DIR' ) || ! defined( 'ATBDP_VERSION' ) || ! defined( 'ATBDP_POST_TYPE' ) || ! defined( 'ATBDP_DIRECTORY_TYPE' ) || ! defined( 'ATBDP_CATEGORY' ) || ! defined( 'ATBDP_LOCATION' ) || ! defined( 'ATBDP_TAGS' ) || '8.9.4' !== ATBDP_VERSION || ! is_string( $wp_version ) || ! preg_match( '/^7\.(0|1)(\.|$)/D', $wp_version ) || ( null !== $pagenow && ! is_string( $pagenow ) ) || ( null !== $post_type && ! is_string( $post_type ) ) || ! is_object( $wpdb ) || 'wpdb' !== get_class( $wpdb ) || ! is_object( $wp_object_cache ) || 'WP_Object_Cache' !== get_class( $wp_object_cache ) || wp_using_ext_object_cache() || is_multisite() || ( is_admin() && 'edit.php' === $pagenow ) || ( 'edit.php' === $pagenow && ATBDP_POST_TYPE === $post_type ) ) {
+		if ( ! defined( 'ATBDP_DIR' ) || ! defined( 'ATBDP_VERSION' ) || ! defined( 'ATBDP_POST_TYPE' ) || ! defined( 'ATBDP_DIRECTORY_TYPE' ) || ! defined( 'ATBDP_CATEGORY' ) || ! defined( 'ATBDP_LOCATION' ) || ! defined( 'ATBDP_TAGS' ) || ! is_string( ATBDP_VERSION ) || null === self::certified_sources( ATBDP_VERSION ) || ! is_string( $wp_version ) || ! preg_match( '/^7\.(0|1)(\.|$)/D', $wp_version ) || ( null !== $pagenow && ! is_string( $pagenow ) ) || ( null !== $post_type && ! is_string( $post_type ) ) || ! is_object( $wpdb ) || 'wpdb' !== get_class( $wpdb ) || ! is_object( $wp_object_cache ) || 'WP_Object_Cache' !== get_class( $wp_object_cache ) || wp_using_ext_object_cache() || is_multisite() || ( is_admin() && 'edit.php' === $pagenow ) || ( 'edit.php' === $pagenow && ATBDP_POST_TYPE === $post_type ) ) {
 			return false;
 		}
 		if ( ! is_string( ATBDP_DIR ) || strlen( ATBDP_DIR ) > 4096 || ( isset( $GLOBALS['user_ID'] ) && ! is_int( $GLOBALS['user_ID'] ) && ! is_string( $GLOBALS['user_ID'] ) ) || ! is_string( $wpdb->prefix ) || strlen( $wpdb->prefix ) > 256 ) {
@@ -1224,7 +1321,7 @@ final class ListingQueryService {
 		}
 		if ( realpath( ( new \ReflectionFunction( 'wp_cache_get_last_changed' ) )->getFileName() ) !== realpath( $this->native_source_path( 'wp-includes/functions.php' ) ) ) {
 			return false; }
-		$hooks = array( 'all', 'pre_option_gmt_offset', 'parse_query', 'parse_tax_query', 'pre_get_posts', 'posts_pre_query', 'posts_selection', 'wp_allow_query_attachment_by_filename', 'query', 'get_terms_defaults', 'parse_term_query', 'pre_get_terms', 'get_terms_args', 'list_terms_exclusions', 'get_terms_fields', 'terms_clauses', 'terms_pre_query', 'get_terms_orderby', 'get_terms', 'wp_get_object_terms_args', 'get_object_terms', 'wp_get_object_terms', 'get_term', 'get_post_metadata', 'default_post_metadata', 'update_post_metadata_cache', 'get_term_metadata', 'default_term_metadata', 'update_term_metadata_cache', 'directorist_submission_form_fields', 'map_meta_cap', 'user_has_cap' );
+		$hooks = self::NATIVE_HOOKS;
 		foreach ( array( ATBDP_DIRECTORY_TYPE, ATBDP_CATEGORY, ATBDP_LOCATION, ATBDP_TAGS ) as $name ) {
 			$taxonomy = get_taxonomy( $name );
 			if ( ! $taxonomy instanceof \WP_Taxonomy || 'WP_Taxonomy' !== get_class( $taxonomy ) ) {
@@ -1839,6 +1936,10 @@ final class ListingQueryService {
 				$this->validate_scalar( $field, $child );
 			}
 			return;
+		}
+		if ( ! empty( $field->confirmed_only ) && 'eq' === $operator && false === $value ) {
+			// Public data cannot confirm that a feature is absent, so a No filter would present unknowns as negatives.
+			throw new ContractException( 'invalid_query', 'A feature switch can only be filtered for enabled listings; unset switches are not confirmed negatives.' );
 		}
 		$this->validate_scalar( $field, $value );
 		if ( 'text' === $operator && ( ! is_string( $value ) || '' === $value || strlen( $value ) > 200 ) ) {

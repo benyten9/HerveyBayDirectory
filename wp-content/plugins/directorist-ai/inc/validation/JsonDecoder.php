@@ -11,6 +11,9 @@ namespace DirectoristAIPro\Validation;
  * Preserve object/list identity and reject ambiguous input before dispatch.
  */
 final class JsonDecoder {
+	/** Largest integer a JSON number carries exactly across PHP and browsers (2^53 - 1). */
+	public const MAX_SAFE_INTEGER = 9007199254740991;
+
 	/**
 	 * Maximum bytes.
 	 *
@@ -102,10 +105,10 @@ final class JsonDecoder {
 			}
 			return;
 		}
-		if ( is_int( $value ) && ( $value > 9007199254740991 || $value < -9007199254740991 ) ) {
+		if ( is_int( $value ) && ( $value > self::MAX_SAFE_INTEGER || $value < -self::MAX_SAFE_INTEGER ) ) {
 			throw new ContractException( 'invalid_input', 'Large identifiers must be strings.' );
 		}
-		if ( is_float( $value ) && ( ! is_finite( $value ) || ( floor( $value ) === $value && abs( $value ) > 9007199254740991 ) ) ) {
+		if ( is_float( $value ) && ( ! is_finite( $value ) || ( floor( $value ) === $value && abs( $value ) > self::MAX_SAFE_INTEGER ) ) ) {
 			throw new ContractException( 'invalid_input', 'Number is not safely representable.' );
 		}
 		if ( null !== $value && ! is_scalar( $value ) ) {

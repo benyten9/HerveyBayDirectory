@@ -6,9 +6,10 @@ namespace DirectoristAIPro\Orchestration;
 final class RequestPolicy {
 	public static function limits( array $route, string $profile ): array {
 		$defaults = array(
-			'input'    => 64000,
-			'output'   => 'builder' === $profile ? 8192 : 4096,
-			'verified' => false,
+			'input'         => 64000,
+			'output'        => 'builder' === $profile ? 8192 : 4096,
+			'verified'      => false,
+			'request_bytes' => ModelRequest::DEFAULT_REQUEST_BYTES,
 		);
 		if ( 'managed' !== ( $route['source'] ?? null ) || ! class_exists( '\DirectoristAIPro\AI\ManagedService' ) ) {
 			return $defaults; }
@@ -38,9 +39,10 @@ final class RequestPolicy {
 		if ( ! is_array( $grant ) || ! empty( $status['stale'] ) ) {
 			return $defaults; }
 		return array(
-			'input'    => min( 262144, max( 1, $grant['max_input_units'] ) ),
-			'output'   => min( 'builder' === $profile ? 16384 : 4096, $grant['max_output_tokens'] ),
-			'verified' => true === $grant['context_verified'],
+			'input'         => min( ModelRequest::MAX_INPUT_UNITS, max( 1, $grant['max_input_units'] ) ),
+			'output'        => min( ModelRequest::MAX_OUTPUT_TOKENS, $grant['max_output_tokens'] ),
+			'verified'      => true === $grant['context_verified'],
+			'request_bytes' => $grant['max_request_bytes'] ?? ModelRequest::DEFAULT_REQUEST_BYTES,
 		);
 	}
 }

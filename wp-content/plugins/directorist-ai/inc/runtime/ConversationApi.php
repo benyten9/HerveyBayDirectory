@@ -485,7 +485,7 @@ final class ConversationApi {
 				$memory                      = json_decode( $fresh_conversation['context_json'] )->builder_area_memory ?? null;
 				$checkpoint                  = $latest ? json_decode( $latest[0]['checkpoint_json'] ) : null;
 				$failure_code                = $checkpoint instanceof \stdClass ? RunStore::generation_failure_code( $checkpoint ) : null;
-				$allowed_failures            = array( 'generation_stalled', 'provider_unavailable', 'managed_unavailable', 'provider_configuration_changed', 'unsupported_provider_capability', 'budget_exhausted', 'output_truncated', 'usage_bound_exceeded', 'invalid_output', 'grounded_response_required', 'stale_evidence', 'storage_unavailable', 'context_unavailable', 'unsupported_dependency', 'evidence_stale', 'stale_version', 'scope_conflict', 'unauthorized', 'not_found', 'unknown_outcome', 'builder_preparation_interrupted', 'managed_pending', 'managed_uncertain', 'managed_transport_uncertain', 'managed_failed', 'managed_request_rejected', 'builder_field_unavailable', 'builder_composition_unavailable' );
+				$allowed_failures            = array( 'generation_stalled', 'provider_unavailable', 'managed_unavailable', 'provider_configuration_changed', 'unsupported_provider_capability', 'budget_exhausted', 'output_truncated', 'usage_bound_exceeded', 'invalid_output', 'grounded_response_required', 'stale_evidence', 'storage_unavailable', 'context_unavailable', 'unsupported_dependency', 'evidence_stale', 'stale_version', 'scope_conflict', 'unauthorized', 'not_found', 'unknown_outcome', 'builder_preparation_interrupted', 'managed_pending', 'managed_uncertain', 'managed_transport_uncertain', 'managed_failed', 'managed_request_rejected', 'output_unusable', 'builder_field_unavailable', 'builder_composition_unavailable' );
 				$page['builder_suggestions'] = \DirectoristAIPro\Builder\BuilderAreaHistory::suggestions( wp_json_encode( (object) array( 'suggestions' => $checkpoint->builder_suggestions ?? array() ) ), $memory instanceof \stdClass ? $memory->capabilities : \DirectoristAIPro\Builder\BuilderAreaHistory::CAPABILITIES );
 				$page['builder_task']        = $latest ? array(
 					'run_id'        => $latest[0]['public_id'],
@@ -921,6 +921,7 @@ final class ConversationApi {
 					'version'        => (int) $run['state_version'],
 					'failure_code'   => is_string( $code ) && preg_match( '/^[a-z_]{1,64}$/D', $code ) ? $code : null,
 					'retry_question' => RunStore::retry_question( $run ),
+					'rephrase'       => RunStore::rephrase( $run, is_string( $code ) && preg_match( '/^[a-z_]{1,64}$/D', $code ) ? $code : null ),
 					'progress' => \DirectoristAIPro\Chat\VisitorProgress::present( $run ),
 				) : null,
 			);

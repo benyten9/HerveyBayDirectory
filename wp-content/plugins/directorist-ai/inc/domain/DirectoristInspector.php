@@ -10,6 +10,7 @@ namespace DirectoristAIPro\Domain;
 
 use DirectoristAIPro\Capabilities\Context;
 use DirectoristAIPro\Chat\Workflows\PublicListingFacts;
+use DirectoristAIPro\Readiness\DisclosurePolicy;
 use DirectoristAIPro\Validation\ContractException;
 
 /** Native form definitions choose fields; ambient request parameters choose nothing. */
@@ -76,6 +77,45 @@ final class DirectoristInspector {
 		$schema = $this->field_schema( null, $directory_id, 'public_search' );
 		foreach ( array_slice( $schema['fields'], 0, 100 ) as $field ) {
 			$result[ $field->field_id ] = mb_substr( $field->label, 0, 160 );
+		}
+		return $result;
+	}
+
+	/**
+	 * Public switch and checklist fields with their labels, so prose about an unset switch or an unticked option can be bound
+	 * to the exact listing and option it names.
+	 *
+	 * @param int $directory_id Exact directory term ID.
+	 * @return array<string,array{kind:string,label:string,options:array<string,string>}> Selection fields by logical ID.
+	 */
+	public function public_selection_fields( int $directory_id ): array {
+		if ( ! $this->available() || ! directorist_is_directory( $directory_id ) ) {
+			return array();
+		}
+		$schema = $this->field_schema( null, $directory_id, 'public_search' );
+		$result = array();
+		foreach ( $schema['fields'] as $descriptor ) {
+			$field = $schema['native'][ $descriptor->field_id ] ?? array();
+			if ( PublicListingFacts::is_computed( $descriptor->widget ) ) {
+				continue;
+			}
+			if ( 'checkbox' === $descriptor->widget && $descriptor->allowed_values ) {
+				$options = array();
+				foreach ( $descriptor->allowed_values as $choice ) {
+					$options[ (string) $choice->value ] = (string) $choice->label;
+				}
+				$result[ $descriptor->field_id ] = array(
+					'kind'    => 'checklist',
+					'label'   => $descriptor->label,
+					'options' => $options,
+				);
+			} elseif ( in_array( $descriptor->type, array( 'checkbox', 'toggle', 'switch' ), true ) || in_array( $descriptor->widget, array( 'checkbox', 'toggle', 'switch' ), true ) ) {
+				$result[ $descriptor->field_id ] = array(
+					'kind'    => 'switch',
+					'label'   => $descriptor->label,
+					'options' => array(),
+				);
+			}
 		}
 		return $result;
 	}
@@ -325,6 +365,12 @@ final class DirectoristInspector {
 			'sources'            => $sources,
 			'source_fingerprint' => hash( 'sha256', serialize( $sources ) ),
 			'sources_supported'  => $this->query_sources_supported( $sources ),
+			// In-process only: the exact disclosure decision inputs, so another surface never re-derives visibility.
+			'disclosure'         => array(
+				'scope'       => $schema['disclosure'],
+				'native'      => $schema['native'],
+				'source_keys' => $schema['source_keys'],
+			),
 		);
 	}
 
@@ -531,7 +577,7 @@ final class DirectoristInspector {
 			if ( ! $this->query_eligible( $context, $directory_id, $dataset, $post ) ) {
 				throw new ContractException( 'unauthorized', 'Listing query candidate is unavailable.' );
 			}
-			$inspection  = $this->listing( $post, $native_fields, $schema_hash, 'public' !== $dataset );
+			$inspection  = $this->listing( $post, $native_fields, $schema_hash, 'public' !== $dataset, 'public' === $dataset ? $schema : null );
 			$listings[]  = $inspection;
 			$complete    = $complete && $inspection->complete;
 			$limitations = array_merge( $limitations, $inspection->limitations );
@@ -626,7 +672,13 @@ final class DirectoristInspector {
 			throw new ContractException( 'unauthorized', 'Only public labels may be read without an execution actor.' );
 		}
 		$native_fields = $this->isolated( static fn(): array => directorist_get_listing_form_fields( $directory_id, array( 'source' => 'directorist_ai' ) ) );
-		if ( 'public_search' === $purpose && function_exists( 'directorist_is_review_enabled' ) && directorist_is_review_enabled() && class_exists( '\\Directorist\\Review\\Listing_Review_Meta' ) ) {
+		$disclosure    = null;
+		if ( 'public_search' === $purpose ) {
+			// One disclosure decision per directory: only fields a guest can see on the public listing are advertised.
+			$disclosure    = $this->isolated( static fn(): array => DisclosurePolicy::scope( $directory_id, $native_fields ) );
+			$native_fields = DisclosurePolicy::public_fields( $disclosure, $native_fields );
+		}
+		if ( 'public_search' === $purpose && $disclosure['reviews'] && function_exists( 'directorist_is_review_enabled' ) && directorist_is_review_enabled() && class_exists( '\\Directorist\\Review\\Listing_Review_Meta' ) ) {
 			$native_fields['directorist_ai_review_count'] = array(
 				'widget_name' => 'ai_review_count',
 				'field_key'   => \Directorist\Review\Listing_Review_Meta::FIELD_REVIEW_COUNT,
@@ -700,6 +752,7 @@ final class DirectoristInspector {
 			'fields'      => $fields,
 			'native'      => $native,
 			'source_keys' => $source_keys,
+			'disclosure'  => $disclosure,
 			'complete'    => $fields && ! $limitations,
 			'limitations' => $limitations,
 		);
@@ -800,17 +853,64 @@ final class DirectoristInspector {
 	/**
 	 * Inspect one post through the already filtered field schema.
 	 *
-	 * @param \WP_Post $post Exact selected listing.
-	 * @param array    $native_fields Eligible native field map.
-	 * @param string   $schema_hash Actor-specific schema hash.
-	 * @param bool     $editable Whether returned facts are editable in this dataset.
+	 * @param \WP_Post   $post Exact selected listing.
+	 * @param array      $native_fields Eligible native field map.
+	 * @param string     $schema_hash Actor-specific schema hash.
+	 * @param bool       $editable Whether returned facts are editable in this dataset.
+	 * @param array|null $public_schema Public field schema carrying the shared disclosure scope, or null for non-public reads.
 	 */
-	private function listing( \WP_Post $post, array $native_fields, string $schema_hash, bool $editable = true ): object {
+	private function listing( \WP_Post $post, array $native_fields, string $schema_hash, bool $editable = true, ?array $public_schema = null ): object {
 		$observed       = gmdate( DATE_RFC3339 );
 		$fields         = array();
 		$version_fields = array();
+		// Public release re-applies the per-listing half of the shared disclosure policy over the whole eligible schema,
+		// so a projected pass and a full read withhold exactly the same values.
+		$withheld = ! $editable && is_array( $public_schema['disclosure'] ?? null ) ? DisclosurePolicy::withheld( $post->ID, $public_schema['disclosure'], $public_schema['native'], $public_schema['source_keys'] ) : array();
 		foreach ( $native_fields as $field_id => $field ) {
-			$fact             = $this->field_value( $post, $field_id, $field );
+			$fact = $this->field_value( $post, $field_id, $field );
+			if ( ! $editable && $fact['known'] && 'image_upload' === ( $field['widget_name'] ?? '' ) && is_object( $fact['value'] ) ) {
+				// A plan extension may trim the gallery the slider renders; release only the images it keeps.
+				$released = DisclosurePolicy::released_images( $post->ID, (int) $fact['value']->preview_id, (array) $fact['value']->gallery_ids );
+				if ( null !== $released ) {
+					$had = $fact['value']->preview_id || $fact['value']->gallery_ids;
+					if ( $had && ! $released['preview'] && ! $released['gallery'] ) {
+						$withheld[ $field_id ] = 'hidden_for_listing_plan';
+					} else {
+						$fact['value'] = (object) array(
+							'preview_id'  => $released['preview'] ? $fact['value']->preview_id : 0,
+							'gallery_ids' => $released['gallery'],
+							'preview'     => $released['preview'] ? $fact['value']->preview : null,
+						);
+					}
+				}
+			}
+			if ( ! $editable && $fact['known'] && is_array( $public_schema['disclosure']['limits'] ?? null ) ) {
+				// A page that shows only part of a value releases only that part.
+				$limit = $public_schema['disclosure']['limits'][ array_search( $field_id, (array) ( $public_schema['source_keys'] ?? array() ), true ) ] ?? null;
+				$kind  = (string) ( $field['widget_name'] ?? '' );
+				if ( 'preview' === $limit && 'image_upload' === $kind && is_object( $fact['value'] ) ) {
+					if ( $fact['value']->preview_id ) {
+						$fact['value'] = (object) array(
+							'preview_id'  => $fact['value']->preview_id,
+							'gallery_ids' => array(),
+							'preview'     => $fact['value']->preview,
+						);
+					} elseif ( $fact['value']->gallery_ids ) {
+						$withheld[ $field_id ] = 'not_displayed_on_page';
+					}
+				} elseif ( is_int( $limit ) && 'excerpt' === $kind && is_string( $fact['value'] ) ) {
+					$fact['value'] = wp_trim_words( wp_strip_all_tags( $fact['value'] ), $limit );
+				} elseif ( 'range_only' === $limit && 'pricing' === $kind && is_object( $fact['value'] ) && 'range' !== ( $fact['value']->type ?? null ) ) {
+					$withheld[ $field_id ] = 'not_displayed_on_page';
+				}
+			}
+			if ( isset( $withheld[ $field_id ] ) || ( ! $editable && $fact['known'] && $this->unconfirmed_selection( $field, $fact['value'] ) ) ) {
+				// Withheld values never leave the adapter; state, value and version all treat them as unknown.
+				// An unset switch or an empty checklist is also unknown: core stores an untouched switch as
+				// false and a checklist cannot say an option is absent, so public release never states a "No".
+				$fact['known'] = false;
+				$fact['value'] = null;
+			}
 			$version_fields[] = (object) array(
 				'field_id' => $field_id,
 				'known'    => $fact['known'],
@@ -819,7 +919,7 @@ final class DirectoristInspector {
 			// Version identity continues to cover exact stored native state. Only
 			// public release omits the inactive pricing branch; form/admin reads
 			// retain both values so switching native pricing mode is lossless.
-			if ( ! $editable && 'pricing' === ( $field['widget_name'] ?? null ) ) {
+			if ( ! $editable && 'pricing' === ( $field['widget_name'] ?? null ) && $fact['known'] ) {
 				$fact['value'] = PublicListingFacts::active_pricing( $fact['value'] ); }
 			$fields[] = (object) array(
 				'field_id' => $field_id,
@@ -994,6 +1094,30 @@ final class DirectoristInspector {
 	}
 
 	/**
+	 * Whether a stored switch or checklist value confirms nothing for visitors.
+	 *
+	 * Only a ticked option or an enabled switch is a positive public fact. Explicit radio and select choices,
+	 * including a No option, remain real answers and never reach this check.
+	 *
+	 * @param array $field Native field configuration.
+	 * @param mixed $value Typed stored value.
+	 */
+	private function unconfirmed_selection( array $field, $value ): bool {
+		$type   = sanitize_key( (string) ( $field['type'] ?? '' ) );
+		$widget = sanitize_key( (string) ( $field['widget_name'] ?? '' ) );
+		if ( PublicListingFacts::is_computed( $widget ) ) {
+			return false;
+		}
+		if ( 'checkbox' === $widget && $this->allowed_values( $field ) ) {
+			return is_array( $value ) && ! $value;
+		}
+		if ( in_array( $type, array( 'checkbox', 'toggle', 'switch' ), true ) || in_array( $widget, array( 'checkbox', 'toggle', 'switch' ), true ) ) {
+			return true !== $value;
+		}
+		return false;
+	}
+
+	/**
 	 * Restore semantic scalar types using the trusted native field definition.
 	 *
 	 * @param mixed $value Native metadata value.
@@ -1007,7 +1131,8 @@ final class DirectoristInspector {
 			return false === strpos( (string) $value, '.' ) ? (int) $value : (float) $value;
 		}
 		if ( 'checkbox' === $widget && $this->allowed_values( $field ) ) {
-			$selected = is_array( $value ) ? $value : array();
+			// Native checklists may be stored as an array or, for older and imported listings, a comma-separated string.
+			$selected = is_array( $value ) ? $value : ( is_string( $value ) && '' !== $value ? explode( ',', $value ) : array() );
 			$result   = array();
 			foreach ( $this->allowed_values( $field ) as $choice ) {
 				foreach ( $selected as $entry ) {

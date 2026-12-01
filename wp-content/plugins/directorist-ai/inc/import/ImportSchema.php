@@ -11,6 +11,7 @@ namespace DirectoristAIPro\Import;
 
 use DirectoristAIPro\Capabilities\Context;
 use DirectoristAIPro\Directory\DirectorySchema;
+use DirectoristAIPro\Directory\PriceRangeChoices;
 use DirectoristAIPro\Domain\DirectoristInspector;
 use DirectoristAIPro\Validation\ContractException;
 
@@ -95,6 +96,10 @@ final class ImportSchema {
 					'reason'      => 'Exact native saved/default value retained.',
 				); }
 		}
+		// Only an importable pricing field whose mode offers ranges needs its choices captured.
+		$pricing_props = $effective['pricing'] ?? array();
+		$range_choices = 'importable' === ( $fields['pricing']['support'] ?? '' ) && 'price_unit' !== ( $pricing_props['pricing_type'] ?? 'both' ) ? CompositeFields::range_choices( $pricing_props ) : array();
+
 		$behavior = array(
 			'new_listing_status' => directorist_get_listing_create_status( $directory_id ),
 			'default_expiration' => directorist_get_default_expiration( $directory_id ),
@@ -103,7 +108,7 @@ final class ImportSchema {
 			'eligibility'        => (array) $eligibility,
 			'allow_decimal'      => (bool) get_directorist_option( 'allow_decimal', 1 ),
 			'currency'           => directorist_get_currency(),
-			'pricing_range_choices' => CompositeFields::range_choices( $effective['pricing'] ?? array() ),
+			'pricing_range_choices' => $range_choices,
 		);
 		global $wp_version;
 		$dependencies = $this->dependencies( $effective );
@@ -215,8 +220,9 @@ final class ImportSchema {
 				$descriptor['settings']['currency'] = $schema['behavior']['currency'] ?? null;
 				$descriptor['components'] = array( array( 'name' => 'type', 'label' => 'Pricing method' ), array( 'name' => 'range', 'label' => 'Price range' ) );
 				$descriptor['primary_label'] = 'Price or price range';
-				$descriptor['accepted_ranges'] = array( 'skimming', 'moderate', 'economy', 'bellow_economy' );
 				$descriptor['range_choices'] = $schema['behavior']['pricing_range_choices'] ?? array();
+
+				$descriptor['accepted_ranges'] = PriceRangeChoices::values( $descriptor['range_choices'] );
 			} elseif ( 'map' === ( $field['widget'] ?? null ) ) {
 				$descriptor['components'] = array( array( 'name' => 'longitude', 'label' => 'Longitude' ), array( 'name' => 'hide_map', 'label' => 'Hide map' ) );
 				$descriptor['primary_label'] = 'Latitude';

@@ -111,7 +111,7 @@ final class ManagedModelClient implements ModelClient {
 				if ( ! in_array( $call['name'] ?? null, $names, true ) ) {
 					throw new \UnexpectedValueException( 'Unbound function call.' ); }
 				$validation = 'tool_arguments';
-				if ( ! is_string( $call['arguments'] ?? null ) || strlen( $call['arguments'] ) > 65536 ) {
+				if ( ! is_string( $call['arguments'] ?? null ) || strlen( $call['arguments'] ) > ModelRequest::output_byte_limit( $request->max_tokens ) ) {
 					throw new \UnexpectedValueException( 'Invalid bounded function arguments.' ); }
 				if ( BuilderReadTargetTransport::FUNCTION_NAME === $call['name'] ) {
 					try { $calls[] = BuilderReadTargetTransport::managed_call( $request, $call['id'], $call['arguments'] ); }
@@ -126,7 +126,7 @@ final class ManagedModelClient implements ModelClient {
 						$telemetry['builder_factory_repair_codes'] = $error->repair_codes();
 						try {
 							$snapshot                                     = BuilderFactoryTransport::for_request( $request );
-							$values                                       = ( new \DirectoristAIPro\Validation\JsonDecoder( 65536, 32 ) )->decode( $call['arguments'] );
+							$values                                       = ( new \DirectoristAIPro\Validation\JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 ) )->decode( $call['arguments'] );
 							$telemetry['builder_factory_schema_feedback'] = null === $snapshot ? array() : BuilderFactorySchemaFeedback::explain( $values, $snapshot->parameters );
 							$factory_repair_candidate                     = null === $snapshot ? null : BuilderFactoryRepairCandidate::capture( $call['arguments'], $snapshot );
 						} catch ( \Throwable $diagnostic_error ) {
@@ -159,7 +159,7 @@ final class ManagedModelClient implements ModelClient {
 				$calls[]    = new ModelToolCall( $call['id'], $call['name'], $args );
 			}
 			$validation          = null;
-			$response            = new ModelResponse( $result['text'] ?? null, $calls, $input, $output, hash( 'sha256', $receipt['id'] ) );
+			$response            = new ModelResponse( $result['text'] ?? null, $calls, $input, $output, hash( 'sha256', $receipt['id'] ), null, null, ModelRequest::output_byte_limit( $request->max_tokens ) );
 			$response->telemetry = array_merge(
 				$telemetry,
 				array(
@@ -234,7 +234,7 @@ final class ManagedModelClient implements ModelClient {
 	private function native_object_envelope( string $raw, ?array $schema ): \stdClass {
 		if ( null === $schema ) {
 			throw new \UnexpectedValueException( 'No exact admitted native wrapper.' ); }
-		$outer = ( new \DirectoristAIPro\Validation\JsonDecoder( 65536, 32 ) )->decode( $raw );
+		$outer = ( new \DirectoristAIPro\Validation\JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 ) )->decode( $raw );
 		if ( ! $outer instanceof \stdClass || array( 'input_json' ) !== array_keys( get_object_vars( $outer ) ) || ! $outer->input_json instanceof \stdClass ) {
 			throw new \UnexpectedValueException( 'Expected declared native operation object.' ); }
 		$decoder  = new \DirectoristAIPro\Validation\JsonDecoder( $schema['max_bytes'], 32 );

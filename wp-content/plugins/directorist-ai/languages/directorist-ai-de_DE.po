@@ -1,0 +1,95 @@
+# Directorist AI translation (de_DE). Machine-assisted draft pending native-speaker review.
+msgid ""
+msgstr ""
+"Project-Id-Version: Directorist AI\n"
+"Language: de_DE\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "The address of %1$s is %2$s."
+msgstr "Die Adresse von %1$s lautet %2$s."
+
+msgid "The phone number of %1$s is %2$s."
+msgstr "Die Telefonnummer von %1$s lautet %2$s."
+
+msgid "The email address of %1$s is %2$s."
+msgstr "Die E-Mail-Adresse von %1$s lautet %2$s."
+
+msgid "The website of %s is shown in its listing details."
+msgstr "Die Website von %s wird in den Details des Eintrags angezeigt."
+
+msgid "The price of %1$s is %2$s."
+msgstr "Der Preis für %1$s beträgt %2$s."
+
+msgid "%s is open now."
+msgstr "%s ist jetzt geöffnet."
+
+msgid "%s is closed now."
+msgstr "%s ist jetzt geschlossen."
+
+msgid "%s is always open."
+msgstr "%s ist immer geöffnet."
+
+msgid "The published opening hours of %s are shown in its listing details."
+msgstr "Die veröffentlichten Öffnungszeiten von %s werden in den Details des Eintrags angezeigt."
+
+msgid "The description of %s is shown in its listing details."
+msgstr "Die Beschreibung von %s wird in den Details des Eintrags angezeigt."
+
+msgid "The average rating of %1$s is %2$s."
+msgstr "Die durchschnittliche Bewertung von %1$s beträgt %2$s."
+
+msgid "No address is published for %s."
+msgstr "Für %s ist keine Adresse veröffentlicht."
+
+msgid "No phone number is published for %s."
+msgstr "Für %s ist keine Telefonnummer veröffentlicht."
+
+msgid "No email address is published for %s."
+msgstr "Für %s ist keine E-Mail-Adresse veröffentlicht."
+
+msgid "No website is published for %s."
+msgstr "Für %s ist keine Website veröffentlicht."
+
+msgid "No price is published for %s."
+msgstr "Für %s ist kein Preis veröffentlicht."
+
+msgid "No opening hours are published for %s."
+msgstr "Für %s sind keine Öffnungszeiten veröffentlicht."
+
+msgid "No rating is published for %s."
+msgstr "Für %s ist keine Bewertung veröffentlicht."
+
+msgid "No review count is published for %s."
+msgstr "Für %s ist keine Bewertungsanzahl veröffentlicht."
+
+msgid "No description is published for %s."
+msgstr "Für %s ist keine Beschreibung veröffentlicht."
+
+msgid "Did you mean one of these?"
+msgstr "Meinten Sie eines davon?"
+
+msgid "Try asking something like:"
+msgstr "Sie können zum Beispiel fragen:"
+
+msgid "Show me %s"
+msgstr "%s anzeigen"
+
+msgid "Find %s near me"
+msgstr "%s in meiner Nähe finden"
+
+msgid "Which %1$s list a %2$s?"
+msgstr "Welche %1$s geben %2$s an?"
+
+msgid "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained."
+msgstr "Versuchen Sie es mit einer anderen Formulierung, z. B. „Titel der Eintragskarte größer machen“ oder „Preis auf jeder Eintragskarte anzeigen“. Ihr Layout und Ihre Unterhaltung bleiben erhalten."
+
+msgid "Ready for a new request"
+msgstr "Bereit für eine neue Anfrage"
+
+msgid "%1$s has %2$s review."
+msgid_plural "%1$s has %2$s reviews."
+msgstr[0] "%1$s hat %2$s Bewertung."
+msgstr[1] "%1$s hat %2$s Bewertungen."

@@ -8,7 +8,6 @@
 namespace DirectoristAIPro\Orchestration;
 
 use DirectoristAIPro\Domain\MediaSource;
-use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 use WordPress\AiClient\Files\DTO\File;
 
 /** Trust native provider bytes only after checking their actual image MIME and bounds. */
@@ -34,12 +33,10 @@ final class WordPressImageClient implements ImageClient {
 		$route = \DirectoristAIPro\AI\Settings::for_task( $this->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'owner' ), 'image' );
 		if ( 'managed' === $route['source'] ) {
 			return ( new ManagedImageClient( $route ) )->available(); }
-		if ( ! function_exists( 'wp_ai_client_prompt' ) || ! function_exists( 'wp_supports_ai' ) || ! wp_supports_ai() ) {
-			return false;
-		}
 		try {
-			$builder = \DirectoristAIPro\AI\Routing::bind( wp_ai_client_prompt( 'Image capability check.' ), $this->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'owner' ), 'image' );
-			return $builder->is_supported_for_image_generation();
+			\DirectoristAIPro\AI\OwnProviderRequest::assert_available();
+			$builder = \DirectoristAIPro\AI\OwnProviderRequest::image_builder( 'Image capability check.', $this->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'owner' ) );
+			return true === $builder->is_supported_for_image_generation();
 		} catch ( \Throwable $error ) {
 			return false;
 		}
@@ -53,23 +50,9 @@ final class WordPressImageClient implements ImageClient {
 	 * @throws ModelException When native provider output is unavailable or invalid.
 	 */
 	public function generate( string $brief ): ImageResponse {
-		if ( ! function_exists( 'wp_ai_client_prompt' ) || ! function_exists( 'wp_supports_ai' ) || ! wp_supports_ai() ) {
-			throw new ModelException( 'provider_unavailable', 'WordPress AI support is unavailable.' );
-		}
-		$builder = wp_ai_client_prompt( $brief )
-			->using_candidate_count( 1 )
-			->using_request_options( RequestOptions::fromArray( array( RequestOptions::KEY_TIMEOUT => 25.0 ) ) );
-		$builder = \DirectoristAIPro\AI\Routing::bind( $builder, $this->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'owner' ), 'image' );
-		try {
-			$supported = $builder->is_supported_for_image_generation();
-		} catch ( \Throwable $error ) {
-			throw new ModelException( 'provider_capability_unknown', \DirectoristAIPro\AI\FailureNotice::message( 'provider_capability_unknown', 'wordpress', 'image' ) ); // phpcs:ignore WordPress.WP.CapitalPDangit -- Internal source identifier.
-		}
-		// Some native wrapper errors return the builder; only an explicit true admits generation.
-		if ( true !== $supported ) {
-			$code = false === $supported ? 'unsupported_provider_capability' : 'provider_capability_unknown';
-			throw new ModelException( $code, \DirectoristAIPro\AI\FailureNotice::message( $code, 'wordpress', 'image' ) ); // phpcs:ignore WordPress.WP.CapitalPDangit -- Internal source identifier.
-		}
+		\DirectoristAIPro\AI\OwnProviderRequest::assert_available();
+		$builder = \DirectoristAIPro\AI\OwnProviderRequest::image_builder( $brief, $this->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'owner' ) );
+		\DirectoristAIPro\AI\OwnProviderRequest::assert_supported( $builder, 'image' );
 		$result = $builder->generate_image_result();
 		if ( is_wp_error( $result ) ) {
 			throw new ModelException( 'provider_unavailable', 'The configured WordPress AI provider could not generate an image.' );

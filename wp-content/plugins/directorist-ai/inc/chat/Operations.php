@@ -20,17 +20,19 @@ final class Operations {
 	 */
 	public static function defaults(): array {
 		return array_fill_keys( array_keys( UsageLimits::MAXIMUMS ), null ) + array(
-			'guest_retention_days'        => 7,
-			'user_retention_days'         => 90,
-			'audit_retention_days'        => 90,
-			'task_receipt_retention_days' => 365,
-			'emergency_stop'              => false,
-			'global_launcher'             => false,
-			'chat_default_directory'      => '',
-			'chat_allowed_directories'    => array(),
-			'chat_purpose'                => '',
-			'chat_tone'                   => 'friendly',
-			'usage_limits_revision'       => UsageLimits::REVISION,
+			'guest_retention_days'         => 7,
+			'user_retention_days'          => 90,
+			'audit_retention_days'         => 90,
+			'abandoned_run_retention_days' => 7,
+			'task_receipt_retention_days'  => 365,
+			'emergency_stop'               => false,
+			'global_launcher'              => false,
+			'chat_default_directory'       => '',
+			'chat_allowed_directories'     => array(),
+			'chat_purpose'                 => '',
+			'chat_tone'                    => 'friendly',
+			'fast_answers'                 => true,
+			'usage_limits_revision'        => UsageLimits::REVISION,
 		);
 	}
 
@@ -40,6 +42,11 @@ final class Operations {
 	public static function settings(): array {
 		$saved = get_option( self::OPTION, array() );
 		return array_merge( self::defaults(), UsageLimits::normalize( is_array( $saved ) ? array_intersect_key( $saved, self::defaults() ) : array() ) );
+	}
+
+	/** Whether simple structured field reads may be answered without a model call. */
+	public static function fast_answers(): bool {
+		return true === self::settings()['fast_answers'];
 	}
 
 	/** Public directory identities only; no field definitions or private listing data. */
@@ -116,7 +123,7 @@ final class Operations {
 				if ( ! is_string( $value ) || ( '' !== $value && ! in_array( $value, array_column( self::directory_catalog(), 'id' ), true ) ) ) {
 					return new \WP_Error( 'invalid_input', 'Choose an available default directory.', array( 'status' => 400 ) );
 				}
-			} elseif ( in_array( $key, array( 'emergency_stop', 'global_launcher' ), true ) ) {
+			} elseif ( in_array( $key, array( 'emergency_stop', 'global_launcher', 'fast_answers' ), true ) ) {
 				if ( ! is_bool( $value ) ) {
 					return new \WP_Error( 'invalid_input', 'Operational switch must be Boolean.', array( 'status' => 400 ) );
 				}

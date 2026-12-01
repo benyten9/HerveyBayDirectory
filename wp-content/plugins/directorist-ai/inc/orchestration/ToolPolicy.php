@@ -229,6 +229,13 @@ final class ToolPolicy {
 			}
 			if ( in_array( $result['operation'], array( 'builder.inspect', 'builder.draft_propose' ), true ) && 'invalid_input' === $result['code'] && ! $error->repair_codes() ) {
 				$result = array_merge( $result, self::builder_locator_feedback( $result['operation'], $input_json ) );
+
+				$schema          = self::declared_input_schema( $gateway, $context, $result['operation'] );
+				$schema_feedback = null === $schema ? array() : self::input_schema_feedback( $schema, $input_json );
+				if ( $schema_feedback ) {
+					// Fixed codes alone let a model repeat the same rejected read.
+					$result['schema_feedback'] = $schema_feedback;
+				}
 			}
 			if ( 'builder.inspect' === $result['operation'] && 'stale_version' === $result['code'] && ! $error->repair_codes() ) {
 				$result['repair_codes'] = array( 'read_current_graph_without_selection', 'copy_returned_locator_including_nullable_editor_epoch' );
@@ -242,6 +249,44 @@ final class ToolPolicy {
 			}
 			return $result;
 		}
+	}
+
+	/**
+	 * Read the exact registered input schema the gateway validated against.
+	 *
+	 * @param Gateway $gateway   Shared guarded gateway.
+	 * @param Context $context   Current run context.
+	 * @param string  $operation Guarded operation.
+	 * @return object|null Detached declared schema, or null when unavailable.
+	 */
+	private static function declared_input_schema( Gateway $gateway, Context $context, string $operation ): ?object {
+		try {
+			foreach ( $gateway->describe( $context ) as $definition ) {
+				if ( $operation === $definition['id'] && $definition['input_schema'] instanceof \stdClass ) {
+					return $definition['input_schema'];
+				}
+			}
+		} catch ( \Throwable $error ) {
+			// Diagnostics never replace the original strict rejection.
+			return null;
+		}
+		return null;
+	}
+
+	/**
+	 * Explain a rejected input against its declared schema: paths and declared facts only.
+	 *
+	 * @param object $schema Declared public input schema.
+	 * @param string $json   Original rejected model input.
+	 * @return array Bounded feedback entries; never submitted values.
+	 */
+	public static function input_schema_feedback( object $schema, string $json ): array {
+		try {
+			$input = ( new \DirectoristAIPro\Validation\JsonDecoder( 65536, 32 ) )->decode( $json );
+		} catch ( \Throwable $error ) {
+			return array();
+		}
+		return BuilderFactorySchemaFeedback::explain( $input, $schema );
 	}
 
 	/**

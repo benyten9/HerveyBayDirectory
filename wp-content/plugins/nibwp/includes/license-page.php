@@ -138,7 +138,7 @@ function nibwp_render_license_panel_body(): void
                 <?php else: ?>
                     <?php esc_html_e('Don\'t have a license yet?', 'nibwp'); ?>
                     <a href="<?php echo esc_url($pricing_url); ?>" target="_blank" rel="noopener">
-                        <?php esc_html_e('Get NIBWP Pro from €49/yr', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
+                        <?php esc_html_e('Unlock NibWP Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
                     </a>
                     &nbsp;·&nbsp;
                     <a href="#" id="nibwp-toggle-email-lookup">

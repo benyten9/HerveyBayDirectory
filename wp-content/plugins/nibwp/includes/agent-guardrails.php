@@ -35,7 +35,10 @@ add_filter('mcp_adapter_pre_tool_call', 'nibwp_guardrails_enforce', 6, 3);
  */
 function nibwp_guardrails_enforce($args, $tool_name = '', $mcp_tool = null)
 {
-    $blocked = nibwp_guardrails_check_ip();
+    // A call the owner approved passed the address and rate checks when it came
+    // in; it now runs from the owner's own request, which they don't describe.
+    $replay = !empty($GLOBALS['nibwp_guard_replay']);
+    $blocked = $replay ? true : nibwp_guardrails_check_ip();
     if (is_wp_error($blocked)) {
         return $blocked;
     }
@@ -49,7 +52,7 @@ function nibwp_guardrails_enforce($args, $tool_name = '', $mcp_tool = null)
         return $blocked;
     }
 
-    $blocked = nibwp_guardrails_check_rate();
+    $blocked = $replay ? true : nibwp_guardrails_check_rate();
     if (is_wp_error($blocked)) {
         return $blocked;
     }

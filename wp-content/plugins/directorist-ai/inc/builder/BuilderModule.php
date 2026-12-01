@@ -1034,7 +1034,7 @@ final class BuilderModule {
 			'directory_id'           => array( 'type' => array( 'integer', 'null' ), 'minimum' => 1 ),
 			'revision'               => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			'state'                  => array( 'enum' => array( 'complete_for_discovery', 'needs_narrowing' ) ),
-			'components'             => array( 'type' => 'array', 'maxItems' => 100, 'items' => $component ),
+			'components'             => array( 'type' => 'array', 'maxItems' => BuilderAuthoringContract::MAX_COMPONENTS, 'items' => $component ),
 			'omitted_components'     => array( 'type' => 'integer', 'minimum' => 0 ),
 			'next_read'              => array( 'type' => 'string', 'maxLength' => 2000 ),
 			'catalog_provider_state' => array( 'enum' => array( 'complete', 'incomplete' ) ),

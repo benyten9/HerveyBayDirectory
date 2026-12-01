@@ -11,6 +11,9 @@ use DirectoristAIPro\Validation\JsonDecoder;
 
 /** Design tokens inform model choices; native authoring contracts govern effects. */
 final class BuilderDesignContext {
+	/** Advisory vocabulary kept beside model receipts; it shares the model context, so it is bounded by bytes rather than a small fixed list. */
+	private const MAX_BYTES = 32768;
+
 	/** Creative future values are distinct from claims about hidden saved values. */
 	public const INSTRUCTION = ' You have creative discretion over requested visual design within the returned native controls. Choose suitable colors, typography, spacing, borders or shadows only to the breadth requested. Warm, elegant, welcoming, professional or softer is sufficient direction: choose values without asking the user for a HEX/RGB value. A background-only request changes only its background. Proposed values are design choices, never claims about hidden saved values. Preserve existing facts, bindings, inherited/unrelated properties and exact device/view scopes; obey schemas and activation dependencies. Prefer appropriate current theme/Kit/preset tokens or generate valid native custom values. For an explicitly named token use its exact value. For a requested live global link use the exact token.reference only when reference_supported:true and the selected schema accepts it; an equal literal is not a linked preset. reference_supported:false permits a resolved value copy only, without claiming future synchronization. Global tokens remain read-only unless an explicitly requested supported global operation exists. A terse warmer/subtler refinement continues the current goal. Respect explain-only, options-only, ask-first and all-or-nothing instructions. Ask only for an essential unresolved target, unsupported requirement or explicitly required exact brand value. Briefly explain the chosen design when a completion summary is supported.';
 
@@ -31,7 +34,7 @@ final class BuilderDesignContext {
 			return null;
 		}
 		try {
-			( new JsonDecoder( 16384, 24 ) )->check( $value );
+			( new JsonDecoder( 65536, 24 ) )->check( $value );
 			return json_decode( json_encode( $value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION ), false, 25, JSON_THROW_ON_ERROR );
 		} catch ( \Throwable $error ) {
 			return null;
@@ -94,12 +97,12 @@ final class BuilderDesignContext {
 				unset( $copy->bindings->components, $copy->bindings->native_components );
 			}
 			foreach ( array(
-				'palette'      => 16,
-				'typography'   => 8,
-				'spacing'      => 12,
-				'gradients'    => 6,
-				'shadows'      => 6,
-				'block_styles' => 8,
+				'palette'      => 64,
+				'typography'   => 32,
+				'spacing'      => 48,
+				'gradients'    => 24,
+				'shadows'      => 24,
+				'block_styles' => 32,
 			) as $field => $limit ) {
 				if ( is_array( $copy->$field ?? null ) && count( $copy->$field ) > $limit ) {
 					$copy->$field    = array_slice( $copy->$field, 0, $limit );
@@ -109,26 +112,26 @@ final class BuilderDesignContext {
 			// Native schemas already describe component properties and conditions.
 			// Keep their declared token/binding guidance once rather than repeating
 			// every component's full control definitions in the prompt again.
-			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > 8192 ) {
+			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > self::MAX_BYTES ) {
 				unset( $copy->properties, $copy->components, $copy->native_components, $copy->native_controls, $copy->modes );
 				$copy->truncated = true;
 			}
-			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > 8192 ) {
+			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > self::MAX_BYTES ) {
 				$copy = (object) array(
 					'builder'     => $context->builder,
 					'revision'    => $context->revision,
-					'palette'     => array_slice( $context->palette ?? array(), 0, 8 ),
-					'typography'  => array_slice( $context->typography ?? array(), 0, 4 ),
+					'palette'     => array_slice( $context->palette ?? array(), 0, 24 ),
+					'typography'  => array_slice( $context->typography ?? array(), 0, 12 ),
 					'bindings'    => $copy->bindings ?? new \stdClass(),
 					'limitations' => $context->limitations ?? array(),
 					'truncated'   => true,
 				);
 			}
-			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > 8192 ) {
+			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) > self::MAX_BYTES ) {
 				unset( $copy->typography );
 				$copy->truncated = true;
 			}
-			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) <= 8192 ) {
+			if ( strlen( json_encode( $copy, JSON_THROW_ON_ERROR ) ) <= self::MAX_BYTES ) {
 				$entry->response->data->design_context = $copy;
 				$seen[ $key ]                          = $entry->call_id;
 			}

@@ -267,6 +267,32 @@ final class HelpSettings {
 	}
 
 	/**
+	 * Website addresses as bare host names ("https://www.Mail-Tester.com/x"
+	 * becomes "mail-tester.com"), once each, at most 30. Anything that is not
+	 * a host name is dropped.
+	 *
+	 * @param mixed $value Addresses (list or one per line).
+	 * @return string[]
+	 */
+	private static function allowed_links( $value ): array {
+		$items = is_array( $value ) ? $value : preg_split( '/[\s,]+/', (string) $value );
+		$hosts = array();
+		foreach ( (array) $items as $item ) {
+			$item = strtolower( trim( (string) $item ) );
+			if ( '' === $item ) {
+				continue;
+			}
+			$host = (string) wp_parse_url( preg_match( '#^[a-z][a-z0-9+.-]*://#', $item ) ? $item : 'http://' . $item, PHP_URL_HOST );
+			$host = (string) preg_replace( '/^www\./', '', rtrim( $host, '.' ) );
+			if ( preg_match( '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $host ) ) {
+				$hosts[ $host ] = true;
+			}
+		}
+
+		return array_slice( array_keys( $hosts ), 0, 30 );
+	}
+
+	/**
 	 * @param array<string, mixed> $raw Site pages settings.
 	 * @return array{enabled: bool, post_types: string[], excluded: int[], included: int[]}
 	 */
@@ -352,6 +378,8 @@ final class HelpSettings {
 			// Conversations idle longer than this are deleted every day (Retention).
 			// A cleared or invalid box means the default, never "one day".
 			'retention_days'  => self::retention( $raw['retention_days'] ?? null ),
+			// Other websites the assistant may link to (LinkGuard), as host names.
+			'allowed_links'   => self::allowed_links( $raw['allowed_links'] ?? array() ),
 		);
 	}
 }

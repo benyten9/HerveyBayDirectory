@@ -157,6 +157,10 @@
             "Images": [
                 "Im\u00e1genes"
             ],
+            "%d change": [
+                "%d cambio",
+                "%d cambios"
+            ],
             "%1$d of %2$d": [
                 "%1$d de %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Sin preguntas"
+            ],
+            "Open History": [
+                "Abrir el historial"
+            ],
+            "Undone: %d change put back.": [
+                "Deshecho: %d cambio restaurado.",
+                "Deshecho: %d cambios restaurados."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "Abre una p\u00e1gina o entrada para ver lo que la IA cambi\u00f3 en ella."
+            ],
+            "No AI changes on this page yet.": [
+                "A\u00fan no hay cambios de IA en esta p\u00e1gina."
+            ],
+            "No AI changes yet.": [
+                "A\u00fan no hay cambios de IA."
+            ],
+            "Put this back to how it was before the AI": [
+                "Volver a dejarlo como antes de la IA"
+            ],
+            "Already back to how it was.": [
+                "Ya est\u00e1 como antes."
+            ],
+            "Review this undo in History": [
+                "Revisar esta acci\u00f3n en el historial"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Parte de esto se volvi\u00f3 a cambiar despu\u00e9s de la IA. El historial muestra cada elemento para que elijas qu\u00e9 mantener."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Deshacer esto elimina algo que cre\u00f3 la IA. El historial te pide confirmarlo primero."
+            ],
+            "Undo this AI change?": [
+                "\u00bfDeshacer este cambio de la IA?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d cambio vuelve a como estaba antes de la IA. Lo deshecho queda en el historial, as\u00ed que tambi\u00e9n puedes deshacerlo.",
+                "%d cambios vuelven a como estaban antes de la IA. Lo deshecho queda en el historial, as\u00ed que tambi\u00e9n puedes deshacerlo."
+            ],
+            "You undid a job: %d change put back.": [
+                "Deshiciste una tarea: %d cambio restaurado.",
+                "Deshiciste una tarea: %d cambios restaurados."
+            ],
+            "Put back everything this job changed": [
+                "Deshacer todo lo que cambi\u00f3 esta tarea"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u00ab%1$s\u00bb hizo %2$d cambio. Vuelve a como estaba antes de la tarea, y lo deshecho queda en el historial.",
+                "\u00ab%1$s\u00bb hizo %2$d cambios. Vuelven a como estaban antes de la tarea, y lo deshecho queda en el historial."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Esta tarea no cambi\u00f3 nada, as\u00ed que no hay nada que deshacer."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d cambio no se puede deshacer desde aqu\u00ed. El historial muestra por qu\u00e9.",
+                "%d cambios no se pueden deshacer desde aqu\u00ed. El historial muestra por qu\u00e9."
             ]
         }
     }

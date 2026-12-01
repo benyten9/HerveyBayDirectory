@@ -62,7 +62,7 @@ final class ManagedReceiptReconciler {
 			$owner = str_starts_with( $owner_ref, 'user:' ) ? Owner::user( (int) substr( $owner_ref, 5 ) ) : Owner::guest( substr( $owner_ref, 6 ) );
 			if ( ! $this->refresh( $owner, $task_id ) ) {
 				$task = ( new TaskAccounting( $this->db ) )->get( $owner, $task_id );
-				if ( strtotime( $task['created_at'] . ' UTC' ) > time() - 900 ) {
+				if ( strtotime( $task['created_at'] . ' UTC' ) > time() - 2100 ) {
 					$this->schedule( $task_id, $owner_ref ); }
 			}
 		} catch ( \Throwable $error ) {

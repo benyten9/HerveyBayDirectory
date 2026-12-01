@@ -194,7 +194,8 @@ final class ModelOrchestrator {
 				if ( ! isset( $run['checkpoint']->visitor_delivery ) && ! isset( $run['checkpoint']->managed_pending ) && \DirectoristAIPro\AI\LanguagePolicy::may_use_native_helpers( $run['checkpoint']->response_language ?? \DirectoristAIPro\AI\LanguagePolicy::snapshot( $selection, $run['checkpoint']->reply ?? $run['checkpoint']->intent, 'visitor' ), (string) ( ( $run['checkpoint']->reply ?? $run['checkpoint']->intent )->text ?? '' ) ) ) {
 					$reference = VisitorPlan::referenced_details( $run, $context, $this->gateway ) ?? VisitorPlan::referenced_description( $run, $context, $this->gateway );
 					if ( null !== $reference ) {
-						$this->grounded_answer( $lease, $dispatcher, $run, $context, new ModelToolCall( 'native-result-reference', 'conversation.respond', (object) array( 'input_json' => wp_json_encode( $reference ) ) ), true );
+						// Server-owned: set only here, from the exact reference templates, never from a call id or provider output.
+						$this->grounded_answer( $lease, $dispatcher, $run, $context, new ModelToolCall( 'native-result-reference', 'conversation.respond', (object) array( 'input_json' => wp_json_encode( $reference ) ) ), true, VisitorPlan::accounts_for_whole_request( $reference ) );
 						return;
 					}
 					$topic = \DirectoristAIPro\Chat\VisitorHelp::topic( (string) ( ( $run['checkpoint']->reply ?? $run['checkpoint']->intent )->text ?? '' ) );
@@ -285,8 +286,15 @@ final class ModelOrchestrator {
 					$run['checkpoint_json'] = wp_json_encode( $run['checkpoint'] ); }
 				// Project stored and fresh reads together so the same native contract
 				// cannot occupy the provider input twice across those two sources.
-				$prompt_results = array_merge( $run['tool_results'], $prefetched );
+				$prompt_results       = array_merge( $run['tool_results'], $prefetched );
+				$content_insert_ready = false;
 				if ( 'builder' === $context->profile() ) {
+					$content_insert_ready = $selection instanceof \stdClass && self::builder_page_content_request( $run ) && ! self::builder_page_layout_request( $run ) && self::gutenberg_content_insert_ready( $selection, $prefetched );
+					if ( $content_insert_ready ) {
+						// The current insertion receipt supplies the exact parent, placement
+						// and components. The general catalog adds no insertion evidence.
+						$prompt_results = array_values( array_filter( $prompt_results, static fn( object $entry ): bool => 'server-prefetch-builder.describe' !== ( $entry->call_id ?? null ) ) );
+					}
 					$prompt_results = self::builder_timed( $run, 'projection', fn() => $this->builder_prompt_results( $prompt_results, $selection->builder_selection ?? null, $this->builder_style_request( $run ), self::builder_page_layout_request( $run ) && ! isset( $selection->builder_selection ), self::builder_single_layout_request( $run ) && ! isset( $selection->builder_selection ), \DirectoristAIPro\Builder\BuilderStyleIntent::for_run( $this->db, $context, $run ) ) );
 				}
 				$typed_initial_factory = 'builder' === $context->profile() && self::builder_page_layout_request( $run ) && ! isset( $selection->builder_selection ) && BuilderCreationPrompt::has_initial_factory( $prefetched );
@@ -314,6 +322,12 @@ final class ModelOrchestrator {
 						// retain bounded inspection and directory facts without full discovery.
 						$catalog = array_filter( $catalog, static fn( array $tool ): bool => in_array( $tool['operation_id'], array( 'builder.draft_propose', 'conversation.clarify', 'directory.describe', 'builder.inspect' ), true ) );
 						break;
+					}
+				}
+				if ( 'builder' === $context->profile() && $typed_initial_factory && ! empty( $run['checkpoint']->builder_discovery_closed ) ) {
+					$compose_only = array_filter( $catalog, static fn( array $tool ): bool => in_array( $tool['operation_id'], array( 'builder.draft_propose', 'conversation.clarify' ), true ) );
+					if ( $compose_only ) {
+						$catalog = $compose_only;
 					}
 				}
 				$selected_control_round = 'builder' === $context->profile() && $this->builder_control_only_request( $run, array_merge( $run['tool_results'], $prefetched ) );
@@ -424,12 +438,20 @@ final class ModelOrchestrator {
 							$instruction .= ' This verified unsaved capture targets the ORIGINAL open editor. Prepare an unsaved candidate with native Undo; the user saves in the editor. Do not claim applied or saved before browser confirmation. Include every supported explicit requirement using minimal fresh contracts; defaults fill only unspecified details. For prose refinement preserve directory sections, rather than inserting another directory recipe. Never claim an incomplete subset is complete. Resolve routine design details yourself. Clarify only essential missing facts, ambiguous targets, unsupported goals or expansion outside the selected area. Respect explanation-only, ask-first and reject-partial instructions.';
 						}
 					}
+					if ( $initial_layout && ! empty( $run['checkpoint']->builder_discovery_closed ) ) {
+						$instruction .= ' Discovery is closed for this request: further reads were unproductive. The fresh supplied contracts are the only evidence. Submit the complete proposal now using the declared values and native defaults for anything uncovered, or ask one clarification for a missing essential fact. Do not request another read.';
+					}
 					if ( $initial_layout ) {
 						$instruction .= ' A ready_subset proves only its declared subset under the exact current revisions. Retain it and inspect missing contracts for the complete supported goal. Submit the complete proposal using the declared direct object arguments; prose is not completion.';
 					} else {
 						$instruction .= ' An authoring state needs_narrowing or can_propose_private_draft false describes only its requested component batch, never the whole editor. A matching complete ready_subsets contract for this exact saved graph proves only its declared default-loop subset. Use it as the whole proposal only when it covers the requested result; otherwise retain it and inspect minimal additional supported contracts for the remaining requested parts. Follow the subset components, relationships, scope and operation bounds exactly. Otherwise inspect suggested_authoring_components without the unavailable identities. Keep the native proposal inside one nonempty input_json tool argument. Do not spend the output budget writing a proposal or deliberation as message text. For a first_loop recipe, follow its complete declared subtree or its exact component and attributes; use its compact marker when present, and let the installed adapter supply validated default children.';
 					}
 					$instruction .= $this->builder_selection_instruction( $run, $initial_layout );
+					if ( 'draft' === ( $run['checkpoint']->intent->builder_action ?? null ) && ! in_array( 'builder.draft_propose', array_column( $catalog, 'operation_id' ), true ) ) {
+						// The proposal tool is withheld until a ready read; say so, or the
+						// model concludes it cannot edit and answers in prose.
+						$instruction .= ' builder.draft_propose is not declared yet: it becomes available after a fresh builder.inspect returns can_propose_private_draft true. Inspect again without unavailable_requested_components (use suggested_authoring_components and the next_read hint), or call conversation.clarify for a genuinely missing decision. Never answer that no proposal tool exists.';
+					}
 					if ( $initial_layout ) {
 						$instruction .= ' Reuse current complete prefetched reads. Card surfaces differ from module wrappers. Preserve Grid/List switching; independent designs need their own contexts. Use client language; default styling is not a custom design.';
 					} else {
@@ -518,9 +540,11 @@ final class ModelOrchestrator {
 				}
 				// Polling reuses already reserved capacity; it must not require a fresh budget.
 				$capacity = RequestPolicy::limits( $route, $context->profile() );
-				$desired_output = 'builder' === $context->profile() && ! self::builder_page_layout_request( $run ) ? min( 8192, $capacity['output'] ) : $capacity['output'];
+				$desired_output = $capacity['output'];
 				$max_tokens                            = $stored ? (int) $stored[0]['reserved_output'] : $this->usage->request_output_limit( $lease, $desired_output );
-				$timeout                               = 'builder' === $context->profile() ? 60.0 : 25.0;
+				// Own-provider calls are synchronous: long reasoning and large layouts need minutes, inside the 300 s worker allowance.
+				// Managed calls submit and poll, so for them the value is only recorded (and checked by the managed poll guard).
+				$timeout = 'managed' === $route['source'] ? ( 'builder' === $context->profile() ? 60.0 : 25.0 ) : ( 'builder' === $context->profile() ? 180.0 : 150.0 );
 				// Select the actual visitor projection before validating the bounded request.
 				$ability_names = array_column( $catalog, 'ability_name' );
 				$visitor_plan_function = null;
@@ -534,9 +558,8 @@ final class ModelOrchestrator {
 							$writing                                    = isset( $run['checkpoint']->visitor_delivery );
 							$visitor_response            = $writing;
 							$visitor_response_max_length = $writing ? VisitorReply::max_length( $run ) : 1800;
-							$instruction          = ( $writing ? VisitorReply::INSTRUCTION : VisitorPlan::INSTRUCTION . VisitorPlan::SHARED_FIELDS_INSTRUCTION . VisitorPlan::RESULT_LIMIT_INSTRUCTION . VisitorPlan::WORKFLOW_INPUT_INSTRUCTION . VisitorPlan::SEARCH_INPUT_INSTRUCTION ) . "\nTrusted behavior rules: " . wp_json_encode( \DirectoristAIPro\Chat\VisitorSiteContext::rules( $writing ? 'write' : 'plan', $writing ? ( 'workflow_status' === ( $run['checkpoint']->visitor_delivery->topic ?? null ) ? 'action' : ( $run['checkpoint']->visitor_delivery->response->task->kind ?? 'helper' ) ) : null ) );
+							$instruction                 = ( $writing ? VisitorReply::INSTRUCTION : VisitorPlan::INSTRUCTION . VisitorPlan::SHARED_FIELDS_INSTRUCTION . VisitorPlan::RESULT_LIMIT_INSTRUCTION . VisitorPlan::WORKFLOW_INPUT_INSTRUCTION . VisitorPlan::SEARCH_INPUT_INSTRUCTION ) . "\nTrusted behavior rules: " . wp_json_encode( \DirectoristAIPro\Chat\VisitorSiteContext::rules( $writing ? 'write' : 'plan', $writing ? ( 'workflow_status' === ( $run['checkpoint']->visitor_delivery->topic ?? null ) ? 'action' : ( $run['checkpoint']->visitor_delivery->response->task->kind ?? 'helper' ) ) : null, $writing ? VisitorReply::facts( $run['checkpoint']->visitor_delivery ) : array() ) );
 							$prompt                      = $writing ? VisitorReply::prompt( $run, $context, ConversationContext::visitor_memory( $prompt ) ) : ( $visitor_projected ? $prompt : VisitorPlan::prompt( $prompt, VisitorPlan::sources( $this->db ), $context ) );
-							$max_tokens                  = min( $max_tokens, $writing && $visitor_response_max_length > 1800 ? 4096 : 2048 );
 							break;
 						}
 					}
@@ -553,7 +576,7 @@ final class ModelOrchestrator {
 					&& 'gutenberg' === ( $selection->builder_document->builder ?? null ) && 'editor_candidate' === ( $editor_capture['output_mode'] ?? null )
 					&& 'draft' === ( $run['checkpoint']->intent->builder_action ?? null );
 				if ( 'builder' === $context->profile() && ! $model_request->builder_initial_layout ) {
-					$model_request->builder_change_operation = null !== self::builder_single_layout_instruction( $run, $prompt_results ) || null !== $this->builder_template_layout_instruction( $run, $prefetched ) || null !== self::builder_static_media_instruction( $run, $prompt_results ) ? 'insert' : ( self::builder_saved_variants_request( $run ) ? 'configure_saved_variants' : null );
+					$model_request->builder_change_operation = $content_insert_ready || null !== self::builder_single_layout_instruction( $run, $prompt_results ) || null !== $this->builder_template_layout_instruction( $run, $prefetched ) || null !== self::builder_static_media_instruction( $run, $prompt_results ) ? 'insert' : ( self::builder_saved_variants_request( $run ) ? 'configure_saved_variants' : null );
 				}
 				if ( 'builder' === $context->profile() && ! $model_request->builder_initial_layout && null === $model_request->builder_change_operation && ( $this->builder_page_style_request( $run ) || ( isset( $selection->builder_selection ) && $this->builder_style_request( $run ) && $this->builder_control_only_request( $run, array_merge( $run['tool_results'], $prefetched ) ) ) ) ) {
 					$model_request->builder_change_operation = 'set_control';
@@ -593,6 +616,9 @@ final class ModelOrchestrator {
 			if ( ! empty( $run['checkpoint']->truncation_repair ) && ! isset( $selection->builder_selection ) ) {
 				$model_request->system_instruction .= ' The previous completed AI response was cut short by its output allowance and no action was executed. Return one complete compact response using the exact declared schema. Omit repeated explanation and unrequested controls, preserve the user goal and supported native structure, and never return a partial JSON document.';
 			}
+			if ( 'builder' === $context->profile() && ! $builder_poll && ! isset( $selection->builder_selection ) ) {
+				$model_request->system_instruction .= self::builder_skill_instruction( $run, $model_request->builder_initial_layout, null !== $model_request->builder_initial_factory );
+			}
 			if ( null !== $builder_context_observation && ! $builder_poll ) {
 				$builder_context_observation->stage                = 'declared_input';
 				$builder_context_observation->sizes->prompt_bytes  = strlen( $model_request->prompt );
@@ -616,7 +642,7 @@ final class ModelOrchestrator {
 				$model_request->context_capacity_verified = $capacity['verified'] ?? false;
 			}
 			try {
-				$request = $inputs->prepare( $model_request );
+				$request = $builder_poll ? $inputs->prepare( $model_request ) : self::prepare_model_input( $inputs, $model_request );
 				if ( ! $builder_poll && 'builder' === $run['profile'] ) {
 					$request = BuilderFactoryRepairCandidate::attach( $request, $run['checkpoint']->builder_factory_repair_candidate ?? null, $run );
 				}
@@ -654,7 +680,7 @@ final class ModelOrchestrator {
 			$estimate = $inputs->input_tokens( $request );
 			// Renew before reserving/paying, leaving time for native tool handling.
 			// With the normal 60-second claim, these additions cap headroom at 300s.
-			if ( ! $dispatcher->renew( $lease, 120 ) ) {
+			if ( ! $dispatcher->renew( $lease, max( 120, (int) ceil( $request->timeout ) + 60 ) ) ) {
 				throw new DispatchException( 'Worker fence changed before the provider call.' );
 			}
 			if ( 'managed' === $request->ai_route['source'] && $managed_wait instanceof \stdClass ) {
@@ -676,12 +702,13 @@ final class ModelOrchestrator {
 					'operation_id'   => $task_id,
 					'step_id'        => $step_id,
 					'reservation_id' => $reservation->id,
-					'deadline'       => time() + 900,
+					// An extended-capacity generation can run 30 minutes server side; polling stays asynchronous.
+					'deadline'       => time() + ( $request->max_tokens > 16384 ? 2100 : 900 ),
 				);
 				$pending = $run['checkpoint']->managed_pending;
 				if ( ! $managed_wait instanceof \stdClass ) {
 					if ( null !== $request->function_declarations ) {
-						$pending->submission = ManagedSubmission::capture( ManagedModelClient::submission_body( $request ), $request->ai_route );
+						$pending->submission = ManagedSubmission::capture( ManagedModelClient::submission_body( $request ), $request->ai_route, $capacity['request_bytes'] ?? ModelRequest::DEFAULT_REQUEST_BYTES );
 					}
 					$pending->resubmissions = 0;
 				}
@@ -793,6 +820,12 @@ final class ModelOrchestrator {
 				return;
 			}
 			if ( $response->tool_calls ) {
+				if ( 'builder' === $context->profile() ) {
+					// The prose repair allowance covers one stall: a guarded tool round
+					// is progress, so a later prose-only response gets its own repair.
+					// Consecutive prose responses still fail; progress guards bound the run.
+					unset( $run['checkpoint']->builder_handoff_repair );
+				}
 				$this->handle_calls( $lease, $dispatcher, $run, $context, $catalog, $response, $builder_poll, $request );
 				return;
 			}
@@ -1065,11 +1098,11 @@ final class ModelOrchestrator {
 		$pending = $run['checkpoint']->managed_pending;
 		$data    = $steps ? json_decode( $steps[0]['data_json'], true ) : null;
 		$names   = is_array( $data ) ? ( $data['ability_names'] ?? null ) : null;
-		if ( 1 !== count( $stored ) || 1 !== count( $steps ) || 'model' !== $steps[0]['kind'] || ! in_array( $steps[0]['state'], array( 'running', 'failed', 'succeeded' ), true ) || $steps[0]['provider_request_ref'] !== $pending->reservation_id || ! is_array( $data ) || 'managed' !== ( $data['source'] ?? null ) || 'builder' !== ( $data['feature'] ?? null ) || 'text' !== ( $data['task'] ?? null ) || ( $data['usage_reservation'] ?? null ) !== $pending->reservation_id || ! is_array( $names ) || ! $names || count( $names ) > 32 || count( array_filter( $names, 'is_string' ) ) !== count( $names ) || count( array_unique( $names, SORT_REGULAR ) ) !== count( $names ) || ! is_int( $data['max_tokens'] ?? null ) || $data['max_tokens'] < 1 || $data['max_tokens'] > 16384 || $data['max_tokens'] !== (int) $stored[0]['reserved_output'] || ! is_numeric( $data['timeout'] ?? null ) || (float) $data['timeout'] < 1 || (float) $data['timeout'] > 60 ) {
+		if ( 1 !== count( $stored ) || 1 !== count( $steps ) || 'model' !== $steps[0]['kind'] || ! in_array( $steps[0]['state'], array( 'running', 'failed', 'succeeded' ), true ) || $steps[0]['provider_request_ref'] !== $pending->reservation_id || ! is_array( $data ) || 'managed' !== ( $data['source'] ?? null ) || 'builder' !== ( $data['feature'] ?? null ) || 'text' !== ( $data['task'] ?? null ) || ( $data['usage_reservation'] ?? null ) !== $pending->reservation_id || ! is_array( $names ) || ! $names || count( $names ) > 32 || count( array_filter( $names, 'is_string' ) ) !== count( $names ) || count( array_unique( $names, SORT_REGULAR ) ) !== count( $names ) || ! is_int( $data['max_tokens'] ?? null ) || $data['max_tokens'] < 1 || $data['max_tokens'] > ModelRequest::MAX_OUTPUT_TOKENS || $data['max_tokens'] !== (int) $stored[0]['reserved_output'] || ! is_numeric( $data['timeout'] ?? null ) || (float) $data['timeout'] < 1 || (float) $data['timeout'] > 60 ) {
 			throw new ContractException( 'evidence_stale', 'The pending builder step or reservation binding changed.' );
 		}
 		$original_input = $stored[0]['reserved_input'] ?? null;
-		if ( ( $stored[0]['public_id'] ?? null ) !== $pending->reservation_id || (int) ( $stored[0]['run_id'] ?? 0 ) !== (int) $run['id'] || ( ! is_string( $original_input ) && ! is_int( $original_input ) ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', (string) $original_input ) || (int) $original_input > 262144 ) {
+		if ( ( $stored[0]['public_id'] ?? null ) !== $pending->reservation_id || (int) ( $stored[0]['run_id'] ?? 0 ) !== (int) $run['id'] || ( ! is_string( $original_input ) && ! is_int( $original_input ) ) || ! preg_match( '/^[1-9][0-9]{0,6}$/D', (string) $original_input ) || (int) $original_input > ModelRequest::MAX_INPUT_UNITS ) {
 			throw new ContractException( 'evidence_stale', 'The original pending input reservation cannot be bound.' );
 		}
 		$current = array();
@@ -1216,13 +1249,54 @@ final class ModelOrchestrator {
 
 				$hinted                       = clone $binding;
 				$hinted->native_control_hints = BuilderFactoryControlDiagnostics::hints( $contracts );
-				( new \DirectoristAIPro\Validation\JsonDecoder( 65536, 48 ) )->check( $hinted );
+				( new \DirectoristAIPro\Validation\JsonDecoder( 262144, 48 ) )->check( $hinted );
 				$binding = $hinted;
 			} catch ( \Throwable $error ) {
 				// Optional schema-only hints never replace native validation or authority.
 			}
 		}
 		return $binding;
+	}
+
+	/**
+	 * Attempt a smaller new factory declaration before reserving or billing.
+	 *
+	 * @param ProviderInputBudget $inputs Admission and accounting service.
+	 * @param ModelRequest        $request Current, unadmitted request.
+	 * @return ModelRequest Frozen request within its original input limit.
+	 * @throws ContractException The original or reduced request does not fit.
+	 */
+	private static function prepare_model_input( ProviderInputBudget $inputs, ModelRequest $request ): ModelRequest {
+		try {
+			return $inputs->prepare( $request );
+		} catch ( ContractException $error ) {
+			$builder = $request->builder_initial_factory->template->document->builder ?? null;
+			if ( 'input_context_too_large' !== $error->error_code() || null !== $request->builder_initial_factory_json || ! in_array( $builder, array( 'gutenberg', 'elementor' ), true ) ) {
+				throw $error;
+			}
+		}
+		$compact                      = clone $request;
+		$compact->system_instruction .= ' Use the installed defaults for generated child components without a declared initializer. If the user requires a child control that is unavailable in this declaration, ask whether the native defaults are acceptable. Do not silently omit requested styling or content.';
+		return $inputs->prepare( $compact, true );
+	}
+
+	/**
+	 * Explain rejected inserted node attributes using the installed planning policies.
+	 *
+	 * @param string $input_json Original rejected builder.draft_propose input.
+	 * @return array Bounded feedback, or no eligible diagnostic.
+	 */
+	private function builder_planning_schema_feedback( string $input_json ): array {
+		try {
+			$policies = new \DirectoristAIPro\Builder\BuilderPlanningPolicyRegistry();
+			/** Installed adapters register the same strict policies the rejected proposal used. */
+			do_action( 'directorist_ai_pro_register_builder_planning_policies', $policies );
+			$policies->freeze();
+			return BuilderPlanningSchemaFeedback::explain( $input_json, $policies );
+		} catch ( \Throwable $error ) {
+			// Diagnostics never replace the original strict rejection.
+			return array();
+		}
 	}
 
 	/**
@@ -1688,6 +1762,14 @@ final class ModelOrchestrator {
 					}
 				}
 			}
+			if ( 'builder' === $context->profile() && null === $factory_authority && null !== $input_json && false === ( $result['ok'] ?? null ) && 'builder.draft_propose' === ( $result['operation'] ?? null ) && in_array( 'planning_schema_mismatch', $result['repair_codes'] ?? array(), true ) ) {
+				// A bare mismatch code cannot be repaired; name the rejected nodes.
+				$feedback = $this->builder_planning_schema_feedback( $input_json );
+				if ( $feedback ) {
+					$result['native_schema_feedback'] = $feedback;
+					$result['message']              ??= 'native_schema_feedback lists each rejected inserted node by path and registered component. Keep only declared attributes (allowed_properties), add missing_properties, and omit components marked insertable:false from this document, then submit one corrected proposal.';
+				}
+			}
 			if ( $result['ok'] && in_array( $result['operation'], array( 'media.propose', 'listing.form_image' ), true ) && 'ready' === ( $result['data']->status ?? null ) && null !== $input_json ) {
 				try {
 					$form_image = 'listing.form_image' === $result['operation'];
@@ -1803,6 +1885,18 @@ final class ModelOrchestrator {
 			if ( 'builder' === $context->profile() && 'builder.inspect' === ( $result['operation'] ?? '' ) ) {
 				$turn = (int) ( $run['checkpoint']->latest_turn_id ?? $run['trigger_turn_id'] );
 				if ( self::builder_discovery_exhausted( $run['checkpoint'], $turn, $input_json, $result ) ) {
+					$initial_selection = json_decode( (string) ( $run['context_json'] ?? '' ) );
+					if ( empty( $run['checkpoint']->builder_discovery_closed ) && self::builder_page_layout_request( $run ) && ! isset( $initial_selection->builder_selection ) ) {
+						// The fresh server-prefetched factory is the evidence; further identical reads add nothing.
+						// Give the model one composing round with reads withdrawn instead of ending the run.
+						$checkpoint                           = $this->checkpoint( $run, 'model' );
+						$checkpoint->tool_results             = array_slice( $results, -12 );
+						$checkpoint->builder_discovery_closed = true;
+						$checkpoint->builder_discovery_stalls = 0;
+						$this->usage->record_repair( $lease );
+						$dispatcher->checkpoint( $lease, 'queued', $checkpoint, time() + 1 );
+						return;
+					}
 					$checkpoint               = $this->checkpoint( $run, 'failed' );
 					$checkpoint->tool_results = array_slice( $results, -12 );
 					$checkpoint->error        = 'builder_layout_unavailable';
@@ -2221,7 +2315,7 @@ final class ModelOrchestrator {
 			$form = ( new \DirectoristAIPro\Listing\ListingFormService( $this->db ) )->bound( $context );
 			\DirectoristAIPro\Listing\ListingMediaService::field( $context, $form );
 		}
-		$request           = new ModelRequest( $input->brief, 'Generate one private listing image for human review.', array(), 4096, 25.0 );
+		$request           = new ModelRequest( $input->brief, 'Generate one private listing image for human review.', array(), 4096, \DirectoristAIPro\AI\OwnProviderRequest::IMAGE_TIMEOUT );
 		$request->ai_route = $route;
 		$request->task     = 'image';
 		$accounting        = new \DirectoristAIPro\AI\TaskAccounting( $this->db );
@@ -2475,11 +2569,62 @@ final class ModelOrchestrator {
 			$dispatcher->checkpoint( $lease, 'queued', $checkpoint, time() + 1 );
 			return;
 		}
+		$this->deliver_visitor_reply( $lease, $dispatcher, $run, $context, $reply, $response->provider_ref, $step );
+	}
+
+	/**
+	 * Answer a strict-pattern native field read without a model call, or leave the writer to answer.
+	 *
+	 * The deterministic reply passes the same validator, signed proof, evidence recheck and history provenance as a
+	 * model reply. Any ineligibility or validator rejection returns false before anything is committed.
+	 *
+	 * @param Lease      $lease Current worker fence.
+	 * @param Dispatcher $dispatcher Durable coordinator.
+	 * @param array      $run Owned run.
+	 * @param Context    $context Actual actor/task.
+	 * @param object     $checkpoint Checkpoint carrying the prepared grounded delivery.
+	 * @return bool Whether the visitor message was committed.
+	 */
+	private function deliver_fast_answer( Lease $lease, Dispatcher $dispatcher, array $run, Context $context, object $checkpoint ): bool {
+		if ( ! \DirectoristAIPro\Chat\Operations::fast_answers() ) {
+			return false;
+		}
+		$run['checkpoint'] = $checkpoint;
+		$policy            = $checkpoint->response_language ?? \DirectoristAIPro\AI\LanguagePolicy::snapshot( json_decode( (string) $run['context_json'] ), $checkpoint->reply ?? $checkpoint->intent, 'visitor' );
+		$fast              = VisitorFastAnswer::reply( $run, $checkpoint->visitor_delivery, $policy, $context );
+		if ( null === $fast ) {
+			return false;
+		}
+		try {
+			$reply = VisitorReply::validate( wp_json_encode( $fast ), $run );
+		} catch ( ContractException $error ) {
+			return false;
+		}
+		$this->deliver_visitor_reply( $lease, $dispatcher, $run, $context, $reply, 'native:fast-answer', 0, 'native' );
+		return true;
+	}
+
+	/**
+	 * Recheck current evidence, then seal and commit one validated visitor reply.
+	 *
+	 * @param Lease      $lease Current worker fence.
+	 * @param Dispatcher $dispatcher Durable coordinator.
+	 * @param array      $run Owned run whose checkpoint carries the prepared delivery.
+	 * @param Context    $context Actual actor/task.
+	 * @param object     $reply Validated reply.
+	 * @param string     $provider Provider reference, or the native producer identity.
+	 * @param int        $step Completed paid step identity; zero for a native reply.
+	 * @param string     $origin Reply origin, llm or native.
+	 * @throws ContractException Changed evidence.
+	 */
+	private function deliver_visitor_reply( Lease $lease, Dispatcher $dispatcher, array $run, Context $context, object $reply, string $provider, int $step, string $origin = 'llm' ): void {
 		do_action( 'directorist_ai_pro_visitor_before_reply_delivery', $context );
-		if ( $this->refresh_visitor_delivery( $lease, $dispatcher, $run, $context ) ) { return; }
+		if ( $this->refresh_visitor_delivery( $lease, $dispatcher, $run, $context ) ) {
+			return;
+		}
 		$delivery                  = $run['checkpoint']->visitor_delivery;
 		$checkpoint                = $this->checkpoint( $run, 'completed' );
-		$proof                     = VisitorReply::proof( $run, $reply, $delivery->evidence_hash, $response->provider_ref, $step );
+		$proof                                   = VisitorReply::proof( $run, $reply, $delivery->evidence_hash, $provider, $step, $origin );
 		$checkpoint->visitor_reply = $proof;
 		$checkpoint->visitor_recovering_delivery = false;
 		if ( 'helper' === $delivery->kind ) {
@@ -2551,7 +2696,19 @@ final class ModelOrchestrator {
 		$dispatcher->checkpoint( $lease, 'waiting_input', $checkpoint, null, $message );
 	}
 
-	private function grounded_answer( Lease $lease, Dispatcher $dispatcher, array $run, Context $context, ModelToolCall $call, bool $native_reference = false ): void {
+	/**
+	 * Retrieve one validated grounded plan and deliver or queue its visitor answer.
+	 *
+	 * @param Lease         $lease Current worker fence.
+	 * @param Dispatcher    $dispatcher Durable coordinator.
+	 * @param array         $run Owned run.
+	 * @param Context       $context Actual actor/task.
+	 * @param ModelToolCall $call Untrusted typed-plan handoff.
+	 * @param bool          $native_reference Whether the server resolved a native result reference.
+	 * @param bool          $whole_request Whether the server's exact reference template accounts for the whole request. Never derived from the call or model output.
+	 * @throws ContractException Malformed plan, lost authority or changed evidence.
+	 */
+	private function grounded_answer( Lease $lease, Dispatcher $dispatcher, array $run, Context $context, ModelToolCall $call, bool $native_reference = false, bool $whole_request = false ): void {
 		$stage = 'envelope';
 		$language_switch_expected = null;
 		try {
@@ -2635,8 +2792,12 @@ final class ModelOrchestrator {
 					'evidence_hash' => $current->trace->delivered_hash,
 				);
 				$checkpoint->visitor_delivery->facts = json_decode( wp_json_encode( VisitorReply::prepare_facts( $checkpoint->visitor_delivery, $context ) ) );
+				// Only the server's whole-question reference templates may skip the writer; recovery plans never do.
+				if ( $whole_request && $this->deliver_fast_answer( $lease, $dispatcher, $run, $context, $checkpoint ) ) {
+					return;
+				}
 				$checkpoint->visitor_progress_stage = 'writing_answer';
-				$checkpoint->visitor_progress_at = time();
+				$checkpoint->visitor_progress_at    = time();
 				$dispatcher->checkpoint( $lease, 'queued', $checkpoint, time() );
 				return;
 			}
@@ -2882,6 +3043,9 @@ final class ModelOrchestrator {
 	 */
 	private function refresh_tool_results( array $stored, array $catalog, Context $context ): array {
 		$refreshed = array();
+		// Identical reads (same function, exact same input) inside one refresh observe one native state;
+		// execute each once and give every stored entry its own decoded copy of that fresh result.
+		$executed = array();
 		foreach ( $stored as $stored_entry ) {
 			if ( ! is_object( $stored_entry ) || ! isset( $stored_entry->function, $stored_entry->response ) || 'conversation.clarify' === ( $stored_entry->response->operation ?? null ) ) {
 				continue;
@@ -2908,9 +3072,13 @@ final class ModelOrchestrator {
 					$refreshed[] = $entry;
 					continue;
 				}
-				$call            = new ModelToolCall( $entry->call_id ?? '', $entry->function, (object) array( 'input_json' => $entry->input_json ) );
-				$result          = $this->tools->execute( $call, $catalog, $this->gateway, $context );
-				$entry->response = json_decode( json_encode( $result, JSON_THROW_ON_ERROR ), false, 32, JSON_THROW_ON_ERROR );
+				$identity = hash( 'sha256', $entry->function . "\n" . $entry->input_json );
+				if ( ! isset( $executed[ $identity ] ) ) {
+					$call                  = new ModelToolCall( $entry->call_id ?? '', $entry->function, (object) array( 'input_json' => $entry->input_json ) );
+					$result                = $this->tools->execute( $call, $catalog, $this->gateway, $context );
+					$executed[ $identity ] = json_encode( $result, JSON_THROW_ON_ERROR );
+				}
+				$entry->response = json_decode( $executed[ $identity ], false, 32, JSON_THROW_ON_ERROR );
 			}
 			$refreshed[] = $entry;
 		}
@@ -6316,6 +6484,34 @@ final class ModelOrchestrator {
 		return $direct || ( $whole_page && $listing_goal );
 	}
 
+	/**
+	 * Deterministic initial-layout skill for the bound builder document.
+	 *
+	 * Selection uses only the bound builder, native document kind and the draft
+	 * action. A skill is guidance text and never grants authority.
+	 *
+	 * @param array $run            Current owned run.
+	 * @param bool  $initial_layout Whether this is an initial page layout request.
+	 * @param bool  $factory_bound  Whether the initial layout factory tool is declared.
+	 * @return string Skill instruction, or an empty string.
+	 */
+	private static function builder_skill_instruction( array $run, bool $initial_layout, bool $factory_bound = false ): string {
+		$document = json_decode( $run['context_json'] ?? '{}' )->builder_document ?? null;
+		if ( 'draft' !== ( $run['checkpoint']->intent->builder_action ?? null ) || ! $document instanceof \stdClass || ! is_string( $document->builder ?? null ) || ! is_string( $document->native_kind ?? null ) ) {
+			return '';
+		}
+		if ( 'page' === $document->native_kind ? ! $initial_layout : 1 === preg_match( '/^\s*(?:change|edit|update|remove|delete|move|reorder)\b/i', self::builder_request_text( $run ) ) ) {
+			return '';
+		}
+		$pack = BuilderSkill::select( $document->builder, $document->native_kind );
+		// A factory pack teaches the compose_layout slot schema. Without that tool its
+		// examples induce factory-shaped draft_propose input, which native validation rejects.
+		if ( null === $pack || ( BuilderFactoryTransport::FUNCTION_NAME === ( $pack['tool'] ?? null ) && ! $factory_bound ) ) {
+			return '';
+		}
+		return BuilderSkill::render( $pack );
+	}
+
 	/** Request text selects discovery only; native source and contracts grant insertion. */
 	private static function builder_template_layout_request( array $run ): bool {
 		$context = json_decode( $run['context_json'] ?? '{}' );
@@ -6348,6 +6544,28 @@ final class ModelOrchestrator {
 	private static function builder_page_content_request( array $run ): bool {
 		$text = self::builder_request_text( $run );
 		return 1 === preg_match( '/\b(?:add|insert|create|write)\b/i', $text ) && 1 === preg_match( '/\b(?:heading|paragraph|intro|introduction)\b/i', $text ) && 1 !== preg_match( '/\b(?:card|cards|inside|within|each listing)\b/i', $text );
+	}
+
+	/**
+	 * Use the current unselected Gutenberg prose insertion contract when available.
+	 *
+	 * @param object $selection Current editor target and scope.
+	 * @param array  $prefetched Fresh guarded native inspections.
+	 * @return bool Whether the exact insertion contract is ready.
+	 */
+	private static function gutenberg_content_insert_ready( object $selection, array $prefetched ): bool {
+		if ( 'gutenberg' !== ( $selection->builder_document->builder ?? null ) || 'page' !== ( $selection->builder_document->native_kind ?? null ) || isset( $selection->builder_selection ) ) {
+			return false;
+		}
+		foreach ( $prefetched as $entry ) {
+			$authoring = $entry->response->data->authoring ?? null;
+			if ( 'server-prefetch-builder.inspect' === ( $entry->call_id ?? null ) && true === ( $entry->response->ok ?? null ) && 'builder.inspect' === ( $entry->response->operation ?? null )
+				&& 'complete_for_selection' === ( $authoring->state ?? null ) && true === ( $authoring->can_propose_private_draft ?? null )
+				&& 'gutenberg-page-content-v1' === ( $authoring->draft->revision ?? null ) && array( 'insert' ) === ( $authoring->draft->operations ?? null ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -7036,6 +7254,9 @@ final class ModelOrchestrator {
 		}
 		if ( 'visitor' === ( $run['profile'] ?? null ) ) {
 			return \DirectoristAIPro\AI\FailureNotice::visitor_message( $code );
+		}
+		if ( 'builder' === ( $run['profile'] ?? null ) && 'output_unusable' === $code ) {
+			return \DirectoristAIPro\AI\FailureNotice::rephrase_message( 'builder' );
 		}
 		$selection = $run['checkpoint']->target_context ?? json_decode( (string) ( $run['context_json'] ?? '' ) );
 		if ( isset( $selection->listing_form ) ) {

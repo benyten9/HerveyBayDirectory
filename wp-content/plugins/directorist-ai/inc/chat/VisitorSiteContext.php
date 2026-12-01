@@ -60,9 +60,33 @@ final class VisitorSiteContext {
 		$stable   = clone $profile;
 		unset( $stable->local_time );
 		$profile->revision = hash( 'sha256', wp_json_encode( $stable ) );
+		// Unsigned display labels for the browser card; the model never receives them. The site-level flag
+		// holds whenever native ranges exist, so a directory left out of the bounded label maps shows its
+		// stored identifier rather than a legacy name.
+		if ( \DirectoristAIPro\Directory\PriceRangeChoices::native() ) {
+			$ranges = array();
+			foreach ( array_slice( $directories, 0, 20 ) as $directory ) {
+				$labels = \DirectoristAIPro\Directory\PriceRangeChoices::directory_labels( (int) $directory['id'] );
+				if ( $labels ) {
+					$ranges[ (string) $directory['id'] ] = (object) $labels;
+				}
+			}
+			$profile->price_ranges = (object) array(
+				'configurable' => true,
+				'labels'       => (object) $ranges,
+			);
+		}
 		return json_decode( wp_json_encode( $profile ) );
 	}
-	public static function rules( string $mode = 'plan', ?string $task = null ): array {
+	/** The snapshot as the model sees it: browser display labels never enter a prompt or packet. */
+	public static function model_view( $site ) {
+		if ( is_object( $site ) ) {
+			$site = clone $site;
+			unset( $site->price_ranges );
+		}
+		return $site;
+	}
+	public static function rules( string $mode = 'plan', ?string $task = null, array $facts = array() ): array {
 		$names = 'write' === $mode ? array( 'core', 'search', 'actions', 'recovery' ) : array( 'core', 'actions', 'recovery' );
 		if ( 'write' === $mode && null !== $task ) {
 			$names = array( 'core', 'recovery' );
@@ -77,6 +101,15 @@ final class VisitorSiteContext {
 			if ( ! is_array( $data ) || 1 !== ( $data['version'] ?? null ) ) {
 				throw new \DirectoristAIPro\Validation\ContractException( 'unsupported_contract', 'Visitor behavior rules are unavailable.' );
 			}$rules[ $name ] = $data;}
+		if ( 'plan' === $mode ) {
+			$rules['core']['rules'][] = 'Filter a feature switch (confirmed_only) only with eq true, never false: public data confirms what owners enabled or ticked, not what is absent. Say listings that did not enable it are not listed, not that they lack it.';
+		}
+		if ( 'write' === $mode && null !== $task ) {
+			$skills = VisitorSkills::select( $task, $facts );
+			if ( $skills ) {
+				$rules['skills'] = $skills;
+			}
+		}
 		$rules['core']['rules'][] = 'For directory inventory or counts per directory, use the site directories topic without searches. Its native public facts include each available directory count and the total.';
 		$rules['core']['rules'][] = 'When the visitor requests counts for each directory, preserve every supplied directory count in the final reply. An unavailable count is unknown, never zero or a complete total.';
 		return $rules;

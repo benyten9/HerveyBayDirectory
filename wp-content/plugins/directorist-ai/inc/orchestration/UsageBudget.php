@@ -45,7 +45,7 @@ final class UsageBudget {
 	 * @throws ContractException Run authority or output budget is unavailable.
 	 */
 	public function request_output_limit( Lease $lease, int $desired ): int {
-		if ( $desired < 1 || $desired > 16384 ) {
+		if ( $desired < 1 || $desired > ModelRequest::MAX_OUTPUT_TOKENS ) {
 			throw new ContractException( 'budget_exhausted', 'Model request exceeds the bounded request budget.', array( 'budget_scope_request' ) );
 		}
 		( new ImageUsageAccounting( $this->db ) )->reconcile_completed( $lease );
@@ -55,13 +55,9 @@ final class UsageBudget {
 		if ( ! $rows ) {
 			throw new ContractException( 'cancelled', 'Run authority changed before provider reservation.' );
 		}
-		$budget  = json_decode( $rows[0]['budget_json'], true, 16, JSON_THROW_ON_ERROR );
-		$builder = 'builder' === $rows[0]['profile'];
-		if ( ! $builder && $desired > 4096 ) {
-			throw new ContractException( 'budget_exhausted', 'Model request exceeds this profile output limit.', array( 'budget_scope_request', 'budget_metric_output_tokens' ) );
-		}
-		$settings = Operations::settings();
-		$desired = null === $settings['request_output_tokens'] ? $desired : min( $desired, $settings['request_output_tokens'] );
+		$budget    = json_decode( $rows[0]['budget_json'], true, 16, JSON_THROW_ON_ERROR );
+		$settings  = Operations::settings();
+		$desired   = null === $settings['request_output_tokens'] ? $desired : min( $desired, $settings['request_output_tokens'] );
 		$remaining = null === $settings['run_output_tokens'] ? $desired : $settings['run_output_tokens'] - (int) ( $budget['output_tokens'] ?? 0 );
 		if ( $remaining < 1 ) {
 			throw new ContractException( 'budget_exhausted', 'Run model budget is exhausted.', array( 'budget_scope_run', 'budget_metric_output_tokens' ) );
@@ -117,7 +113,7 @@ final class UsageBudget {
 		if ( get_option( 'directorist_ai_pro_emergency_stop', false ) ) {
 			throw new ContractException( 'provider_unavailable', 'AI work is paused by the site administrator.' );
 		}
-		if ( null === $image_task && ( $input_limit < 1 || $input_limit > 262144 || $input_tokens < 1 || $input_tokens > $input_limit || $output_tokens < 1 || $output_tokens > 16384 ) ) {
+		if ( null === $image_task && ( $input_limit < 1 || $input_limit > ModelRequest::MAX_INPUT_UNITS || $input_tokens < 1 || $input_tokens > $input_limit || $output_tokens < 1 || $output_tokens > ModelRequest::MAX_OUTPUT_TOKENS ) ) {
 			throw new ContractException( 'budget_exhausted', 'Model request exceeds the bounded request budget.', array( 'budget_scope_request' ) );
 		}
 		( new ImageUsageAccounting( $this->db ) )->reconcile_completed( $lease );
@@ -139,14 +135,13 @@ final class UsageBudget {
 					'output_tokens' => 0,
 					'repair_rounds' => 0,
 				);
-				$builder = 'builder' === $rows[0]['profile'];
 				$settings = Operations::settings();
 				foreach ( array( 'model_rounds' => array( 'run_model_rounds', 1 ), 'input_tokens' => array( 'run_input_tokens', $input_tokens ), 'output_tokens' => array( 'run_output_tokens', $output_tokens ) ) as $metric => $policy ) {
 					if ( UsageLimits::exceeded( $settings[ $policy[0] ], (int) $budget[ $metric ] + $policy[1] ) ) {
 						throw new ContractException( 'budget_exhausted', 'This request reached an administrator processing limit.', array( 'budget_scope_run', 'budget_metric_' . $metric ) );
 					}
 				}
-				if ( ( ! $builder && $output_tokens > 4096 ) || UsageLimits::exceeded( $settings['request_output_tokens'], $output_tokens ) ) {
+				if ( UsageLimits::exceeded( $settings['request_output_tokens'], $output_tokens ) ) {
 					throw new ContractException( 'budget_exhausted', 'Model output exceeds its current request allowance.', array( 'budget_scope_request', 'budget_metric_output_tokens' ) );
 				}
 				$window   = gmdate( 'Y-m-d 00:00:00' );

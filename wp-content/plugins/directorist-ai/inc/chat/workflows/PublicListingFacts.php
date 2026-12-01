@@ -11,6 +11,14 @@ namespace DirectoristAIPro\Chat\Workflows;
 
 /** Public native fields admit price, coordinates, hours and FAQ facts. */
 final class PublicListingFacts {
+	/** Widgets this plugin itself produces; a stored field is never computed merely because its widget name starts with ai_. */
+	public const COMPUTED_WIDGETS = array( 'ai_price', 'ai_distance', 'ai_open_now', 'ai_hours', 'ai_faqs', 'ai_review_count', 'ai_rating' );
+
+	/** Whether a widget is a fact computed by this plugin rather than a stored native field. */
+	public static function is_computed( string $widget ): bool {
+		return in_array( $widget, self::COMPUTED_WIDGETS, true );
+	}
+
 	/** Public pricing has one active native branch; edit controls keep their raw values. */
 	public static function active_pricing( $value ): object {
 		$values = is_object( $value ) ? get_object_vars( $value ) : ( is_array( $value ) ? $value : array() );
@@ -24,9 +32,16 @@ final class PublicListingFacts {
 	}
 
 	public static function definitions( int $directory, array $native ): array {
-		$layout = directorist_single_listings_contents( $directory );
+		// The saved directory layout names what the directory shows. A plan extension answers per listing, and a
+		// directory-level read has no listing, so it must not decide which computed facts the catalog advertises.
+		list( $layout, $header ) = \DirectoristAIPro\Readiness\DisclosurePolicy::baseline( $directory );
+		// A custom single page that can be read renders only what it names; the computed facts follow it, as scope() does.
+		$template = \DirectoristAIPro\Readiness\SingleTemplateReader::read( $directory );
+		if ( \DirectoristAIPro\Readiness\SingleTemplateReader::VERIFIED === $template['status'] ) {
+			list( $layout, $header ) = array_slice( \DirectoristAIPro\Readiness\SingleTemplateReader::effective( $template, $layout, $header, $native ), 0, 2 );
+		}
 		$result = array();
-		if ( self::visible( $layout, $native, 'pricing' ) || self::header_price( $directory, $native ) ) {
+		if ( self::visible( $layout, $native, 'pricing' ) || self::header_price( $directory, $native, $header ) ) {
 			$result['directorist_ai_price'] = array(
 				'widget_name' => 'ai_price',
 				'type'        => 'number',
@@ -123,7 +138,7 @@ final class PublicListingFacts {
 	}
 
 	/** Visibility follows fields actually referenced by native general sections. */
-	private static function visible( array $layout, array $native, string $widget ): bool {
+	public static function visible( array $layout, array $native, string $widget ): bool {
 		foreach ( (array) ( $layout['groups'] ?? array() ) as $group ) {
 			if ( ! is_array( $group ) || 'general_group' !== ( $group['type'] ?? '' ) ) {
 				continue; }
@@ -142,7 +157,7 @@ final class PublicListingFacts {
 	}
 
 	/** Native quick info renders the price widget from this exact header group. */
-	private static function header_price( int $directory, array $native ): bool {
+	public static function header_price( int $directory, array $native, ?array $header = null ): bool {
 		$public_pricing = false;
 		foreach ( $native as $field ) {
 			if ( is_array( $field ) && 'pricing' === ( $field['widget_name'] ?? '' ) && empty( $field['only_for_admin'] ) ) {
@@ -153,7 +168,7 @@ final class PublicListingFacts {
 		if ( ! $public_pricing ) {
 			return false;
 		}
-		foreach ( directorist_single_listing_header( $directory ) as $group ) {
+		foreach ( $header ?? directorist_single_listing_header( $directory ) as $group ) {
 			if ( ! is_array( $group ) || 'more-widgets-placeholder' !== ( $group['placeholderKey'] ?? '' ) ) {
 				continue;
 			}

@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Plugin URI: https://www.nibwp.com
  * Update URI: https://www.nibwp.com
  * Description: Turns your WordPress site into a Model Context Protocol (MCP) server so AI agents like Claude Code and ChatGPT can read posts, terms, users, media, options, search, and a key-value memory store through a standard, permissioned interface. Documentation and guides at <a href="https://www.nibwp.com">nibwp.com</a>.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Author: NIBWP
@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
     exit();
 }
 
-define(constant_name: 'NIBWP_VERSION', value: '2.0.0');
+define(constant_name: 'NIBWP_VERSION', value: '2.1.0');
 define(constant_name: 'NIBWP_MAX_EXECUTION_TIME', value: 30);
 define('NIBWP_PLUGIN_FILE', __FILE__);
 define('NIBWP_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -125,279 +125,12 @@ if (!function_exists('nibwp_license_server')) {
  * be premium-stripped here.
  */
 if (!function_exists('nibwp_render_pricing_grid')) {
+    /** What Pro adds and how to unlock it (includes/pro-offer.php); prices stay on nibwp.com. */
     function nibwp_render_pricing_grid(): void
     {
-        $entitlements = function_exists('nibwp_entitlements') ? nibwp_entitlements() : [];
-        $has_pro    = in_array('pro', $entitlements, true);
-        $has_bundle = $has_pro && in_array('skill:*', $entitlements, true);
-
-        // Bundle = top tier. No upgrade possible.
-        if ($has_bundle) {
-            return;
+        if (function_exists('nibwp_offer_hero')) {
+            nibwp_offer_hero();
         }
-
-        $pricing_url = nibwp_pricing_url();
-
-        // Per-tier price matrix [pro|bundle][yr|ltd][1|5|25|100].
-        $prices = [
-            // Yearly: user-defined per-tier rates (all end in 9 for price psychology).
-            // Lifetime: ~yearly × 2.5, rounded UP to nearest 9-ending integer.
-            'pro' => [
-                'yr'  => [1 => 49,  5 => 89,  25 => 119, 100 => 149],
-                'ltd' => [1 => 99,  5 => 179, 25 => 239, 100 => 299],
-            ],
-            'bundle' => [
-                'yr'  => [1 => 79,  5 => 149, 25 => 199, 100 => 249],
-                'ltd' => [1 => 179, 5 => 299, 25 => 399, 100 => 499],
-            ],
-        ];
-        $prices_json = wp_json_encode($prices);
-
-        $pro_features = [
-            __('26 premium integrations across 10 categories',                                                          'nibwp'),
-            __('Page builders — Elementor, Bricks, EtchWP, ACSS',                                                        'nibwp'),
-            __('Forms — Gravity / WPForms / Fluent Forms / Contact Form 7 / Ninja / Formidable & many others', 'nibwp'),
-            __('Custom fields & content types — ACF, JetEngine, Meta Box, Pods, ACPT, ASE',                              'nibwp'),
-            __('E-commerce & CRM — FluentCart, EDD, FluentCRM',                                                          'nibwp'),
-            __('LMS & memberships — LearnDash, LifterLMS, MemberPress',                                                  'nibwp'),
-            __('Community & events — BuddyPress, The Events Calendar, GiveWP',                                           'nibwp'),
-            __('Utilities — Redirection, TablePress, WPML, TranslatePress, WP Job Manager',                              'nibwp'),
-            __('Toolkits — Security, Notifications, Migration, Content Planner, SEO Advanced',                           'nibwp'),
-            __('Sandboxed PHP execution + file ops + full audit log',                                                    'nibwp'),
-        ];
-        $bundle_features = [
-            __('Everything in NIBWP Pro',                                 'nibwp'),
-            __('EtchWP Pro skill — image / HTML / Figma → components',    'nibwp'),
-            __('Bricks Pro skill — vision → Bricks + ACSS recipes',       'nibwp'),
-            __('Every future skill pack auto-unlocked',                   'nibwp'),
-            __('Curated AI playbooks for every integration',              'nibwp'),
-            __('Priority support + early access',                         'nibwp'),
-        ];
-        $check_svg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
-        ?>
-        <div class="nw-pricing"
-             data-prices='<?php echo esc_attr($prices_json); ?>'
-             data-period="yr"
-             data-sites="1">
-            <header class="nw-pricing__head">
-                <h2 class="nw-pricing__title">
-                    <?php echo $has_pro
-                        ? esc_html__('Upgrade to NIBWP Bundle', 'nibwp')
-                        : esc_html__('Choose your plan', 'nibwp'); ?>
-                </h2>
-                <p class="nw-pricing__sub">
-                    <?php echo $has_pro
-                        ? esc_html__('Unlock every skill — current and future — for a single price. Cancel anytime.', 'nibwp')
-                        : esc_html__('Per-site licensing, lifetime options, every integration future-proofed. Cancel anytime.', 'nibwp'); ?>
-                </p>
-
-                <div class="nw-pricing__controls">
-                    <div class="nw-pricing__seg" role="tablist" aria-label="<?php esc_attr_e('Billing period', 'nibwp'); ?>">
-                        <button type="button" class="nw-pricing__seg-btn is-on" data-period="yr" role="tab" aria-selected="true">
-                            <?php esc_html_e('Yearly', 'nibwp'); ?>
-                        </button>
-                        <button type="button" class="nw-pricing__seg-btn" data-period="ltd" role="tab" aria-selected="false">
-                            <?php esc_html_e('Lifetime', 'nibwp'); ?>
-                            <span class="nw-pricing__seg-chip"><?php esc_html_e('Pay once', 'nibwp'); ?></span>
-                        </button>
-                    </div>
-
-                    <div class="nw-pricing__sites" role="radiogroup" aria-label="<?php esc_attr_e('Sites', 'nibwp'); ?>">
-                        <span class="nw-pricing__sites-label"><?php esc_html_e('Sites', 'nibwp'); ?></span>
-                        <?php foreach ([1, 5, 25, 100] as $n): ?>
-                            <button type="button"
-                                    class="nw-pricing__sites-btn<?php echo $n === 1 ? ' is-on' : ''; ?>"
-                                    data-sites="<?php echo (int) $n; ?>"
-                                    role="radio"
-                                    aria-checked="<?php echo $n === 1 ? 'true' : 'false'; ?>">
-                                <?php echo (int) $n; ?>
-                            </button>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </header>
-
-            <div class="nw-pricing__grid<?php echo $has_pro ? ' is-single' : ''; ?>">
-                <?php if (!$has_pro): ?>
-                <article class="nw-plan" data-plan="pro">
-                    <header class="nw-plan__head">
-                        <span class="nw-plan__tier"><?php esc_html_e('NIBWP Pro', 'nibwp'); ?></span>
-                        <p class="nw-plan__pitch"><?php esc_html_e('Every premium integration + every toolkit. Single per-site license.', 'nibwp'); ?></p>
-                    </header>
-                    <div class="nw-plan__price">
-                        <span class="nw-plan__amt">&euro;<span data-price="pro">49</span></span>
-                        <span class="nw-plan__per"><span class="nw-plan__per-period" data-period-label-yr><?php esc_html_e('per year', 'nibwp'); ?></span><span class="nw-plan__per-period" data-period-label-ltd hidden><?php esc_html_e('one-time payment', 'nibwp'); ?></span><br><span class="nw-plan__per-sites"><span data-sites-label><?php
-                            /* translators: %d: number of sites a license covers */
-                            echo esc_html(sprintf(_n('%d site', '%d sites', 1, 'nibwp'), 1));
-                        ?></span></span></span>
-                    </div>
-                    <p class="nw-plan__per-site" data-plan-per-site="pro">
-                        <strong>&euro;<span data-per-site="pro">4.08</span></strong>
-                        <span class="nw-plan__per-site-label" data-per-site-label-yr><?php esc_html_e('per site / month', 'nibwp'); ?></span>
-                        <span class="nw-plan__per-site-label" data-per-site-label-ltd hidden><?php esc_html_e('per site, lifetime', 'nibwp'); ?></span>
-                        <span class="nw-plan__per-site-save" data-save="pro" hidden></span>
-                    </p>
-                    <ul class="nw-plan__features">
-                        <?php foreach ($pro_features as $feature): ?>
-                            <li><span class="nw-plan__check"><?php echo $check_svg; ?></span><?php echo esc_html($feature); ?></li>
-                        <?php endforeach; ?>
-                    </ul>
-                    <a class="nw-plan__cta" href="<?php echo esc_url(nibwp_item_url('pro')); ?>" target="_blank" rel="noopener">
-                        <?php esc_html_e('Get NIBWP Pro', 'nibwp'); ?>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                    </a>
-                    <p class="nw-plan__foot"><?php esc_html_e('15-day refund · No setup fee', 'nibwp'); ?></p>
-                </article>
-                <?php endif; ?>
-
-                <article class="nw-plan is-featured" data-plan="bundle">
-                    <span class="nw-plan__ribbon"><?php esc_html_e('★ Most popular', 'nibwp'); ?></span>
-                    <header class="nw-plan__head">
-                        <span class="nw-plan__tier"><?php esc_html_e('NIBWP Bundle', 'nibwp'); ?></span>
-                        <p class="nw-plan__pitch"><?php esc_html_e('Pro + every skill pack — current and future — under one license.', 'nibwp'); ?></p>
-                    </header>
-                    <div class="nw-plan__price">
-                        <span class="nw-plan__amt">&euro;<span data-price="bundle">79</span></span>
-                        <span class="nw-plan__per"><span class="nw-plan__per-period" data-period-label-yr><?php esc_html_e('per year', 'nibwp'); ?></span><span class="nw-plan__per-period" data-period-label-ltd hidden><?php esc_html_e('one-time payment', 'nibwp'); ?></span><br><span class="nw-plan__per-sites"><span data-sites-label><?php
-                            /* translators: %d: number of sites a license covers */
-                            echo esc_html(sprintf(_n('%d site', '%d sites', 1, 'nibwp'), 1));
-                        ?></span></span></span>
-                    </div>
-                    <p class="nw-plan__per-site is-featured" data-plan-per-site="bundle">
-                        <strong>&euro;<span data-per-site="bundle">6.58</span></strong>
-                        <span class="nw-plan__per-site-label" data-per-site-label-yr><?php esc_html_e('per site / month', 'nibwp'); ?></span>
-                        <span class="nw-plan__per-site-label" data-per-site-label-ltd hidden><?php esc_html_e('per site, lifetime', 'nibwp'); ?></span>
-                        <span class="nw-plan__per-site-save" data-save="bundle" hidden></span>
-                    </p>
-                    <ul class="nw-plan__features">
-                        <?php foreach ($bundle_features as $feature): ?>
-                            <li><span class="nw-plan__check is-gold"><?php echo $check_svg; ?></span><?php echo esc_html($feature); ?></li>
-                        <?php endforeach; ?>
-                    </ul>
-                    <a class="nw-plan__cta is-featured" href="<?php echo esc_url(nibwp_item_url('bundle')); ?>" target="_blank" rel="noopener">
-                        <?php $has_pro
-                            ? esc_html_e('Upgrade to Bundle', 'nibwp')
-                            : esc_html_e('Get the Bundle', 'nibwp'); ?>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                    </a>
-                    <p class="nw-plan__foot"><?php esc_html_e('15-day refund · Priority support', 'nibwp'); ?></p>
-                </article>
-            </div>
-
-            <ul class="nw-pricing__trust" aria-label="<?php esc_attr_e('Trust signals', 'nibwp'); ?>">
-                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <?php esc_html_e('Domain-locked licenses — your sites only', 'nibwp'); ?></li>
-                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> <?php esc_html_e('Instant activation', 'nibwp'); ?></li>
-                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg> <?php esc_html_e('Auto-updates from nibwp.com', 'nibwp'); ?></li>
-                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> <?php esc_html_e('Cancel anytime', 'nibwp'); ?></li>
-            </ul>
-        </div>
-
-        <?php
-        // Pricing CSS lives in assets/css/admin-pricing.css and is enqueued
-        // by includes/admin-styles.php on every NIBWP admin page. Nothing
-        // inline here — keeps view free of style noise.
-        ?>
-
-        <script>
-        (function(){
-            var root = document.currentScript ? document.currentScript.previousElementSibling : null;
-            // Find the most recently rendered pricing block.
-            var blocks = document.querySelectorAll('.nw-pricing:not([data-bound])');
-            blocks.forEach(function(box){
-                box.setAttribute('data-bound', '1');
-                var prices = {};
-                try { prices = JSON.parse(box.dataset.prices || '{}'); } catch(e){}
-                var period = 'yr';
-                var sites  = 1;
-                var nwPricingI18n = <?php echo wp_json_encode([
-                    /* translators: %d: discount percentage against the single-site price; %% is a literal percent sign */
-                    'save' => __('Save %d%%', 'nibwp'),
-                    /* translators: %d: number of sites a license covers */
-                    'sites' => nibwp_i18n_js_plural(_n_noop('%d site', '%d sites', 'nibwp')),
-                ]); ?>;
-                function plural(p, n) { return p.forms[p.index[n < 200 ? n : 100 + n % 100]].replace('%d', n); }
-                // Numbers follow the admin's language, not a fixed English format.
-                var locale = document.documentElement.lang || undefined;
-                function localeString(n, opts) {
-                    try { return n.toLocaleString(locale, opts); } catch (e) { return n.toLocaleString('en-US', opts); }
-                }
-
-                function fmt(n){
-                    // Up to 2 decimals when needed, else integer. Thin grouping.
-                    var rounded = Math.round(n * 100) / 100;
-                    return localeString(rounded, {
-                        minimumFractionDigits: rounded % 1 === 0 ? 0 : 2,
-                        maximumFractionDigits: 2
-                    });
-                }
-                function refresh(){
-                    box.querySelectorAll('[data-price]').forEach(function(el){
-                        var plan = el.dataset.price;
-                        var p = (prices[plan] || {})[period] || {};
-                        var v = p[sites];
-                        if (typeof v === 'number') el.textContent = localeString(v);
-                    });
-
-                    // Per-site rate.
-                    //   yearly  → price / sites / 12  ("per site / month")
-                    //   lifetime → price / sites      ("per site, lifetime")
-                    box.querySelectorAll('[data-per-site]').forEach(function(el){
-                        var plan = el.dataset.perSite;
-                        var p = (prices[plan] || {})[period] || {};
-                        var total = p[sites] || 0;
-                        var base1 = (prices[plan] || {})[period] && (prices[plan])[period][1] || total;
-                        var perSite = period === 'yr' ? (total / sites / 12) : (total / sites);
-                        var base    = period === 'yr' ? (base1 / 12)        : base1;
-                        el.textContent = fmt(perSite);
-
-                        // Save badge — discount vs 1-site rate.
-                        var save = Math.round((1 - perSite / base) * 100);
-                        var badge = box.querySelector('[data-save="' + plan + '"]');
-                        if (badge) {
-                            if (save > 0 && sites > 1) {
-                                badge.textContent = nwPricingI18n.save.replace('%d', save).replace('%%', '%');
-                                badge.hidden = false;
-                            } else {
-                                badge.hidden = true;
-                                badge.textContent = '';
-                            }
-                        }
-                    });
-
-                    box.querySelectorAll('[data-sites-label]').forEach(function(el){ el.textContent = plural(nwPricingI18n.sites, sites); });
-                    box.querySelectorAll('[data-period-label-yr]').forEach(function(el){ el.hidden = (period !== 'yr'); });
-                    box.querySelectorAll('[data-period-label-ltd]').forEach(function(el){ el.hidden = (period !== 'ltd'); });
-                    box.querySelectorAll('[data-per-site-label-yr]').forEach(function(el){ el.hidden = (period !== 'yr'); });
-                    box.querySelectorAll('[data-per-site-label-ltd]').forEach(function(el){ el.hidden = (period !== 'ltd'); });
-                }
-                refresh();
-
-                box.querySelectorAll('.nw-pricing__seg-btn').forEach(function(btn){
-                    btn.addEventListener('click', function(){
-                        period = btn.dataset.period;
-                        box.querySelectorAll('.nw-pricing__seg-btn').forEach(function(b){
-                            var on = (b === btn);
-                            b.classList.toggle('is-on', on);
-                            b.setAttribute('aria-selected', on ? 'true' : 'false');
-                        });
-                        refresh();
-                    });
-                });
-                box.querySelectorAll('.nw-pricing__sites-btn').forEach(function(btn){
-                    btn.addEventListener('click', function(){
-                        sites = parseInt(btn.dataset.sites, 10) || 1;
-                        box.querySelectorAll('.nw-pricing__sites-btn').forEach(function(b){
-                            var on = (b === btn);
-                            b.classList.toggle('is-on', on);
-                            b.setAttribute('aria-checked', on ? 'true' : 'false');
-                        });
-                        refresh();
-                    });
-                });
-            });
-        })();
-        </script>
-        <?php
     }
 }
 
@@ -537,6 +270,30 @@ function nibwp_render_mcp_dependency_notice(): void
 }
 
 /**
+ * While AI tools are off, the MCP address says so (503) instead of "no route".
+ */
+function nibwp_register_switched_off_endpoint(): void
+{
+    if (nibwp_is_enabled() || nibwp_get_mcp_dependency_error() !== null) {
+        return;
+    }
+    $message = nibwp_is_domain_mismatch()
+        ? __('NibWP AI tools are switched off on this site because its address changed. The site owner can switch them back on in wp-admin → NibWP → Connect.', 'nibwp')
+        : __('NibWP AI tools are switched off on this site. The site owner can switch them on in wp-admin → NibWP → Connect, then connect again.', 'nibwp');
+    $routes = rest_get_server()->get_routes();
+    foreach (['nibwp', 'mcp-adapter-default-server'] as $route_slug) {
+        if (array_key_exists('/mcp/' . $route_slug, $routes)) {
+            continue;
+        }
+        register_rest_route('mcp', '/' . $route_slug, [
+            'methods' => WP_REST_Server::ALLMETHODS,
+            'callback' => static fn() => new WP_Error('nibwp_ai_off', $message, ['status' => 503]),
+            'permission_callback' => '__return_true',
+        ]);
+    }
+}
+
+/**
  * Return a clear REST error at the MCP endpoint when the adapter cannot register its own route.
  */
 function nibwp_register_missing_mcp_endpoint(): void
@@ -657,6 +414,7 @@ foreach ([
 unset($nibwp_optional_paid_file);
 require_once __DIR__ . '/includes/updater.php';
 require_once __DIR__ . '/includes/free-pro-notice.php';
+require_once __DIR__ . '/includes/pro-offer.php';
 require_once __DIR__ . '/includes/admin-page.php';
 require_once __DIR__ . '/includes/connect-page.php';
 require_once __DIR__ . '/includes/connect-flow.php';
@@ -665,6 +423,16 @@ require_once __DIR__ . '/includes/upload-link.php';
 require_once __DIR__ . '/includes/integrations-page.php';
 require_once __DIR__ . '/includes/memory-page.php';
 require_once __DIR__ . '/includes/how-to-page.php';
+require_once __DIR__ . '/includes/history/history-redact.php';
+require_once __DIR__ . '/includes/history/history-store.php';
+require_once __DIR__ . '/includes/history/history-recorder.php';
+require_once __DIR__ . '/includes/history/history-protect.php';
+require_once __DIR__ . '/includes/history/history-describe.php';
+require_once __DIR__ . '/includes/history/history-undo.php';
+require_once __DIR__ . '/includes/history/history-bin.php';
+require_once __DIR__ . '/includes/history/history-page.php';
+require_once __DIR__ . '/includes/history/history-rest.php';
+require_once __DIR__ . '/includes/history/history-adminbar.php';
 require_once __DIR__ . '/includes/audit-log.php';
 require_once __DIR__ . '/includes/agent-guardrails.php';
 require_once __DIR__ . '/includes/settings-page.php';
@@ -750,7 +518,7 @@ add_filter('admin_body_class', static function (string $classes): string {
 /** Slugs of NIBWP's own admin pages (shared by the body-class + notice-hoist hooks). */
 function nibwp_admin_page_slugs(): array
 {
-    return ['nibwp-dashboard', 'nibwp-how-to', 'nibwp-connect', 'nibwp', 'nibwp-sandbox', 'nibwp-integrations', 'nibwp-workflows', 'nibwp-memory', 'nibwp-audit-log', 'nibwp-affiliate', 'nibwp-settings', 'nibwp-skills', 'nibwp-license', 'nibwp-status', 'nibwp-user-access'];
+    return ['nibwp-dashboard', 'nibwp-how-to', 'nibwp-connect', 'nibwp', 'nibwp-sandbox', 'nibwp-integrations', 'nibwp-workflows', 'nibwp-memory', 'nibwp-history', 'nibwp-affiliate', 'nibwp-settings', 'nibwp-skills', 'nibwp-license', 'nibwp-status', 'nibwp-user-access'];
 }
 
 /**
@@ -822,16 +590,17 @@ register_activation_hook(__FILE__, static function () {
     }
 });
 
-// Schedule daily audit log cleanup.
+// Daily History prune. The event keeps its old name so existing sites don't
+// end up with two; it used to delete every log row after 30 days, which would
+// wipe History's trail, so it now runs History's own retention.
 add_action('init', static function () {
     if (!wp_next_scheduled('nibwp_audit_log_daily_cleanup')) {
         wp_schedule_event(time(), 'daily', 'nibwp_audit_log_daily_cleanup');
     }
 });
 add_action('nibwp_audit_log_daily_cleanup', static function () {
-    if (function_exists('nibwp_audit_log_cleanup')) {
-        $retention = (int) get_option('nibwp_audit_log_retention', 30);
-        nibwp_audit_log_cleanup($retention);
+    if (function_exists('nibwp_history_prune')) {
+        nibwp_history_prune();
     }
 });
 
@@ -946,6 +715,16 @@ add_action('admin_menu', static function () {
             menu_slug: 'nibwp-workflows',
             callback: 'nibwp_render_workflows_page',
         );
+    } elseif (function_exists('nibwp_render_workflows_teaser')) {
+        // Copies without Workflows (Free) show what it is, with the Pro offer.
+        add_submenu_page(
+            $nibwp_parent('nibwp-workflows'),
+            __('Workflows', 'nibwp'),
+            __('Workflows', 'nibwp') . ' <span style="margin-inline-start:4px;padding:0 5px;border-radius:4px;background:#d97706;color:#fff;font-size:9px;font-weight:700;vertical-align:1px;">PRO</span>',
+            'manage_options',
+            'nibwp-workflows',
+            'nibwp_render_workflows_teaser'
+        );
     }
 
     // Jobs — the outcome-first surface. Tell NIBWP what you want done (a job),
@@ -1008,14 +787,14 @@ add_action('admin_menu', static function () {
         callback: 'nibwp_render_memory_page',
     );
 
-    // Audit Log.
+    // History (was the Audit Log; the old address redirects, see history-page.php).
     add_submenu_page(
-        parent_slug: $nibwp_parent('nibwp-audit-log'),
-        page_title: __('Audit Log', 'nibwp'),
-        menu_title: __('Audit Log', 'nibwp'),
+        parent_slug: $nibwp_parent('nibwp-history'),
+        page_title: __('History', 'nibwp'),
+        menu_title: __('History', 'nibwp'),
         capability: 'manage_options',
-        menu_slug: 'nibwp-audit-log',
-        callback: 'nibwp_render_audit_log_page',
+        menu_slug: 'nibwp-history',
+        callback: 'nibwp_render_history_page',
     );
 
     // Sandbox.
@@ -1167,7 +946,7 @@ if (!function_exists('nibwp_render_license_page')) {
                     <p class="nibwp-license-hero__hint">
                         <?php esc_html_e('Don\'t have a license yet?', 'nibwp'); ?>
                         <a href="<?php echo esc_url($pricing_url); ?>" target="_blank" rel="noopener">
-                            <?php esc_html_e('Get NIBWP Pro from €49/yr', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
+                            <?php esc_html_e('Unlock NibWP Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
                         </a>
                     </p>
                 </div>
@@ -1205,6 +984,13 @@ if (!function_exists('nibwp_render_license_page')) {
 // @nibwp:premium-end
 
 $is_enabled = nibwp_is_enabled();
+
+// Switched off (or the site moved): answer at the MCP address with what to do,
+// instead of WordPress's bare "no route", which tells a connecting assistant
+// and its user nothing.
+if (!$is_enabled) {
+    add_action('rest_api_init', 'nibwp_register_switched_off_endpoint', 99);
+}
 
 if (!$is_enabled && nibwp_is_domain_mismatch()) {
     add_action('admin_notices', static function () {
@@ -1746,6 +1532,7 @@ if ($is_enabled) {
         require_once $dir . 'skill-preflight.php';
         require_once $dir . 'multi-execute.php';
         require_once $dir . 'read-audit-log.php';
+        require_once $dir . 'history.php';
 
         // Memory — Free, always available.
         require_once $dir . 'memory.php';
@@ -1762,6 +1549,8 @@ if ($is_enabled) {
 
         // WordPress core abilities (posts/terms/users/media/options/menus CRUD) — Free.
         require_once $dir . 'wordpress-core.php';
+        // Plugins, themes and updates — Free.
+        require_once $dir . 'wordpress-extensions.php';
 
         // WooCommerce — only third-party integration that ships in Free.
         if (

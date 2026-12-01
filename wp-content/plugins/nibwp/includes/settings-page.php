@@ -48,18 +48,6 @@ function nibwp_handle_settings_save(): ?bool
         : 0;
     update_option('nibwp_max_title_length', $max_title_length);
 
-    // Audit Log settings.
-    $audit_enabled = !empty($_POST['nibwp_audit_log_enabled']);
-    update_option('nibwp_audit_log_enabled', $audit_enabled);
-
-    $audit_retention = isset($_POST['nibwp_audit_log_retention'])
-        ? absint($_POST['nibwp_audit_log_retention'])
-        : 30;
-    if ($audit_retention < 1) {
-        $audit_retention = 1;
-    }
-    update_option('nibwp_audit_log_retention', $audit_retention);
-
     // Notifications.
     update_option('nibwp_update_email_enabled', !empty($_POST['nibwp_update_email_enabled']));
 
@@ -68,14 +56,6 @@ function nibwp_handle_settings_save(): ?bool
         ? array_map('sanitize_text_field', $_POST['nibwp_disabled_tools'])
         : [];
     update_option('nibwp_disabled_tools', $disabled_tools);
-
-    // Handle inline audit cleanup.
-    if (!empty($_POST['nibwp_settings_cleanup'])) {
-        $retention = (int) get_option('nibwp_audit_log_retention', 30);
-        if (function_exists('nibwp_audit_log_cleanup')) {
-            nibwp_audit_log_cleanup($retention);
-        }
-    }
 
     return true;
 }
@@ -96,8 +76,6 @@ function nibwp_render_settings_page_view(): void
     $ip_whitelist = (string) get_option('nibwp_ip_whitelist', '');
     $force_draft = (bool) get_option('nibwp_force_draft', false);
     $max_title_length = (int) get_option('nibwp_max_title_length', 0);
-    $audit_enabled = (bool) get_option('nibwp_audit_log_enabled', true);
-    $audit_retention = (int) get_option('nibwp_audit_log_retention', 30);
     $update_email = (bool) get_option('nibwp_update_email_enabled', false);
     $update_email_to = (string) apply_filters('nibwp_update_email_recipient', (string) get_option('admin_email'));
     $disabled_tools = get_option('nibwp_disabled_tools', []);
@@ -122,7 +100,7 @@ function nibwp_render_settings_page_view(): void
         <div class="nibwp-page-header">
             <div>
                 <h1><?php esc_html_e('Settings', 'nibwp'); ?></h1>
-                <p class="nibwp-subtitle"><?php esc_html_e('Configure security, content safety, and audit logging for MCP tool calls.', 'nibwp'); ?></p>
+                <p class="nibwp-subtitle"><?php esc_html_e('Configure security and content safety for what AI tools can do.', 'nibwp'); ?></p>
             </div>
         </div>
 
@@ -199,47 +177,6 @@ function nibwp_render_settings_page_view(): void
                 </div>
             </div>
 
-            <!-- Audit Log Section -->
-            <h2 class="nibwp-section-title"><?php esc_html_e('Audit Log', 'nibwp'); ?></h2>
-            <div class="nibwp-settings-card">
-                <div class="nibwp-settings-row">
-                    <div class="nibwp-settings-label">
-                        <label for="nibwp-audit-enabled"><?php esc_html_e('Enable Logging', 'nibwp'); ?></label>
-                        <span class="nw-tooltip" data-tip="<?php esc_attr_e('Records every MCP tool call with arguments, result, timing, user, and IP. Essential for debugging and security auditing.', 'nibwp'); ?>">?</span>
-                    </div>
-                    <div class="nibwp-settings-field">
-                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                            <input type="checkbox" id="nibwp-audit-enabled" name="nibwp_audit_log_enabled" value="1"
-                                   <?php checked($audit_enabled); ?> />
-                            <?php esc_html_e('Record every MCP tool call in the audit log', 'nibwp'); ?>
-                        </label>
-                        <p class="description"><?php esc_html_e('When enabled, every MCP tool call is recorded with its arguments, result status, execution time, user, and IP address. Useful for debugging and security review.', 'nibwp'); ?></p>
-                    </div>
-                </div>
-                <div class="nibwp-settings-row">
-                    <div class="nibwp-settings-label">
-                        <label for="nibwp-audit-retention"><?php esc_html_e('Log Retention', 'nibwp'); ?></label>
-                        <span class="nw-tooltip" data-tip="<?php esc_attr_e('Entries older than this are automatically deleted by a daily cron job. Balance between storage and audit trail needs.', 'nibwp'); ?>">?</span>
-                    </div>
-                    <div class="nibwp-settings-field">
-                        <input type="number" id="nibwp-audit-retention" name="nibwp_audit_log_retention"
-                               value="<?php echo esc_attr((string) $audit_retention); ?>" min="1" max="365" />
-                        <span><?php esc_html_e('days', 'nibwp'); ?></span>
-                        <p class="description"><?php esc_html_e('Number of days to keep audit log entries before automatic cleanup. Older entries are deleted during scheduled maintenance.', 'nibwp'); ?></p>
-                    </div>
-                </div>
-                <div class="nibwp-settings-row">
-                    <div class="nibwp-settings-label"><?php esc_html_e('Manual Cleanup', 'nibwp'); ?></div>
-                    <div class="nibwp-settings-field">
-                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                            <input type="checkbox" name="nibwp_settings_cleanup" value="1" />
-                            <?php esc_html_e('Also run cleanup now when saving', 'nibwp'); ?>
-                        </label>
-                        <p class="description"><?php esc_html_e('Check this box and save to immediately delete log entries older than the retention period above.', 'nibwp'); ?></p>
-                    </div>
-                </div>
-            </div>
-
             <!-- Notifications Section -->
             <h2 class="nibwp-section-title"><?php esc_html_e('Notifications', 'nibwp'); ?></h2>
             <div class="nibwp-settings-card">
@@ -288,9 +225,14 @@ function nibwp_render_settings_page_view(): void
                 <?php if ($available_tools === []): ?>
                     <p style="color:#646970; font-style:italic;"><?php esc_html_e('No tools available. Enable AI Abilities and activate integrations to see available tools here.', 'nibwp'); ?></p>
                 <?php else: ?>
+                    <input type="search" id="nibwp-tool-search" class="nibwp-search-input nibwp-tool-search"
+                           placeholder="<?php esc_attr_e('Search tools...', 'nibwp'); ?>"
+                           aria-label="<?php esc_attr_e('Search tools...', 'nibwp'); ?>"
+                           aria-controls="nibwp-tool-checklist" autocomplete="off" spellcheck="false" />
                     <div class="nibwp-tool-checklist" id="nibwp-tool-checklist">
+                        <p class="nibwp-tool-empty" hidden><?php esc_html_e('No tools match your search.', 'nibwp'); ?></p>
                         <?php foreach ($available_tools as $tool_name): ?>
-                            <label>
+                            <label data-tool="<?php echo esc_attr(strtolower($tool_name)); ?>">
                                 <input type="checkbox" name="nibwp_disabled_tools[]"
                                        value="<?php echo esc_attr($tool_name); ?>"
                                        <?php checked(in_array($tool_name, $disabled_tools, true)); ?> />
@@ -303,25 +245,54 @@ function nibwp_render_settings_page_view(): void
                         var btn = document.getElementById('nibwp-disabled-tools-toggle');
                         var list = document.getElementById('nibwp-tool-checklist');
                         if (!btn || !list) return;
-                        var boxes = list.querySelectorAll('input[type="checkbox"]');
+                        var search = document.getElementById('nibwp-tool-search');
+                        var empty = list.querySelector('.nibwp-tool-empty');
+                        var rows = list.querySelectorAll('label[data-tool]');
                         var labels = { enable: btn.dataset.labelEnable, disable: btn.dataset.labelDisable };
 
+                        function visibleBoxes() {
+                            var out = [];
+                            for (var i = 0; i < rows.length; i++) {
+                                if (!rows[i].hidden) out.push(rows[i].querySelector('input'));
+                            }
+                            return out;
+                        }
+
                         function refresh() {
-                            var allChecked = true;
+                            var boxes = visibleBoxes();
+                            var allChecked = boxes.length > 0;
                             for (var i = 0; i < boxes.length; i++) {
                                 if (!boxes[i].checked) { allChecked = false; break; }
                             }
                             btn.textContent = allChecked ? labels.enable : labels.disable;
+                            btn.disabled = boxes.length === 0;
+                        }
+
+                        function filter() {
+                            var terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+                            var shown = 0;
+                            for (var i = 0; i < rows.length; i++) {
+                                var name = rows[i].dataset.tool;
+                                var hit = terms.every(function (t) { return name.indexOf(t) !== -1; });
+                                rows[i].hidden = !hit;
+                                if (hit) shown++;
+                            }
+                            empty.hidden = shown > 0;
+                            refresh();
                         }
 
                         btn.addEventListener('click', function () {
-                            var target = btn.textContent.trim() === labels.enable ? false : true;
+                            var target = btn.textContent.trim() !== labels.enable;
+                            var boxes = visibleBoxes();
                             for (var i = 0; i < boxes.length; i++) { boxes[i].checked = target; }
                             refresh();
                         });
-                        for (var i = 0; i < boxes.length; i++) {
-                            boxes[i].addEventListener('change', refresh);
-                        }
+                        list.addEventListener('change', refresh);
+                        search.addEventListener('input', filter);
+                        search.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter') e.preventDefault();
+                            if (e.key === 'Escape' && search.value) { search.value = ''; filter(); }
+                        });
                         refresh();
                     })();
                     </script>

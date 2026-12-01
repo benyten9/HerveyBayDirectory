@@ -156,7 +156,7 @@ function nibwp_render_workflows_page(): void
             </div>
             <div class="nw-page-search-wrap">
                 <?php if ($locked): ?>
-                    <a class="button button-primary" href="<?php echo esc_url(function_exists('nibwp_item_url') ? nibwp_item_url('pro') : 'https://nibwp.com/item/pro'); ?>" target="_blank" rel="noopener"><?php esc_html_e('Unlock with Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
+                    <a class="button button-primary" href="<?php echo esc_url(defined('NIBWP_OFFER_PRICING_URL') ? NIBWP_OFFER_PRICING_URL : 'https://nibwp.com/pricing/'); ?>" target="_blank" rel="noopener" data-nibwp-offer="<?php esc_attr_e('Workflows', 'nibwp'); ?>"><?php esc_html_e('Unlock with Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
                 <?php else: ?>
                     <div class="nw-tier-filter" role="group" aria-label="<?php esc_attr_e('Filter by state', 'nibwp'); ?>">
                         <button type="button" class="nw-tier-pill is-active" data-filter="all"><?php esc_html_e('All', 'nibwp'); ?></button>
@@ -246,8 +246,7 @@ function nibwp_render_workflows_page(): void
                     </ul>
                 </div>
                 <div class="nw-wf-banner__cta">
-                    <a class="button button-primary button-hero" href="<?php echo esc_url(function_exists('nibwp_item_url') ? nibwp_item_url('pro') : 'https://nibwp.com/item/pro'); ?>" target="_blank" rel="noopener"><?php esc_html_e('Get Pro — €49/yr', 'nibwp'); ?></a>
-                    <a class="button" href="<?php echo esc_url(function_exists('nibwp_item_url') ? nibwp_item_url('bundle') : 'https://nibwp.com/item/bundle'); ?>" target="_blank" rel="noopener"><?php esc_html_e('Get the Bundle', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
+                    <a class="button button-primary button-hero" href="<?php echo esc_url(defined('NIBWP_OFFER_PRICING_URL') ? NIBWP_OFFER_PRICING_URL : 'https://nibwp.com/pricing/'); ?>" target="_blank" rel="noopener" data-nibwp-offer="<?php esc_attr_e('Workflows', 'nibwp'); ?>"><?php esc_html_e('Unlock with Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
                     <span class="nw-wf-banner__note"><?php esc_html_e('Unlocks editing, pinning, sharing & AI-authored workflows.', 'nibwp'); ?></span>
                 </div>
             </div>
@@ -1069,7 +1068,7 @@ function nibwp_render_workflow_locked_grid(): void
                         <?php esc_html_e('Pro feature', 'nibwp'); ?>
                     </span>
                     <span class="nw-wf-card__actions">
-                        <a href="<?php echo esc_url(function_exists('nibwp_item_url') ? nibwp_item_url('pro') : 'https://nibwp.com/item/pro'); ?>" target="_blank" rel="noopener"><?php esc_html_e('Unlock', 'nibwp'); ?></a>
+                        <a href="<?php echo esc_url(defined('NIBWP_OFFER_PRICING_URL') ? NIBWP_OFFER_PRICING_URL : 'https://nibwp.com/pricing/'); ?>" target="_blank" rel="noopener" data-nibwp-offer="<?php esc_attr_e('Workflows', 'nibwp'); ?>"><?php esc_html_e('Unlock', 'nibwp'); ?></a>
                     </span>
                 </div>
             </div>
@@ -1087,7 +1086,7 @@ function nibwp_render_workflows_upsell(): void
         <p style="max-width:560px;margin:0 auto 18px;color:var(--nw-text-muted);">
             <?php esc_html_e('Save reusable operating playbooks — rules, process, and standards your AI follows strictly. Ships with fine-tuned starters (Bricks+ACF, Etch+ACSS, SEO, audits, safe-changes, contact forms). Your AI can create and update them too.', 'nibwp'); ?>
         </p>
-        <a class="button button-primary button-hero" href="https://nibwp.com/pricing" target="_blank" rel="noopener"><?php esc_html_e('Unlock with Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
+        <a class="button button-primary button-hero" href="<?php echo esc_url(defined('NIBWP_OFFER_PRICING_URL') ? NIBWP_OFFER_PRICING_URL : 'https://nibwp.com/pricing/'); ?>" target="_blank" rel="noopener" data-nibwp-offer="<?php esc_attr_e('Workflows', 'nibwp'); ?>"><?php esc_html_e('Unlock with Pro', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span></a>
     </div>
     <?php
 }

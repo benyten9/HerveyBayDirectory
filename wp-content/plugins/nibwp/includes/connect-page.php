@@ -53,43 +53,19 @@ function nibwp_render_enable_toggle(): void
         ? nibwp_get_mcp_dependency_error()
         : null;
     $toggle_disabled = $dependency_error !== null && !$enabled;
-    $submit_attributes = $toggle_disabled ? ['disabled' => 'disabled'] : [];
     $looks_production = nibwp_looks_like_production();
     ?>
-    <h2 class="nibwp-step-heading">
-        <span class="nibwp-step-badge">1</span>
-        <?php esc_html_e('Enable AI Abilities', 'nibwp'); ?>
-        <span class="nw-tooltip" data-tip="<?php esc_attr_e('Activates the MCP server endpoint so AI agents (Claude, ChatGPT, Cursor, etc.) can connect and control WordPress.', 'nibwp'); ?>">?</span>
-    </h2>
-    <form method="post" action="" id="nibwp-settings-form" style="margin: 16px 0 0;">
+    <?php // One switch that saves itself. Turning it on still goes through the
+          // confirmation below; turning it off just saves. ?>
+    <form method="post" action="" id="nibwp-settings-form" class="nw-cx-switchform">
         <?php wp_nonce_field('nibwp_settings'); ?>
-        <label style="display:flex; align-items:center; gap:10px; font-size:16px; font-weight:600; color:var(--nw-text); margin:0 0 12px;">
-            <input type="checkbox" name="nibwp_ai_abilities_enabled" value="1" id="nibwp-enable-checkbox" <?php checked(
-                checked: $enabled,
-                current: true,
-            ); ?> <?php disabled($toggle_disabled); ?> />
-            <span><?php esc_html_e('Turn on AI Abilities for this site', 'nibwp'); ?></span>
+        <label class="nw-switch">
+            <input type="checkbox" role="switch" name="nibwp_ai_abilities_enabled" value="1" id="nibwp-enable-checkbox"
+                   <?php echo $enabled ? 'checked' : ''; ?> <?php echo $toggle_disabled ? 'disabled' : ''; ?> />
+            <span class="nw-switch__track" aria-hidden="true"></span>
+            <span class="screen-reader-text"><?php esc_html_e('AI abilities', 'nibwp'); ?></span>
         </label>
-        <p class="description" style="margin:0 0 8px;">
-            <strong style="color:#d63638;"><?php esc_html_e('Security note:', 'nibwp'); ?></strong>
-            <?php esc_html_e(
-                'When enabled, AI agents can execute PHP code and perform filesystem operations on this site. Always keep backups.',
-                'nibwp',
-            ); ?>
-        </p>
-        <p class="description" style="margin:0 0 14px;">
-            <?php esc_html_e(
-                'Use NIBWP with a capable AI model and set your client to ask for confirmation before every action. Read what the agent is about to do before approving.',
-                'nibwp',
-            ); ?>
-        </p>
-        <?php submit_button(
-            text: __('Save Settings', 'nibwp'),
-            type: 'primary',
-            name: 'nibwp_submit',
-            wrap: false,
-            other_attributes: $submit_attributes,
-        ); ?>
+        <noscript><button type="submit" class="nibwp-btn-ghost"><?php esc_html_e('Save', 'nibwp'); ?></button></noscript>
     </form>
     <!-- Custom styled confirm modal (replaces native confirm()) -->
     <div class="nw-confirm" id="nw-enable-confirm" role="dialog" aria-modal="true" aria-hidden="true">
@@ -157,6 +133,9 @@ function nibwp_render_enable_toggle(): void
             e.preventDefault();
             open();
         });
+        cb.addEventListener('change', function () {
+            if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+        });
         btnYes.addEventListener('click', function () {
             confirmed = true;
             close();
@@ -180,10 +159,12 @@ function nibwp_render_enable_toggle(): void
             }
             form.submit();
         });
-        btnNo.addEventListener('click', close);
-        backdrop.addEventListener('click', close);
+        // Backing out of the confirmation leaves the switch where it was.
+        function cancel() { cb.checked = cb.defaultChecked; close(); }
+        btnNo.addEventListener('click', cancel);
+        backdrop.addEventListener('click', cancel);
         document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
+            if (e.key === 'Escape' && modal.classList.contains('is-open')) cancel();
         });
     })();
     </script>
@@ -337,6 +318,11 @@ function nibwp_handle_create_password()
         return $result;
     }
 
+    // Remember which tool the key is for, so the connections list can say so
+    // and the last step can watch this exact key for its first request.
+    $client = isset($_POST['nibwp_connect_client']) ? sanitize_key(wp_unslash((string) $_POST['nibwp_connect_client'])) : '';
+    nibwp_connect_remember_key((string) $result[1]['uuid'], $client);
+
     // $result[0] is the plaintext password.
     return $result[0];
 }
@@ -365,7 +351,9 @@ function nibwp_handle_revoke_password(): void
     $user_id = get_current_user_id();
     WP_Application_Passwords::delete_application_password($user_id, $uuid);
 
-    wp_safe_redirect(admin_url('admin.php?page=nibwp-connect&nibwp_result=revoked'));
+    // Back to the tab the key was switched off from.
+    $tab = ($_POST['nibwp_tab'] ?? '') === 'connections' ? '&nibwp_tab=connections' : '';
+    wp_safe_redirect(admin_url('admin.php?page=nibwp-connect&nibwp_result=revoked' . $tab));
     exit();
 }
 
@@ -381,48 +369,6 @@ function nibwp_get_mcp_passwords(): array
     return array_values(array_filter($all, static fn($item) => str_starts_with($item['name'], 'NIBWP')));
 }
 
-/**
- * Render a single password row for the passwords table.
- *
- * @param array<string, mixed> $pw        Password item from WP_Application_Passwords.
- * @param string               $dt_format Date/time format string.
- */
-function nibwp_render_password_row(array $pw, string $dt_format): void
-{
-    $uuid = (string) ($pw['uuid'] ?? '');
-    $name = (string) ($pw['name'] ?? '');
-    $created_date = ($pw['created'] ?? null) !== null ? wp_date($dt_format, (int) $pw['created']) : false;
-    $created = $created_date !== false ? $created_date : __('Unknown', 'nibwp');
-    $last_used_date = ($pw['last_used'] ?? null) !== null ? wp_date($dt_format, (int) $pw['last_used']) : false;
-    $last_used = $last_used_date !== false ? $last_used_date : __('Never', 'nibwp');
-    $revoke_nonce = (string) wp_create_nonce('nibwp_revoke_password_' . $uuid);
-    ?>
-    <tr>
-        <td><strong><?php echo esc_html($name); ?></strong></td>
-        <td><?php echo esc_html($created); ?></td>
-        <td><?php echo esc_html($last_used); ?></td>
-        <td>
-            <form method="post" style="margin:0;" onsubmit="return confirm('<?php echo
-                esc_js(__('Revoke this password? Any clients using it will lose access.', 'nibwp'))
-            ; ?>');">
-                <input type="hidden" name="nibwp_revoke_uuid" value="<?php echo esc_attr($uuid); ?>" />
-                <input type="hidden" name="_wpnonce" value="<?php echo esc_attr($revoke_nonce); ?>" />
-                <button type="submit" name="nibwp_revoke_password" class="button button-small nibwp-revoke-btn">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-1px;margin-inline-end:4px;"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
-                    <?php esc_html_e('Revoke', 'nibwp'); ?>
-                </button>
-            </form>
-        </td>
-    </tr>
-    <?php
-}
-
-/**
- * Render the "Step 2 — Application Password" card.
- *
- * Just the generate button (with a collapsible name input) and a success notice after generation.
- * The list of existing passwords lives in the separate manage section at the bottom of the page.
- */
 /**
  * "How it works" — the four steps in plain words, in a dialog.
  *
@@ -513,253 +459,6 @@ function nibwp_render_how_it_works_dialog(): void
     <?php
 }
 
-function nibwp_render_password_step(
-    ?string $new_password,
-    ?string $existing_password = null,
-    ?WP_Error $existing_error = null,
-): void {
-    $pw_status = nibwp_app_passwords_status();
-    $existing_section_open = $existing_password !== null || $existing_error !== null;
-    ?>
-    <?php // The step above already names this method, so this only has to say
-          // what the button is about to do. ?>
-    <p class="nw-pw__lead">
-        <?php esc_html_e(
-            'Create a key for your AI client to sign in with. It drops straight into the connection text below.',
-            'nibwp',
-        ); ?>
-    </p>
-
-    <?php if (!$pw_status['available']): ?>
-        <div class="notice notice-error inline nibwp-apppass" style="margin:12px 0 16px;">
-            <style>
-                .nibwp-apppass__wrap { flex: 1 1 auto; min-width: 0; }
-                .nibwp-apppass__msg { margin: 0; }
-                .nibwp-apppass-why { margin: 6px 0 0; }
-                .nibwp-apppass-why > summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #2271b1; font-weight: 600; list-style: none; }
-                .nibwp-apppass-why > summary::-webkit-details-marker { display: none; }
-                .nibwp-apppass-why > summary::after { content: "\25be"; font-size: 11px; line-height: 1; }
-                .nibwp-apppass-why[open] > summary::after { content: "\25b4"; }
-                .nibwp-apppass-why > summary:hover { text-decoration: underline; }
-                .nibwp-apppass-why[open] .nibwp-apppass__on-closed { display: none; }
-                .nibwp-apppass-why:not([open]) .nibwp-apppass__on-open { display: none; }
-                .nibwp-apppass-why[open] { display: flex; flex-direction: column; }
-                .nibwp-apppass-why[open] > summary { order: 2; margin-top: 8px; }
-                .nibwp-apppass__body { margin: 10px 0 0; font-weight: 400; }
-                .nibwp-apppass__body p { margin: 0 0 8px; }
-                .nibwp-apppass__body p:last-child { margin-bottom: 0; }
-                .nibwp-apppass__body ul { margin: 4px 0 8px; padding-inline-start: 20px; list-style: disc outside; }
-                .nibwp-apppass__body li { margin: 0 0 4px; padding-inline-start: 2px; }
-                .nibwp-apppass__body pre { background: #f6f7f7; border: 1px solid #c3c4c7; padding: 8px 12px; margin: 6px 0 8px; font-size: 13px; border-radius: 3px; }
-            </style>
-            <div class="nibwp-apppass__wrap">
-            <p class="nibwp-apppass__msg"><strong><?php echo esc_html($pw_status['message']); ?></strong></p>
-            <details class="nibwp-apppass-why">
-                <summary>
-                    <span class="nibwp-apppass__on-closed"><?php esc_html_e('Why is this happening?', 'nibwp'); ?></span>
-                    <span class="nibwp-apppass__on-open"><?php esc_html_e('Show less', 'nibwp'); ?></span>
-                </summary>
-                <div class="nibwp-apppass__body">
-                    <?php if ($pw_status['reason'] === 'unsupported'): ?>
-                        <?php if (nibwp_likely_local_http()): ?>
-                            <p><?php esc_html_e(
-                                'This site is on a local hostname over HTTP. Add this line to your wp-config.php (above the "/* That\'s all" comment), then reload:',
-                                'nibwp',
-                            ); ?></p>
-                            <pre>define('WP_ENVIRONMENT_TYPE', 'local');</pre>
-                        <?php endif; ?>
-                        <p><?php esc_html_e(
-                            'An Application Password is a permanent credential your AI client sends on every request. WordPress core refuses to issue one over an insecure connection, because anyone able to read the traffic would capture it. So the feature stays off until the site is served over HTTPS.',
-                            'nibwp',
-                        ); ?></p>
-                        <p><strong><?php esc_html_e('To enable:', 'nibwp'); ?></strong></p>
-                        <ul>
-                            <li><?php esc_html_e('Serve this site over HTTPS (install an SSL certificate — most hosts offer free Let\'s Encrypt).', 'nibwp'); ?></li>
-                            <li><?php esc_html_e('Local / staging box on http:// on purpose? Add the line above to wp-config.php to mark the site as a local environment.', 'nibwp'); ?></li>
-                        </ul>
-                    <?php else: ?>
-                        <p><?php esc_html_e(
-                            'This site supports Application Passwords, but something is switching them off on purpose — almost always a security plugin, or a line of code that filters the feature to "disabled". WordPress will not issue a password while that override is active.',
-                            'nibwp',
-                        ); ?></p>
-                        <p><strong><?php esc_html_e('Where to re-enable it:', 'nibwp'); ?></strong></p>
-                        <ul>
-                            <li><?php esc_html_e('Wordfence → Login Security → Settings → uncheck "Disable WordPress application passwords".', 'nibwp'); ?></li>
-                            <li><?php esc_html_e('Solid Security (iThemes) → WordPress Tweaks → allow Application Passwords.', 'nibwp'); ?></li>
-                            <li><?php esc_html_e('All-In-One WP Security → find the Application Passwords toggle and turn it on.', 'nibwp'); ?></li>
-                            <li><?php esc_html_e('Custom code / must-use plugin: remove any wp_is_application_passwords_available filter or the WP_APPLICATION_PASSWORDS constant set to false.', 'nibwp'); ?></li>
-                        </ul>
-                        <p><?php esc_html_e(
-                            'Quick check: WordPress admin → Users → your profile → the "Application Passwords" section. If it is missing or blocked there too, the override is site-wide (not just NIBWP).',
-                            'nibwp',
-                        ); ?></p>
-                    <?php endif; ?>
-                </div>
-            </details>
-            </div>
-        </div>
-    <?php endif; ?>
-
-    <?php if ($new_password !== null): ?>
-        <div class="notice notice-success inline" style="margin:8px 0 16px;">
-            <p style="margin:0 0 8px;"><?php esc_html_e(
-                'Application password generated. It is now embedded in the connection text below. Save it somewhere safe: it will not be shown in full again.',
-                'nibwp',
-            ); ?></p>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <code id="nibwp-new-pw-value" style="font-size:14px; font-weight:600; padding:6px 10px; background:#fff; border:1px solid #c3c4c7; border-radius:3px;"><?php echo
-                    esc_html($new_password)
-                ; ?></code>
-                <button type="button" class="nibwp-btn-ghost" onclick="nibwpCopy('nibwp-new-pw-value', this)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
-                    <span class="nibwp-btn__label"><?php esc_html_e('Copy password only', 'nibwp'); ?></span>
-                </button>
-            </div>
-        </div>
-    <?php elseif ($existing_password !== null): ?>
-        <div class="notice notice-success inline" style="margin:8px 0 16px;">
-            <p style="margin:0;"><?php esc_html_e(
-                'Password accepted. It is now embedded in the connection text below.',
-                'nibwp',
-            ); ?></p>
-        </div>
-    <?php endif; ?>
-
-    <form method="post" class="nw-pw__form">
-        <?php wp_nonce_field('nibwp_create_password'); ?>
-        <div class="nw-pw__field">
-            <label class="nw-pw__label" for="nibwp-password-name">
-                <?php esc_html_e('Name', 'nibwp'); ?>
-                <span class="nw-pw__opt"><?php esc_html_e('optional', 'nibwp'); ?></span>
-            </label>
-            <input
-                type="text"
-                id="nibwp-password-name"
-                name="nibwp_password_name"
-                class="nw-pw__input"
-                placeholder="<?php esc_attr_e('e.g. Cursor on laptop', 'nibwp'); ?>"
-                maxlength="70"
-            />
-            <p class="nw-pw__hint">
-                <?php esc_html_e(
-                    'Only a label, so you can recognise this key later. Leave it blank to use "NIBWP".',
-                    'nibwp',
-                ); ?>
-            </p>
-        </div>
-
-        <button
-            type="submit"
-            name="nibwp_create_password"
-            class="nibwp-btn-primary nw-pw__go"
-            <?php echo !$pw_status['available'] ? 'disabled' : ''; ?>>
-            <?php esc_html_e('Create password', 'nibwp'); ?>
-        </button>
-    </form>
-
-    <?php // A <details> rather than a button plus a JS toggle: the browser
-          // already owns show-and-hide, and this is the quiet path — someone
-          // reusing a key they saved elsewhere. ?>
-    <details class="nw-pw__have"<?php echo $existing_section_open ? ' open' : ''; ?>>
-        <summary class="nw-pw__have-summary">
-            <?php esc_html_e('I already have an application password', 'nibwp'); ?>
-        </summary>
-        <form method="post" class="nw-pw__have-form">
-            <?php wp_nonce_field('nibwp_use_existing_password'); ?>
-            <label class="nw-pw__label" for="nibwp-existing-password">
-                <?php esc_html_e('Paste the password value', 'nibwp'); ?>
-            </label>
-            <div class="nw-pw__have-row">
-                <input
-                    type="text"
-                    id="nibwp-existing-password"
-                    name="nibwp_existing_password"
-                    placeholder="xxxx xxxx xxxx xxxx xxxx xxxx"
-                    class="nw-pw__input nw-pw__input--mono"
-                    autocomplete="off"
-                />
-                <button type="submit" name="nibwp_use_existing_password" class="nibwp-btn-ghost">
-                    <?php esc_html_e('Use this password', 'nibwp'); ?>
-                </button>
-            </div>
-            <?php if ($existing_error !== null): ?>
-                <div class="notice notice-error inline nw-pw__err">
-                    <p><?php echo esc_html($existing_error->get_error_message()); ?></p>
-                </div>
-            <?php endif; ?>
-            <p class="nw-pw__hint">
-                <?php esc_html_e(
-                    'For a password you already saved elsewhere. It only fills the connection text below and is never stored on this site.',
-                    'nibwp',
-                ); ?>
-            </p>
-        </form>
-    </details>
-
-    <?php
-}
-
-/**
- * Render the "Manage existing application passwords" collapsible section at the bottom of the page.
- *
- * Only meaningful when at least one NIBWP-tagged password exists. Hosts the list with revoke
- * buttons. Used both when AI Abilities are enabled (revoke + create lives elsewhere) and when
- * disabled (revoke only).
- */
-function nibwp_render_manage_passwords_section(bool $allow_create_hint = true): void
-{
-    $mcp_passwords = nibwp_get_mcp_passwords();
-    if ($mcp_passwords === []) {
-        return;
-    }
-
-    $dt_format = nibwp_get_datetime_format('Y-m-d H:i');
-    $count = count($mcp_passwords);
-    $open_by_default = $count <= 3;
-    $summary = sprintf(
-        /* translators: %d: count of existing application passwords */
-        _n(
-            'Manage existing application password (%d)',
-            'Manage existing application passwords (%d)',
-            $count,
-            'nibwp',
-        ),
-        $count,
-    );
-    ?>
-    <details class="nibwp-manage-passwords"<?php echo $open_by_default ? ' open' : ''; ?>>
-        <summary class="nibwp-btn-ghost nibwp-manage-passwords-summary">
-            <?php echo esc_html($summary); ?>
-        </summary>
-        <div class="nibwp-manage-passwords-body">
-            <?php if (!$allow_create_hint): ?>
-                <p class="description" style="margin:0 0 12px;">
-                    <?php esc_html_e(
-                        'AI Abilities are disabled. These credentials remain valid for WordPress authentication, but the NIBWP MCP endpoint will reject requests until AI Abilities are turned back on.',
-                        'nibwp',
-                    ); ?>
-                </p>
-            <?php endif; ?>
-            <table class="wp-list-table widefat fixed striped">
-                <thead>
-                    <tr>
-                        <th><?php esc_html_e('Name', 'nibwp'); ?></th>
-                        <th style="width:180px;"><?php esc_html_e('Created', 'nibwp'); ?></th>
-                        <th style="width:180px;"><?php esc_html_e('Last Used', 'nibwp'); ?></th>
-                        <th style="width:140px;"><?php esc_html_e('Actions', 'nibwp'); ?></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($mcp_passwords as $pw): ?>
-                        <?php nibwp_render_password_row($pw, $dt_format); ?>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </details>
-    <?php
-}
-
 /**
  * Build the paste-to-agent paragraph displayed in Option A of the Connect section.
  *
@@ -820,7 +519,7 @@ function nibwp_build_paste_to_agent_paragraph(
         '',
         __('Don\'t ask me to confirm choices already specified above. After writing the config, restart or reload the MCP session (most clients require it), then verify by listing the server\'s tools. If it fails, show me the stderr from the npx process before proposing changes.', 'nibwp'),
         '',
-        __('If you cannot modify the config of this AI client from here, tell me to expand "Need the JSON config for a specific client?" on the NIBWP Configuration page and copy the snippet manually.', 'nibwp'),
+        __('If you cannot change this AI client’s config from here, tell me to open Advanced on the NibWP Connect page and copy the config by hand.', 'nibwp'),
     ];
 
     return implode("\n", $lines);
@@ -1238,33 +937,8 @@ function nibwp_render_config_section(string $rest_url, string $username, string 
         $pw_slot,
     );
     ?>
-    <?php // No heading of its own: this block is the body of a numbered step
-          // now, and the badge here still said "3" long after the flow had
-          // stopped having a third step in that position. The step section
-          // carries the nibwp-connect-client id that the scroll below targets. ?>
-    <?php // No instruction line: a code block with a Copy button next to it is
-          // already telling you to copy it. ?>
-
-    <?php
-    // This section renders only in the request that produced a credential, so
-    // its presence is the signal that something just happened. The password and
-    // the config sit below two long sections the reader has already finished
-    // with — landing them at the top of the page means scrolling back down to
-    // find the thing they came for.
-    ?>
-    <script>
-    (function () {
-        var target = document.getElementById('nibwp-connect-client');
-        if (!target || !target.scrollIntoView) { return; }
-        // After paint, so the position is the one the reader will actually see.
-        window.requestAnimationFrame(function () {
-            target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        });
-    })();
-    </script>
-
     <?php if (nibwp_likely_self_signed_https()): ?>
-        <div class="notice notice-warning inline" style="margin:0 0 12px;">
+        <div class="nw-oc-warn">
             <p style="margin:0;">
                 <strong><?php esc_html_e('Local HTTPS detected.', 'nibwp'); ?></strong>
                 <?php esc_html_e(
@@ -1328,7 +1002,7 @@ function nibwp_render_config_section(string $rest_url, string $username, string 
             <span class="nibwp-optional__chev" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </span>
-            <span class="nibwp-optional__title"><?php esc_html_e('Optional', 'nibwp'); ?></span>
+            <span class="nibwp-optional__title"><?php esc_html_e('Config files for each tool', 'nibwp'); ?></span>
         </summary>
 
     <p style="margin:14px 0 4px;">
@@ -1357,7 +1031,7 @@ function nibwp_render_config_section(string $rest_url, string $username, string 
                 'nibwp',
             ); ?>
         </p>
-        <div id="nibwp-name-warning" class="notice notice-warning inline" style="display:none; margin:8px 0 0;">
+        <div id="nibwp-name-warning" class="nw-oc-warn" style="display:none; margin:8px 0 0;">
             <p style="margin:0;">
                 <?php esc_html_e(
                     'Maximum 25 characters reached. Required for client compatibility.',
@@ -1365,7 +1039,7 @@ function nibwp_render_config_section(string $rest_url, string $username, string 
                 ); ?>
             </p>
         </div>
-        <div id="nibwp-name-suggestion" class="notice notice-warning inline" style="display:none; margin:8px 0 0;">
+        <div id="nibwp-name-suggestion" class="nw-oc-warn" style="display:none; margin:8px 0 0;">
             <p style="margin:0;">
                 <?php esc_html_e(
                     'Tip: keep "nibwp" in the name so you (and your AI agent) can tell this MCP server apart from others.',
@@ -1722,9 +1396,15 @@ function nibwp_render_connect_page(): void
     $existing_error = is_wp_error($existing_result) ? $existing_result : null;
     $existing_password = is_string($existing_result) ? $existing_result : null;
 
+    $revoked_count = isset($_GET['n']) ? absint($_GET['n']) : 0;
     $result_message = match ($_GET['nibwp_result'] ?? null) {
         'disconnected' => __('Application disconnected. It can no longer reach this site.', 'nibwp'),
-        'revoked' => __('Application password revoked.', 'nibwp'),
+        'revoked' => __('Disconnected. The key that tool used no longer works.', 'nibwp'),
+        'revoked_unused' => sprintf(
+            /* translators: %d: number of keys */
+            _n('%d key disconnected.', '%d keys disconnected.', $revoked_count, 'nibwp'),
+            $revoked_count
+        ),
         default => null,
     };
 
@@ -1740,13 +1420,19 @@ function nibwp_render_connect_page(): void
     <div class="wrap nibwp-wrap">
         <div class="nibwp-page-header">
             <div>
-                <h1><?php esc_html_e('Configuration', 'nibwp'); ?></h1>
-                <p class="nibwp-subtitle"><?php esc_html_e('Connect AI agents to your WordPress site via MCP.', 'nibwp'); ?></p>
+                <h1><?php echo esc_html($enabled ? __('Connect your AI tools', 'nibwp') : __('Connect your first AI tool', 'nibwp')); ?></h1>
+                <p class="nibwp-subtitle"><?php echo esc_html($enabled
+                    ? __('Pick your AI tool, choose how it signs in, paste one setup. About two minutes.', 'nibwp')
+                    : __('Claude, Cursor, VS Code and the rest can work on this site for you. It takes about two minutes.', 'nibwp')); ?></p>
             </div>
-            <button type="button" class="nw-hiw__open" data-nw-hiw-open>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                <span><?php esc_html_e('How it works', 'nibwp'); ?></span>
-            </button>
+            <?php if (!$mcp_ready): ?>
+            <div class="nw-cx-head-actions">
+                <button type="button" class="nw-hiw__open" data-nw-hiw-open>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    <span><?php esc_html_e('How it works', 'nibwp'); ?></span>
+                </button>
+            </div>
+            <?php endif; ?>
         </div>
 
         <?php nibwp_render_how_it_works_dialog(); ?>
@@ -1809,7 +1495,9 @@ function nibwp_render_connect_page(): void
             );
         } elseif (nibwp_get_mcp_passwords() !== []) {
             // No usable flow, but existing keys still have to be revocable.
-            nibwp_render_manage_passwords_section(allow_create_hint: false);
+            echo '<div class="nw-cx">';
+            nibwp_connect_render_list(nibwp_connect_connections());
+            echo '</div>';
         }
         ?>
 

@@ -2757,11 +2757,8 @@ function nibwp_render_integrations_page(): void
         $pro_toolkit_keys = ['security', 'notifications', 'migration', 'content-fetcher', 'content-planner', 'seo-advanced'];
         $pro_keys = array_merge($pro_integration_keys, $pro_toolkit_keys);
 
-        if (!defined('NIBWP_LICENSE_CLIENT_LOADED')) {
-            // Free build: hide every premium card.
-            $integrations = array_diff_key($integrations, array_flip($pro_keys));
-            $pro_keys = [];
-        }
+        // Every copy shows the premium cards: without Pro they are locked and
+        // open the Pro offer (includes/pro-offer.php) instead of a switch.
 
         $user_is_pro = function_exists('nibwp_is_pro') && nibwp_is_pro();
 
@@ -2826,12 +2823,11 @@ function nibwp_render_integrations_page(): void
                      data-enabled="<?php echo $is_enabled ? '1' : '0'; ?>"
                      data-available="<?php echo $is_available ? '1' : '0'; ?>"
                      data-plugin-name="<?php echo esc_attr((string) ($integration['plugin_name'] ?? '')); ?>"
+                     <?php if ($is_locked): ?>data-nibwp-offer="<?php echo esc_attr((string) $integration['name']); ?>"<?php endif; ?>
                      data-search="<?php echo esc_attr($card_haystack); ?>">
-                    <?php // @nibwp:premium-start ?>
                     <?php if ($is_pro_integration): ?>
                         <span class="nibwp-pro-badge" title="<?php esc_attr_e('Pro feature', 'nibwp'); ?>">PRO</span>
                     <?php endif; ?>
-                    <?php // @nibwp:premium-end ?>
                     <div class="nibwp-integration-header">
                         <div class="nibwp-integration-icon <?php echo $is_active ? 'is-active' : ''; ?>">
                             <?php echo $integration['icon']; ?>
@@ -2863,11 +2859,9 @@ function nibwp_render_integrations_page(): void
                         ?>
                         <div class="nibwp-integration-info">
                             <h3><?php echo esc_html($integration['name']); ?></h3>
-                            <?php // @nibwp:premium-start ?>
                             <?php if ($badge_state === 'locked'): ?>
                                 <span class="nibwp-integration-badge is-locked-badge"><?php esc_html_e('Locked — needs Pro', 'nibwp'); ?></span>
                             <?php endif; ?>
-                            <?php // @nibwp:premium-end ?>
                             <?php if ($badge_state === 'always'): ?>
                                 <span class="nibwp-integration-badge is-always"><?php esc_html_e('Always on', 'nibwp'); ?></span>
                             <?php endif; ?>
@@ -2916,16 +2910,11 @@ function nibwp_render_integrations_page(): void
                                 <a href="<?php echo $connect_url !== '' ? esc_url(admin_url($connect_url)) : '#'; ?>" class="<?php echo $connect_url !== '' ? 'nw-int-connect-link' : 'nw-fig-connect-open'; ?>" style="margin-inline-start:8px;font-size:12px;font-weight:600;text-decoration:none;"><?php esc_html_e('Connect', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span></a>
                             <?php endif; ?>
                         </div>
-                        <?php // @nibwp:premium-start ?>
                         <?php if ($is_locked): ?>
                             <div class="nibwp-integration-toggle">
-                                <a class="nibwp-unlock-btn" href="<?php echo esc_url(nibwp_pricing_url()); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e('Upgrade to NIBWP Pro', 'nibwp'); ?>">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-                                    <span><?php esc_html_e('Unlock', 'nibwp'); ?></span>
-                                </a>
+                                <?php echo function_exists('nibwp_offer_link') ? nibwp_offer_link((string) $integration['name']) : ''; ?>
                             </div>
                         <?php endif; ?>
-                        <?php // @nibwp:premium-end ?>
                         <?php if (!$is_locked && !$is_memory): ?>
                             <div class="nibwp-integration-toggle">
                                 <form method="post" style="margin:0;">

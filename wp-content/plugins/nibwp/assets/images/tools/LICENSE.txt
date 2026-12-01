@@ -1,0 +1,11 @@
+Tool logos on the Connect screen. Each mark belongs to its owner and is used
+only to name the tool being connected.
+
+All files except zed.svg and vscode.svg:
+  LobeHub Icons, https://github.com/lobehub/lobe-icons, MIT License.
+
+zed.svg:
+  Simple Icons, https://github.com/simple-icons/simple-icons, CC0 1.0.
+
+vscode.svg:
+  Devicon, https://github.com/devicons/devicon, MIT License.

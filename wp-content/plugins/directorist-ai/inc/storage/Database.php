@@ -11,6 +11,12 @@ namespace DirectoristAIPro\Storage;
  * Transactions are restricted to runtime repositories, never native hooks.
  */
 final class Database {
+	/** Total attempts for an idempotent transaction aborted by lock contention. */
+	public const MAX_ATTEMPTS = 3;
+	/** MySQL ER_LOCK_DEADLOCK. */
+	public const ERROR_DEADLOCK = 1213;
+	/** MySQL ER_LOCK_WAIT_TIMEOUT. */
+	public const ERROR_LOCK_WAIT = 1205;
 	/**
 	 * Dedicated WordPress connection for escaping and prefix conventions.
 	 *
@@ -159,14 +165,62 @@ final class Database {
 	/**
 	 * Run only short repository work atomically on the dedicated connection.
 	 *
+	 * A callback marked idempotent is replayed in a fresh transaction, at most
+	 * MAX_ATTEMPTS times in total, when InnoDB aborts it with a deadlock (1213)
+	 * or lock-wait timeout (1205). The transaction is always rolled back first,
+	 * so no partial effect survives; the callback must therefore re-read every
+	 * row it depends on and must not perform non-database side effects (options,
+	 * hooks, HTTP, queue writes) that a replay would repeat. Every other failure,
+	 * including a lost connection, is never retried.
+	 *
 	 * @param callable $callback Repository transaction body.
+	 * @param bool     $idempotent Whether the body is safe to replay after a lock abort.
 	 * @return mixed Callback result.
 	 * @throws StorageException Nested transaction or database failure.
+	 * @throws \Throwable Callback failure that is not a retryable lock abort, or exhausted retries.
 	 */
-	public function transaction( callable $callback ) {
+	public function transaction( callable $callback, bool $idempotent = false ) {
 		if ( $this->transaction ) {
 			throw new StorageException( 'Nested runtime transactions are not supported.' );
 		}
+		$attempt = 0;
+		while ( true ) {
+			++$attempt;
+			try {
+				return $this->transaction_once( $callback );
+			} catch ( \Throwable $error ) {
+				if ( ! $idempotent || $attempt >= self::MAX_ATTEMPTS || ! self::is_lock_abort( $error ) ) {
+					throw $error;
+				}
+				// Jittered, growing backoff separates the colliding holders.
+				usleep( random_int( 10000, 30000 ) * $attempt );
+			}
+		}
+	}
+
+	/**
+	 * Whether InnoDB aborted the transaction because of lock contention.
+	 *
+	 * @param \Throwable $error Failure from a transaction body or statement.
+	 * @return bool Deadlock or lock-wait timeout.
+	 */
+	public static function is_lock_abort( \Throwable $error ): bool {
+		for ( $depth = 0; null !== $error && $depth < 4; ++$depth, $error = $error->getPrevious() ) {
+			if ( in_array( (int) $error->getCode(), array( self::ERROR_DEADLOCK, self::ERROR_LOCK_WAIT ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * One START/COMMIT cycle; the caller owns retry policy.
+	 *
+	 * @param callable $callback Repository transaction body.
+	 * @return mixed Callback result.
+	 * @throws \Throwable Original callback or storage failure.
+	 */
+	private function transaction_once( callable $callback ) {
 		$this->transaction = true;
 		try {
 			$this->query( 'START TRANSACTION' );

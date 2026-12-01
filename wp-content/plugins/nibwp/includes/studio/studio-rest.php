@@ -39,6 +39,9 @@ function nibwp_studio_rest_routes(): void
         ['/studio/thread-name', 'POST', 'nibwp_studio_rest_thread_name'],
         ['/studio/thread-delete', 'POST', 'nibwp_studio_rest_thread_delete'],
         ['/studio/versions', 'GET', 'nibwp_studio_rest_versions'],
+        ['/studio/changes', 'GET', 'nibwp_studio_rest_changes'],
+        ['/studio/undo', 'POST', 'nibwp_studio_rest_undo'],
+        ['/studio/task-changes', 'GET', 'nibwp_studio_rest_task_changes'],
         ['/studio/restore', 'POST', 'nibwp_studio_rest_restore'],
         ['/studio/media', 'GET', 'nibwp_studio_rest_media'],
         ['/studio/media/bulk', 'POST', 'nibwp_studio_rest_media_bulk'],
@@ -53,6 +56,41 @@ function nibwp_studio_rest_routes(): void
             'callback' => $callback,
         ]);
     }
+}
+
+/** What AI tools changed on the page in view, or on the whole site (History). */
+function nibwp_studio_rest_changes(WP_REST_Request $request): WP_REST_Response
+{
+    if (!function_exists('nibwp_history_rest_sets')) {
+        return new WP_REST_Response(['sets' => [], 'total' => 0]);
+    }
+
+    return nibwp_history_rest_sets($request);
+}
+
+/**
+ * Undo one AI change set from Agent View. dry_run returns the plan; a real
+ * run only does clean undos (nothing changed since, nothing deleted): the
+ * rest are reviewed in History, where the owner chooses item by item.
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function nibwp_studio_rest_undo(WP_REST_Request $request)
+{
+    if (!function_exists('nibwp_history_plan_undo')) {
+        return new WP_Error('history_missing', __('History is not available.', 'nibwp'), ['status' => 404]);
+    }
+    $ids = array_values(array_filter(array_map('intval', (array) $request->get_param('ids'))));
+    if ($request->get_param('dry_run')) {
+        return new WP_REST_Response(nibwp_history_plan_undo($ids));
+    }
+    $r = nibwp_history_apply_undo($ids);
+    if (is_wp_error($r)) {
+        $r->add_data(['status' => 409]);
+        return $r;
+    }
+
+    return new WP_REST_Response($r);
 }
 
 function nibwp_studio_rest_threads(): WP_REST_Response
@@ -201,7 +239,36 @@ function nibwp_studio_rest_job(WP_REST_Request $request)
             if ($state === 'claimed' || $state === 'queued') {
                 return new WP_Error('nibwp_studio_undo_running', __('Stop the job first, then undo it.', 'nibwp'), ['status' => 409]);
             }
+            // Everything the job changed, through History: settings, files and
+            // deletions too, with the same "changed since" check as History.
+            $sets = function_exists('nibwp_history_task_sets') ? nibwp_history_task_sets($id) : [];
+            if ($sets !== []) {
+                $plan = nibwp_history_plan_undo($sets);
+                if ($request->get_param('dry')) {
+                    return new WP_REST_Response(['mode' => 'history', 'plan' => $plan, 'ids' => $sets]);
+                }
+                $r = nibwp_history_apply_undo($sets, [], (bool) $request->get_param('confirm'));
+                if (is_wp_error($r)) {
+                    $r->add_data(['status' => 409, 'ids' => $sets]);
+                    return $r;
+                }
+                $failed = count(array_filter((array) ($r['items'] ?? []), static fn($i) => ($i['status'] ?? '') === 'failed'));
+                if ($failed > 0 || (int) $r['restored'] === 0) {
+                    // Not fully undone: the job keeps its Undo, and History shows which part is left.
+                    $msg = (int) $r['restored'] > 0
+                        /* translators: 1: changes put back, 2: changes that could not be */
+                        ? sprintf(__('%1$d changes were put back, %2$d could not be. History shows which.', 'nibwp'), (int) $r['restored'], $failed)
+                        : __('Nothing could be put back. History shows why.', 'nibwp');
+                    return new WP_Error('nibwp_studio_undo_partial', $msg, ['status' => 409, 'ids' => $sets]);
+                }
+                update_post_meta($id, '_nibwp_studio_undone', time());
+                $items[] = nibwp_studio_get(nibwp_studio_add($uid, 'event', '', ['type' => 'undone', 'request_id' => $id, 'changes' => (int) $r['restored'], 'pages' => 0]));
+                break;
+            }
             $saves = nibwp_studio_job_saves($uid, $id);
+            if ($request->get_param('dry')) {
+                return new WP_REST_Response(['mode' => $saves ? 'pages' : 'none', 'pages' => count($saves)]);
+            }
             if (!$saves) {
                 return new WP_Error('nibwp_studio_undo_nothing', __('This job saved no pages, so there is nothing to put back.', 'nibwp'), ['status' => 409]);
             }
@@ -225,6 +292,33 @@ function nibwp_studio_rest_job(WP_REST_Request $request)
     }
 
     return new WP_REST_Response(['job' => nibwp_studio_get($id), 'items' => array_values(array_filter($items))]);
+}
+
+/**
+ * For finished jobs: how many things each changed (from History), so the jobs
+ * list shows Undo where there is something to undo. One call for the list.
+ */
+function nibwp_studio_rest_task_changes(WP_REST_Request $request): WP_REST_Response
+{
+    global $wpdb;
+
+    $uid = get_current_user_id();
+    $ids = array_slice(array_values(array_filter(array_map('intval', explode(',', (string) $request->get_param('ids'))))), 0, 50);
+    $out = [];
+    foreach ($ids as $id) {
+        $out[$id] = ['changes' => 0];
+    }
+    if ($ids !== [] && function_exists('nibwp_history_task_sets')) {
+        $in = implode(',', $ids);
+        // phpcs:ignore WordPress.DB.PreparedSQL -- integer list built above
+        // Real changes only: other plugins' reactions are left alone by undo, so they are not counted.
+        $rows = (array) $wpdb->get_results("SELECT a.task_id, COUNT(c.id) AS n FROM {$wpdb->prefix}nibwp_audit_log a JOIN {$wpdb->prefix}nibwp_changes c ON c.set_id = a.id WHERE a.task_id IN ($in) AND a.user_id = " . (int) $uid . " AND a.ability <> 'nibwp/history-undo' AND (c.reason IS NULL OR c.reason <> 'side_effect') GROUP BY a.task_id", ARRAY_A);
+        foreach ($rows as $r) {
+            $out[(int) $r['task_id']] = ['changes' => (int) $r['n']];
+        }
+    }
+
+    return new WP_REST_Response($out);
 }
 
 /** The order of the waiting jobs, as dragged in the jobs list. */

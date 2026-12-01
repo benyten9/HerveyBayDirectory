@@ -16,8 +16,115 @@ use DirectoristAdvancedReview\App\DTO\ReviewDTO;
 
 /** Source-versioned native adapter with explicit preparation and native readback. */
 final class ReviewAdapter implements NativeWorkflowAdapter {
+	/**
+	 * Exact Directorist core versions (as ATBDP_VERSION spells them) whose review engine was audited against this
+	 * adapter: every release tag from 8.9.4 through 8.12.2. Review\Comment is byte-identical in all of them, the
+	 * review settings functions and review section data used here are unchanged, and 8.9.6 only changed the review
+	 * edit capability and owner notification. Add a version only after diffing includes/review and
+	 * SingleListing::get_review_section_data for that release; unlisted versions fail closed.
+	 */
+	private const CERTIFIED_CORE_VERSIONS = array(
+		'8.9.4',
+		'8.9.5',
+		'8.9.6',
+		'8.10',
+		'8.10.1',
+		'8.10.2',
+		'8.10.3',
+		'8.10.4',
+		'8.10.5',
+		'8.10.6',
+		'8.10.7',
+		'8.11',
+		'8.11.1',
+		'8.11.2',
+		'8.11.3',
+		'8.12',
+		'8.12.1',
+		'8.12.2',
+	);
+
+	/** Native callables the adapter invokes; a certified version that lacks any of them is not certified. */
+	private const REQUIRED_FUNCTIONS = array(
+		'directorist_can_guest_review',
+		'directorist_user_review_exists',
+		'directorist_is_multiple_review_enabled',
+		'directorist_is_immediate_review_approve_enabled',
+		'directorist_is_guest_review_enabled',
+		'directorist_is_owner_review_enabled',
+	);
+
+	/** Core submission hooks that classify the comment as a review, moderate it and save its rating: hook, method, priority, accepted args. */
+	private const REQUIRED_CORE_HOOKS = array(
+		array( 'preprocess_comment', 'validate_data', 0, 1 ),
+		array( 'preprocess_comment', 'preprocess_comment_data', 1, 1 ),
+		array( 'pre_comment_approved', 'set_comment_status', 10, 2 ),
+		array( 'comment_post', 'on_comment_post', 10, 3 ),
+	);
+
+	/** Pure version gate: only an exact audited release string qualifies. */
+	public static function is_certified_core_version( $version ): bool {
+		return is_string( $version ) && in_array( $version, self::CERTIFIED_CORE_VERSIONS, true );
+	}
+
+	/**
+	 * Public factory, public instance reader and public static cache clearer on the given native classes.
+	 * Visibility is reflected, not assumed: a protected or non-static variant would throw after submission begins.
+	 */
+	public static function native_review_classes_usable( string $listing_class, string $comment_class ): bool {
+		if ( ! class_exists( $listing_class ) || ! class_exists( $comment_class ) ) {
+			return false; }
+		try {
+			$factory = new \ReflectionMethod( $listing_class, 'instance' );
+			$reader  = new \ReflectionMethod( $listing_class, 'get_review_section_data' );
+			$clear   = new \ReflectionMethod( $comment_class, 'clear_transients' );
+		} catch ( \ReflectionException $error ) {
+			return false; }
+		return $factory->isPublic() && $factory->isStatic() && $reader->isPublic() && ! $reader->isStatic() && $clear->isPublic() && $clear->isStatic()
+			&& is_callable( array( $listing_class, 'instance' ) ) && is_callable( array( $comment_class, 'clear_transients' ) );
+	}
+
+	/**
+	 * Every required core registration exists exactly once, at core's priority with core's accepted-argument count.
+	 * A re-registration with fewer arguments would throw only after the comment is already inserted.
+	 *
+	 * @param array $filters Global filter table.
+	 */
+	public static function core_submission_hooks_attached( array $filters, string $comment_class ): bool {
+		foreach ( self::REQUIRED_CORE_HOOKS as list( $hook, $method, $priority, $args ) ) {
+			$registered = $filters[ $hook ] ?? null;
+			if ( ! $registered instanceof \WP_Hook ) {
+				return false; }
+			$found = array();
+			foreach ( $registered->callbacks as $at => $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$function = $callback['function'] ?? null;
+					if ( is_array( $function ) && 2 === count( $function ) && ltrim( is_object( $function[0] ) ? get_class( $function[0] ) : (string) $function[0], '\\' ) === ltrim( $comment_class, '\\' ) && $function[1] === $method ) {
+						$found[] = array( $at, (int) ( $callback['accepted_args'] ?? -1 ) ); }
+				}
+			}
+			if ( array( array( $priority, $args ) ) !== $found ) {
+				return false; }
+		}
+		return true;
+	}
+
+	/** Certified core version plus every native callable, factory and submission hook this adapter depends on. */
+	private static function certified_core_review_engine(): bool {
+		if ( ! defined( 'ATBDP_VERSION' ) || ! self::is_certified_core_version( ATBDP_VERSION ) ) {
+			return false; }
+		foreach ( self::REQUIRED_FUNCTIONS as $function ) {
+			if ( ! function_exists( $function ) ) {
+				return false; }
+		}
+		// A detached or re-registered core hook would persist an ordinary comment or fail after insertion, so refuse to submit.
+		return self::native_review_classes_usable( '\\Directorist\\Directorist_Single_Listing', '\\Directorist\\Review\\Comment' )
+			&& self::core_submission_hooks_attached( is_array( $GLOBALS['wp_filter'] ?? null ) ? $GLOBALS['wp_filter'] : array(), 'Directorist\\Review\\Comment' );
+	}
+
 	public function id(): string {
 		return 'review.submit'; }
+	/** Adapter contract identity, not the installed core version; changing it invalidates stored proposals. */
 	public function revision(): string {
 		return 'directorist-8.9.4/advanced-review-1.0.2-v1'; }
 	public function input_schema(): array {
@@ -60,13 +167,14 @@ final class ReviewAdapter implements NativeWorkflowAdapter {
 		);
 	}
 	public function available( Context $context, int $directory, int $listing ): array {
+		// Certify before any native call: listing discovery and policy read review helpers a partial build may lack.
+		if ( ! self::certified_core_review_engine() ) {
+			return array(
+				'available' => false,
+				'reason'    => 'This Directorist review engine has no certified chat adapter.',
+			); }
 		try {
 			NativeWorkflowScope::listing( $context, $directory, $listing, 'review' );
-			if ( ! defined( 'ATBDP_VERSION' ) || '8.9.4' !== ATBDP_VERSION ) {
-				return array(
-					'available' => false,
-					'reason'    => 'This Directorist review engine has no certified chat adapter.',
-				); }
 			if ( $context->actor()->is_guest() && ! directorist_can_guest_review() ) {
 				return array(
 					'available' => false,

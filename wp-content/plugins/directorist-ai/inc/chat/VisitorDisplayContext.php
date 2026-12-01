@@ -18,7 +18,7 @@ final class VisitorDisplayContext {
 	 * @param object      $response Verified current or qualified dated response.
 	 * @param object|null $site Original owned run's visitor site snapshot.
 	 * @param array       $unit_fields Revision-checked public unit field per directory.
-	 * @return object Bounded display-only currency and public listing identities.
+	 * @return object Bounded display-only currency, shown range labels and public listing identities.
 	 */
 	public static function from_verified( object $response, ?object $site, array $unit_fields = array() ): object {
 		$display = (object) array( 'listings' => array() );
@@ -30,11 +30,13 @@ final class VisitorDisplayContext {
 		}
 		$candidates = array();
 		$units      = array();
+		$used       = array();
 		if ( 'search' === ( $response->task->kind ?? null ) ) {
 			foreach ( is_array( $response->cards ?? null ) ? $response->cards : array() as $card ) {
 				if ( is_object( $card ) && self::identity( $card->listing_id ?? null, $card->directory_id ?? null ) && self::version( $card->version ?? null ) && is_array( $card->facts ?? null ) ) {
 					$candidates[ $card->directory_id . ':' . $card->listing_id ] = array( $card->listing_id, $card->directory_id );
 					foreach ( $card->facts as $fact ) {
+						self::note_range( $used, $card->directory_id, $fact, $fact->field_id ?? null );
 						if ( is_object( $fact ) && ( $unit_fields[ $card->directory_id ] ?? null ) === ( $fact->field_id ?? null ) ) {
 							$units[ $card->directory_id . ':' . $card->listing_id ][] = $fact;
 						}
@@ -54,6 +56,7 @@ final class VisitorDisplayContext {
 					foreach ( is_array( $row->cells ?? null ) ? $row->cells : array() as $cell ) {
 						if ( is_object( $cell ) && self::identity( $cell->listing_id ?? null, $set->directory_id ) && in_array( $cell->listing_id, $set->listing_ids, true ) && in_array( $cell->state ?? null, array( 'known', 'unknown', 'missing' ), true ) && self::version( $cell->version ?? null ) ) {
 							$candidates[ $set->directory_id . ':' . $cell->listing_id ] = array( $cell->listing_id, $set->directory_id );
+							self::note_range( $used, $set->directory_id, $cell, $row->field_id ?? null );
 							if ( ( $unit_fields[ $set->directory_id ] ?? null ) === ( $row->field_id ?? null ) ) {
 								$fact           = clone $cell;
 								$fact->field_id = $row->field_id;
@@ -63,6 +66,10 @@ final class VisitorDisplayContext {
 					}
 				}
 			}
+		}
+		$ranges = self::range_labels( $site->price_ranges ?? null, $used );
+		if ( $ranges ) {
+			$display->price_ranges = $ranges;
 		}
 		if ( ! defined( 'ATBDP_POST_TYPE' ) || ! function_exists( 'directorist_get_listing_directory' ) ) {
 			return $display;
@@ -100,6 +107,54 @@ final class VisitorDisplayContext {
 		}
 		$display->listings = array_values( $listings );
 		return $display;
+	}
+
+	/**
+	 * Remember a verified known range exactly as stored, per its own directory.
+	 *
+	 * @param array $used Stored range values by directory.
+	 * @param int   $directory Native directory of the verified card or cell.
+	 * @param mixed $fact Fact or comparison cell.
+	 * @param mixed $field_id Field the fact or row belongs to.
+	 * @return void
+	 */
+	private static function note_range( array &$used, int $directory, $fact, $field_id ): void {
+		$value = 'pricing' === $field_id && is_object( $fact ) && 'known' === ( $fact->state ?? null ) ? ( $fact->value ?? null ) : null;
+		if ( is_object( $value ) && 'range' === ( $value->type ?? null ) && is_string( $value->range ?? null ) && '' !== $value->range && strlen( $value->range ) <= 64 && count( $used[ $directory ] ?? array() ) < 40 ) {
+			$used[ $directory ][ $value->range ] = true;
+		}
+	}
+
+	/**
+	 * Copy only the labels of ranges actually shown, from the original run's snapshot.
+	 *
+	 * @param mixed $snapshot Site snapshot: configurable flag and label maps by directory.
+	 * @param array $used Stored range values by directory from verified facts.
+	 * @return object|null Flag and shown labels by directory, or null for runs without native ranges.
+	 */
+	private static function range_labels( $snapshot, array $used ): ?object {
+		if ( ! $used || ! is_object( $snapshot ) || true !== ( $snapshot->configurable ?? null ) ) {
+			return null;
+		}
+		$maps = is_object( $snapshot->labels ?? null ) ? $snapshot->labels : (object) array();
+		$out  = array();
+		foreach ( array_slice( $used, 0, 20, true ) as $directory => $values ) {
+			$known  = is_object( $maps->$directory ?? null ) ? get_object_vars( $maps->$directory ) : array();
+			$labels = array();
+			foreach ( array_keys( $values ) as $value ) {
+				$label = $known[ $value ] ?? null;
+				if ( is_string( $label ) && '' !== trim( $label ) && strlen( $label ) <= 256 && 1 === preg_match( '//u', $label ) ) {
+					$labels[ (string) $value ] = trim( $label );
+				}
+			}
+			if ( $labels ) {
+				$out[ $directory ] = (object) $labels;
+			}
+		}
+		return (object) array(
+			'configurable' => true,
+			'labels'       => (object) $out,
+		);
 	}
 
 	/**

@@ -111,6 +111,14 @@ final class ListingAssistant {
 						continue;
 					}
 				}
+				if ( 'pricing' === $props['widget_name'] && $id && (int) directorist_get_listing_directory( $id ) === (int) $term->term_id ) {
+					// Core keeps this listing's own unlisted range on its edit form; the browser may keep it unchanged.
+					$retained = \DirectoristAIPro\Listing\ListingPricingValues::retained_range( $props, $id, (int) $term->term_id );
+					if ( '' !== $retained ) {
+						$typed['pricing']                 = clone $typed['pricing'];
+						$typed['pricing']->retained_range = $retained;
+					}
+				}
 				if ( $typed['taxonomy'] && ! current_user_can( get_taxonomy( $typed['taxonomy'] )->cap->assign_terms ) ) {
 					continue; }
 				$fields[] = array_merge(

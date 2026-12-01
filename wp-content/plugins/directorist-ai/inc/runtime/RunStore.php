@@ -377,7 +377,7 @@ final class RunStore {
 		if ( 'failed' === $run['state'] || ( 'visitor' === ( $run['profile'] ?? null ) && in_array( $run['state'], array( 'queued', 'running' ), true ) ) ) {
 			$checkpoint = json_decode( $run['checkpoint_json'] );
 			$code       = $checkpoint instanceof \stdClass ? self::generation_failure_code( $checkpoint ) : null;
-			$allowed    = array( 'generation_stalled', 'provider_unavailable', 'managed_unavailable', 'provider_configuration_changed', 'unsupported_provider_capability', 'budget_exhausted', 'input_context_too_large', 'builder_layout_unavailable', 'output_truncated', 'usage_bound_exceeded', 'invalid_output', 'grounded_response_required', 'stale_evidence', 'storage_unavailable', 'context_unavailable', 'unsupported_dependency', 'evidence_stale', 'stale_version', 'scope_conflict', 'unauthorized', 'not_found', 'unknown_outcome', 'builder_preparation_interrupted', 'managed_pending', 'managed_uncertain', 'managed_transport_uncertain', 'managed_failed', 'managed_request_rejected', 'builder_field_unavailable', 'builder_composition_unavailable' );
+			$allowed    = array( 'generation_stalled', 'provider_unavailable', 'managed_unavailable', 'provider_configuration_changed', 'unsupported_provider_capability', 'budget_exhausted', 'input_context_too_large', 'builder_layout_unavailable', 'output_truncated', 'usage_bound_exceeded', 'invalid_output', 'grounded_response_required', 'stale_evidence', 'storage_unavailable', 'context_unavailable', 'unsupported_dependency', 'evidence_stale', 'stale_version', 'scope_conflict', 'unauthorized', 'not_found', 'unknown_outcome', 'builder_preparation_interrupted', 'managed_pending', 'managed_uncertain', 'managed_transport_uncertain', 'managed_failed', 'managed_request_rejected', 'output_unusable', 'builder_field_unavailable', 'builder_composition_unavailable' );
 			if ( is_string( $code ) && in_array( $code, $allowed, true ) && ( 'failed' === $run['state'] || in_array( $code, array( 'managed_pending', 'managed_uncertain', 'managed_transport_uncertain' ), true ) ) ) {
 				$failure_code = $code;
 			}
@@ -391,6 +391,7 @@ final class RunStore {
 			'progress'        => 'visitor' === ( $run['profile'] ?? null ) ? \DirectoristAIPro\Chat\VisitorProgress::present( $run ) : self::generation_progress( $run ),
 			'advance_ready'   => self::generation_advance_ready( $run ),
 			'retry_question'  => 'visitor' === ( $run['profile'] ?? null ) ? self::retry_question( $run ) : null,
+			'rephrase'        => 'visitor' === ( $run['profile'] ?? null ) ? self::rephrase( $run, $failure_code ) : null,
 			'resync'          => $resync,
 			'next_sequence'   => $resync ? (int) $run['next_event_seq'] - 1 : ( $rows ? (int) end( $rows )['sequence'] : $after ),
 		);
@@ -524,6 +525,22 @@ final class RunStore {
 		$reply    = $checkpoint->reply->text ?? null;
 		$combined = is_string( $reply ) && $reply !== $question ? $question . "\n\n" . $reply : $question;
 		return mb_strlen( $combined ) <= 2000 ? $combined : $question;
+	}
+
+	/**
+	 * Localized "try asking" guidance for a visitor run whose completed output was unusable.
+	 *
+	 * @param array       $run  Owner-verified run row.
+	 * @param string|null $code Public failure code.
+	 * @return array|null Message and chip texts, or null when the default notice applies.
+	 */
+	public static function rephrase( array $run, ?string $code ): ?array {
+		if ( 'output_unusable' !== $code || 'failed' !== ( $run['state'] ?? null ) ) {
+			return null;
+		}
+		$checkpoint = json_decode( $run['checkpoint_json'] );
+		$question   = $checkpoint->intent->text ?? '';
+		return \DirectoristAIPro\Chat\RephraseSuggestions::visitor( is_string( $question ) ? $question : '', $checkpoint->response_language ?? null );
 	}
 
 	/**

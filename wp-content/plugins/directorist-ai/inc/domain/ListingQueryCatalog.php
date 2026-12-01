@@ -56,7 +56,13 @@ final class ListingQueryCatalog {
 				$limitations[] = 'query_field_unsupported:' . $field->field_id;
 				continue;
 			}
-			$fields[] = (object) array( 'field_id' => $field->field_id, 'value_type' => $definition['type'], 'operators' => $definition['operators'], 'orderable' => $definition['orderable'], 'allowed_values' => $field->allowed_values, 'conditional_logic' => $field->conditional_logic );
+			$item = (object) array( 'field_id' => $field->field_id, 'value_type' => $definition['type'], 'operators' => $definition['operators'], 'orderable' => $definition['orderable'], 'allowed_values' => $field->allowed_values, 'conditional_logic' => $field->conditional_logic );
+			// Only the public dataset withholds an unset switch; owners and administrators read the exact stored value.
+			if ( 'public' === $dataset && ! empty( $definition['confirmed_only'] ) ) {
+				// A public switch can only confirm a feature; an unset or disabled switch is not a confirmed No.
+				$item->confirmed_only = true;
+			}
+			$fields[] = $item;
 		}
 		$revision_data = (object) array( 'dataset' => $dataset, 'schema_hash' => $directory->schema_hash, 'fields' => $fields );
 		$catalog = (object) array( 'contract' => 'directorist-ai/catalog-v1', 'directory_id' => $directory_id, 'dataset' => $dataset, 'revision' => hash( 'sha256', wp_json_encode( $revision_data ) ), 'schema_hash' => $directory->schema_hash, 'fields' => $fields, 'limitations' => array_values( array_unique( $limitations ) ) );
@@ -108,7 +114,8 @@ final class ListingQueryCatalog {
 			return array( 'type' => 'text', 'operators' => array( 'eq', 'text', 'exists' ), 'orderable' => in_array( $field->field_id, array( 'title', 'address' ), true ) );
 		}
 		if ( in_array( $field->type, array( 'switch', 'toggle' ), true ) ) {
-			return array( 'type' => 'boolean', 'operators' => array( 'eq', 'exists' ), 'orderable' => false );
+			// Computed facts such as open_now are exact; a stored feature switch is affirmative-only.
+			return array( 'type' => 'boolean', 'operators' => array( 'eq', 'exists' ), 'orderable' => false, 'confirmed_only' => ! \DirectoristAIPro\Chat\Workflows\PublicListingFacts::is_computed( $field->widget ) );
 		}
 		return null;
 	}

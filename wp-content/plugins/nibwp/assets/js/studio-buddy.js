@@ -464,9 +464,19 @@
         bubble.dataset.who = maxTalks ? 'max' : '';
         // The first button is the main one, unless another says it is (a[2]).
         var mainAt = Math.max(0, (acts || []).findIndex(function (a) { return a[2]; }));
-        bubble.querySelector('.nst-buddy__acts').innerHTML = (acts || []).map(function (a, i) {
+        var actHtml = function (a, i) {
+            if (a[3]) {
+                return '<button type="button" class="nst-buddy__act is-tool" data-b="' + esc(a[1]) + '">' + (KG_ICON[a[3]] || '') + '<span>' + esc(a[0]) + '</span></button>';
+            }
             return '<button type="button" class="nst-buddy__act' + (i === mainAt ? ' is-main' : '') + '" data-b="' + esc(a[1]) + '">' + esc(a[0]) + '</button>';
-        }).join('');
+        };
+        var hasTools = (acts || []).some(function (a) { return a[3]; });
+        var actsEl = bubble.querySelector('.nst-buddy__acts');
+        bubble.classList.toggle('has-tools', hasTools);
+        actsEl.innerHTML = hasTools
+            ? '<div class="nst-buddy__tools">' + acts.map(function (a, i) { return a[3] ? actHtml(a, i) : ''; }).join('') + '</div>' +
+              '<div class="nst-buddy__row">' + acts.map(function (a, i) { return a[3] ? '' : actHtml(a, i); }).join('') + '</div>'
+            : (acts || []).map(actHtml).join('');
         bubble.querySelector('.nst-buddy__more').innerHTML = opts.more || '';
         bubble.classList.toggle('is-chat', !!opts.chat);
         bubble.classList.toggle('is-tour', !!opts.tour);
@@ -1094,7 +1104,7 @@
             case 'kgx-chat': kgChatOpen(); return;
             case 'kgx-flip': hush(); setDuty(duty === 'on' ? 'off' : 'on'); return;
             case 'kgx-inspect': kgxInspect(); return;
-            case 'kgx-point': hush(); kgPick(); return;
+            case 'kgx-point': hush(); kgPointPick(); return;
             case 'kgx-checks':
                 hush();
                 var box = document.getElementById('nst-input');
@@ -1381,7 +1391,8 @@
     kgChat.setAttribute('aria-label', __('Chat with Kind Guy', 'nibwp'));
     var KG_ICON = {
         comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>',
-        draw: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1 10.4-10.4a2.1 2.1 0 0 0-3-3L5.2 16 4 20Z"/><path d="M14 7l3 3"/></svg>'
+        draw: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1 10.4-10.4a2.1 2.1 0 0 0-3-3L5.2 16 4 20Z"/><path d="M14 7l3 3"/></svg>',
+        point: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 7.5-6 1.6L10.4 18 5 3Z"/><path d="M13.2 12.3 18 17.5"/></svg>'
     };
     kgChat.innerHTML =
         '<header class="nst-kgchat__head">' +
@@ -1392,6 +1403,7 @@
         '<div class="nst-kgchat__bar">' +
             '<button type="button" class="nst-kgchat__tool" data-kgchat="comment" title="' + esc(__('Point at something on the page (C)', 'nibwp')) + '">' + KG_ICON.comment + '<span>' + esc(__('Comment', 'nibwp')) + '</span></button>' +
             '<button type="button" class="nst-kgchat__tool" data-kgchat="draw" title="' + esc(__('Draw on the page (D)', 'nibwp')) + '">' + KG_ICON.draw + '<span>' + esc(__('Draw', 'nibwp')) + '</span></button>' +
+            '<button type="button" class="nst-kgchat__tool" data-kgchat="point" title="' + esc(__('Point at something', 'nibwp')) + '">' + KG_ICON.point + '<span>' + esc(__('Point at something', 'nibwp')) + '</span></button>' +
             '<button type="button" class="nst-kgchat__duty" role="switch" aria-checked="true" data-kgchat="duty"><i aria-hidden="true"></i><span></span></button>' +
         '</div>' +
         '<div class="nst-kgchat__log" role="log" aria-live="polite"></div>' +
@@ -1399,7 +1411,6 @@
             '<button type="submit" aria-label="' + esc(__('Send to Kind Guy', 'nibwp')) + '">↑</button></form>' +
         '<div class="nst-kgchat__chips">' +
             '<button type="button" data-kgchat="inspect">' + esc(__('Inspect this page', 'nibwp')) + '</button>' +
-            '<button type="button" data-kgchat="point">' + esc(__('Point at something', 'nibwp')) + '</button>' +
             '<button type="button" data-kgchat="skill">' + esc(__('Which skill helps?', 'nibwp')) + '</button>' +
             '<button type="button" data-kgchat="bye">' + esc(__('Bye, Kind Guy', 'nibwp')) + '</button>' +
         '</div>';
@@ -1484,7 +1495,7 @@
             kgxAdd({ who: 'kg', where: 'box', text: pick(duty === 'on' ? KGX_ON : KGX_OFF) });
         }
         if (what === 'inspect') { kgxInspect(); }
-        if (what === 'point') { hush(); kgPick(); }
+        if (what === 'point') { hush(); kgPointPick(); }
         if (what === 'skill') { kgxSkill(); }
         if (what === 'bye') { leaveMax(); }
     });
@@ -1850,7 +1861,9 @@
     ];
 
     function maxActs() {
-        return [[__('Chat with me', 'nibwp'), 'kgx-chat'], [__('Inspect this page', 'nibwp'), 'kgx-inspect'], [__('Point at something', 'nibwp'), 'kgx-point'], [duty === 'on' ? __('Go off duty', 'nibwp') : __('Go on duty', 'nibwp'), 'kgx-flip'], [__('Bye, Kind Guy', 'nibwp'), 'g-bye']];
+        // The cursor tools sit on their own row with their icons (a[3]); the rest below.
+        return [[__('Comment', 'nibwp'), 'comment', false, 'comment'], [__('Draw', 'nibwp'), 'draw', false, 'draw'], [__('Point at something', 'nibwp'), 'kgx-point', false, 'point'],
+            [__('Chat with me', 'nibwp'), 'kgx-chat', true], [__('Inspect this page', 'nibwp'), 'kgx-inspect'], [duty === 'on' ? __('Go off duty', 'nibwp') : __('Go on duty', 'nibwp'), 'kgx-flip'], [__('Bye, Kind Guy', 'nibwp'), 'g-bye']];
     }
 
     function maxSay(text, acts, opts) {
@@ -2969,7 +2982,8 @@
         inspecting = null;
         if (!task || duty !== 'on' || guest !== 'on') { return; }
         kgxStats.inspected++;
-        if (!agentFree) {
+        // An agent that just finished still reads as working until its next listen; it answers then.
+        if (!agentFree && agentState !== 'working') {
             maxSay(__('Done? I’d inspect it, but your agent went quiet. No eyes, no inspection.', 'nibwp'), [], { act: 'huff', stay: 6000 });
             return;
         }
@@ -3248,8 +3262,9 @@
         };
         if (opts.intents) {
             KGP_JOBS.forEach(function (job, i) { add(job[0], function () { kgSendJob(job); }, !i); });
+            html += '<form class="nst-kgp__else"><input type="text" maxlength="600" placeholder="' + esc(__('Something else…', 'nibwp')) + '" aria-label="' + esc(__('Something else…', 'nibwp')) + '">' +
+                '<button type="submit" aria-label="' + esc(__('Send', 'nibwp')) + '">↑</button></form><div class="nst-kgp__foot">';
             add(__('Inspect it', 'nibwp'), kgInspectPicked, false, true);
-            add(__('Something else…', 'nibwp'), kgSomethingElse, false, true);
             add(__('Show the code', 'nibwp'), function () {
                 var code = kgpCard.querySelector('.nst-kgp__code');
                 code.hidden = !code.hidden;
@@ -3272,8 +3287,8 @@
             kgWalk = null;
             kgpHide();
             if ((opts.actions || []).length && !opts.next) { gAct('huff'); }
-        });
-        kgpCard.querySelector('.nst-kgp__acts').innerHTML = html;
+        }, false, !!opts.intents);
+        kgpCard.querySelector('.nst-kgp__acts').innerHTML = html + (opts.intents ? '</div>' : '');
     }
 
     kgpCard.addEventListener('click', function (e) {
@@ -3326,7 +3341,20 @@
         setTimeout(kgpHide, 2200);
     }
 
-    // Something else: the element goes in the message box, the person says what.
+    // Something else, typed right in the card: it goes to the agent with the element.
+    kgpCard.addEventListener('submit', function (e) {
+        var form = e.target.closest('.nst-kgp__else');
+        if (!form) { return; }
+        e.preventDefault();
+        var said = form.querySelector('input').value.trim();
+        if (!said) { kgSomethingElse(); return; }
+        var node = kgpAt && kgpAt.node;
+        /* translators: %s: the element */
+        doTask((node ? sprintf(__('About %s: ', 'nibwp'), kgDescribe(node)) : '') + said);
+        kgSent();
+    });
+
+    // Something else, left empty: the element goes in the message box, the person says what.
     function kgSomethingElse() {
         var node = kgpAt && kgpAt.node;
         var box = document.getElementById('nst-input');
@@ -3356,7 +3384,7 @@
     }
 
     // The person points: hover lights up what is under the cursor, a click picks it.
-    function kgPick() {
+    function kgPointPick() {
         var f = kgFrame();
         if (!f) {
             kgxAdd({ who: 'kg', text: __('Open a page first, then point at something on it.', 'nibwp') });

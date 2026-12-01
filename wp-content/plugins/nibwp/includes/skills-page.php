@@ -232,12 +232,10 @@ function nibwp_render_skills_page(): void
                 </div>
                 <p class="description"><?php
                     printf(
-                        /* translators: %1$s/%2$s = open/close <a> for skill license, %3$s/%4$s = open/close <a> for Bundle */
-                        esc_html__('No license yet? %1$sBuy a skill license%2$s (EtchWP / Bricks — image → component, Figma → EtchWP) or %3$sget the NIBWP Bundle%4$s to unlock every skill, current and future.', 'nibwp'),
-                        '<a href="https://nibwp.com/pricing" target="_blank" rel="noopener">',
-                        '</a>',
-                        '<a href="https://nibwp.com/item/bundle" target="_blank" rel="noopener"><strong>',
-                        '</strong></a>',
+                        /* translators: %1$s/%2$s = open/close <a> for the plans page */
+                        esc_html__('No licence yet? %1$sSee NibWP Pro%2$s: every Pro skill and integration in one licence.', 'nibwp'),
+                        '<a href="' . esc_url(defined('NIBWP_OFFER_PRICING_URL') ? NIBWP_OFFER_PRICING_URL : 'https://nibwp.com/pricing/') . '" target="_blank" rel="noopener"><strong>',
+                        '</strong></a>'
                     );
                 ?></p>
             </form>
@@ -254,29 +252,7 @@ function nibwp_render_skills_page(): void
         $nw_active_no_premium = $license_card['state'] === 'active' && !$premium_present;
         if (!$nw_has_bundle && !$nw_active_no_premium):
         ?>
-        <div class="nw-bundle-hero" role="region" aria-label="<?php esc_attr_e('Upgrade to NIBWP Bundle', 'nibwp'); ?>">
-            <div class="nw-bundle-hero__badge"><?php esc_html_e('BEST VALUE', 'nibwp'); ?></div>
-            <div class="nw-bundle-hero__body">
-                <h3 class="nw-bundle-hero__title"><?php esc_html_e('Unlock everything with the NIBWP Bundle', 'nibwp'); ?></h3>
-                <p class="nw-bundle-hero__sub"><?php
-                    esc_html_e('Every premium integration, every skill pack — current and future. One license, no à-la-carte upgrades. €79/yr or €179 lifetime.', 'nibwp');
-                ?></p>
-                <ul class="nw-bundle-hero__features">
-                    <li>✓ <?php esc_html_e('All 26 premium integrations (Elementor, Bricks, EtchWP, ACF, JetEngine, ACSS, …)', 'nibwp'); ?></li>
-                    <li>✓ <?php esc_html_e('All skill packs (EtchWP Pro, Bricks Pro, ACSS Pro — future skills auto-unlocked)', 'nibwp'); ?></li>
-                    <li>✓ <?php esc_html_e('Toolkits: security, notifications, migration, content planner, SEO', 'nibwp'); ?></li>
-                    <li>✓ <?php esc_html_e('Sandboxed PHP execution + file ops abilities', 'nibwp'); ?></li>
-                </ul>
-            </div>
-            <div class="nw-bundle-hero__cta">
-                <a class="button button-primary button-hero" href="https://nibwp.com/item/bundle" target="_blank" rel="noopener">
-                    <?php esc_html_e('Get the Bundle', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">&rarr;</span>
-                </a>
-                <a class="nw-bundle-hero__alt" href="https://nibwp.com/pricing" target="_blank" rel="noopener">
-                    <?php esc_html_e('Compare all tiers', 'nibwp'); ?>
-                </a>
-            </div>
-        </div>
+        <?php if (function_exists('nibwp_offer_hero')) { nibwp_offer_hero(); } ?>
         <?php endif; ?>
 
         <!-- Stats row -->
@@ -428,6 +404,7 @@ function nibwp_render_skills_page(): void
                          data-active="<?php echo $enabled ? '1' : '0'; ?>"
                          data-ready="<?php echo $unlocked ? '1' : '0'; ?>"
                          data-status="<?php echo esc_attr($status); ?>"
+                         <?php if ($is_premium && !$unlocked): ?>data-nibwp-offer="<?php echo esc_attr((string) ($skill['name'] ?? $skill['id'])); ?>"<?php endif; ?>
                          data-search="<?php echo esc_attr($skill_hay); ?>">
                         <?php if ($is_premium): ?>
                             <div class="nw-skill-card__premium-tag"><?php esc_html_e('PRO', 'nibwp'); ?></div>
@@ -482,15 +459,7 @@ function nibwp_render_skills_page(): void
 
                             <div class="nw-skill-card__action">
                                 <?php if ($is_premium && !$unlocked): ?>
-                                    <a href="https://nibwp.com/pro" target="_blank" rel="noopener" class="button button-primary">
-                                        <?php
-                                        $price = $skill['price'] ?? null;
-                                        echo esc_html($price
-                                            /* translators: %s: price, e.g. "€49" */
-                                            ? sprintf(__('Buy — %s', 'nibwp'), '€' . $price)
-                                            : __('Buy', 'nibwp'));
-                                        ?>
-                                    </a>
+                                    <?php echo function_exists('nibwp_offer_link') ? nibwp_offer_link((string) ($skill['name'] ?? $skill['id'])) : ''; ?>
                                 <?php elseif ($unlocked): ?>
                                     <form method="post" class="nw-skill-toggle-form" style="margin:0;">
                                         <?php wp_nonce_field('nibwp_skill_toggle'); ?>

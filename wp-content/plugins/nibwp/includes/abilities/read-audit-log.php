@@ -139,13 +139,6 @@ function nibwp_read_audit_log(array $input = [])
         return new WP_Error('audit_log_unavailable', 'The audit log is not available on this site.');
     }
 
-    if (!get_option('nibwp_audit_log_enabled', true)) {
-        return new WP_Error(
-            'audit_log_disabled',
-            'The audit log is switched off, so there is nothing recorded to read. Turn it on under NibWP → Settings.'
-        );
-    }
-
     $since_input = (string) ($input['since'] ?? '1h');
     $since_local = nibwp_audit_log_resolve_since($since_input);
     if (is_wp_error($since_local)) {
@@ -202,7 +195,8 @@ function nibwp_audit_log_shape_entry(object $row): array
     if ($raw !== '') {
         $decoded = json_decode($raw, true);
         if (is_array($decoded)) {
-            $arguments = $decoded;
+            // Sealed secrets read back as "[hidden]", never as their sealed form.
+            $arguments = function_exists('nibwp_history_public') ? (array) nibwp_history_public($decoded) : $decoded;
         }
     }
 
@@ -210,7 +204,13 @@ function nibwp_audit_log_shape_entry(object $row): array
     $ability = $tool_name;
     $parameters = $arguments;
 
-    foreach (NIBWP_AUDIT_ABILITY_KEYS as $key) {
+    // History (schema 3) stores the real ability; older rows still need unwrapping.
+    if (!empty($row->ability)) {
+        $ability = (string) $row->ability;
+        $nested = $arguments['parameters'] ?? $arguments['arguments'] ?? null;
+        $parameters = isset($arguments['ability_name']) || isset($arguments['ability']) ? (is_array($nested) ? $nested : []) : $arguments;
+    }
+    foreach (!empty($row->ability) ? [] : NIBWP_AUDIT_ABILITY_KEYS as $key) {
         if (isset($arguments[$key]) && is_string($arguments[$key]) && $arguments[$key] !== '') {
             $ability = $arguments[$key];
             // The executor nests the real arguments; anything else passed them flat.

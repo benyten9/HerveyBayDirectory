@@ -285,10 +285,12 @@ final class ChatEngine {
 			)
 		);
 
-		// Links to other sites never reach the visitor, whatever a passage said.
-		$links  = new LinkGuard( $on_delta );
-		$gate   = new MarkerGate( self::NO_ANSWER, null === $on_delta ? null : array( $links, 'push' ) );
-		$answer = $this->provider->chat_stream(
+		// Links to other sites never reach the visitor, whatever a passage said,
+		// except those written in the help articles given and the owner's list.
+		$allowed = LinkGuard::allowed_for( $hits );
+		$links   = new LinkGuard( $on_delta, $allowed );
+		$gate    = new MarkerGate( self::NO_ANSWER, null === $on_delta ? null : array( $links, 'push' ) );
+		$answer  = $this->provider->chat_stream(
 			$messages,
 			array(
 				'max_tokens'  => self::MAX_ANSWER_TOKENS,
@@ -304,7 +306,7 @@ final class ChatEngine {
 			return $answer;
 		}
 
-		$answer  = trim( LinkGuard::clean( (string) $answer ) );
+		$answer  = trim( LinkGuard::clean( (string) $answer, $allowed ) );
 		$refused = $gate->finish() || '' === $answer || 0 === strpos( ltrim( $answer ), self::NO_ANSWER );
 		$links->flush();
 

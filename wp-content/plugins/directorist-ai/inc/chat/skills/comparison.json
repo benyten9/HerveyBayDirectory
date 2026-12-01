@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "comparison",
+  "skill_version": 1,
+  "applies": {
+    "tasks": [
+      "compare"
+    ]
+  },
+  "rules": [
+    "Compare only fields known for every listing; a field unknown for one listing is not listed for it, not compared.",
+    "Never say identical, the same, alike or no differences unless every compared field is known and equal for all listings. Name only the fields that match.",
+    "State each difference with both values and its listing. Say which fields could be compared."
+  ],
+  "examples": [
+    {
+      "reply": {
+        "message": "Harbor Guesthouse and Lantern Guesthouse list the same price of 80. They differ in rating: 4.5 for Harbor Guesthouse, 4.1 for Lantern Guesthouse. Opening hours are not listed for Lantern Guesthouse, so I could not compare them.",
+        "used_facts": [
+          "f1",
+          "f2",
+          "f3",
+          "f4"
+        ],
+        "listing_ids": [
+          101,
+          102
+        ]
+      }
+    }
+  ]
+}

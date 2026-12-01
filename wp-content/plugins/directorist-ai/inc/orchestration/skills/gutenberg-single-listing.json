@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "id": "gutenberg.single-listing.initial-layout",
+  "revision": "2",
+  "builder": "gutenberg",
+  "applies_to": {
+    "document_kind": "template:single_listing",
+    "task": "initial_layout",
+    "action": "draft"
+  },
+  "tool": "builder.draft_propose",
+  "discovery": [
+    "Single-listing templates have no loop: the native template root supplies the listing context, so inspect the exact field blocks directly (view single).",
+    "Copy each field's attributes from its inspected insert_attributes_schema only: listing-card-title, -pricing, -address, -location, -category and single-listing-description require directory_type_id (the selected directory); listing-card-thumbnail (optional height) and listing-card-rating inherit it and reject it.",
+    "Inspect at most six authoring_components per read, in this order: (1) core/group, core/heading and the field blocks listing-card-title, listing-card-thumbnail, listing-card-pricing, listing-card-rating; (2) listing-card-address, single-listing-description, listing-card-location, single-listing-review, single-listing-map, listing-card-phone. Use the exact identities of this list. listing-card-image and listing-card-review do not exist: the image block is listing-card-thumbnail and reviews are single-listing-review.",
+    "A component whose fresh insert_attributes_schema is null cannot be inserted here (usually single-listing-review, single-listing-map, single-listing-contact-owner-form, listing-card-phone): omit it and name the omission. Drop an unavailable optional block and continue; never repeat the same read or loop on a failed identity. Then propose once."
+  ],
+  "content": [
+    "A complete single listing has, in reading order: title, image (listing-card-thumbnail), key facts (listing-card-pricing, listing-card-rating, listing-card-address), description (single-listing-description), location and category (listing-card-location, listing-card-category), and contact, map and reviews (listing-card-phone, single-listing-map, single-listing-review) where the installed adapter allows inserting them.",
+    "Include every one of these whose inspected insert_attributes_schema is an object, plus every part the brief names. Never omit a requested insertable part such as image or rating. Never invent text, facts or static listing data.",
+    "Wrap everything in one core/group section (tagName section) so the template reads as designed sections, not a flat run of fields."
+  ],
+  "variety": [
+    "Use nested groups for rhythm: a header group (title, then a row of price, rating, address), a media group with the thumbnail, a body group with description, then a location group, separated by differing declared backgrounds and padding.",
+    "Use core/columns with core/column (for example 62% and 38%) to put the description beside the address, location and category; columns stack on mobile natively.",
+    "Use declared initial_controls only, for example a section background and padding, and one title size or weight through the declared native_initial_style path. Never invent paths."
+  ],
+  "anti_patterns": [
+    "A flat list of three or four fields with no image, description or location.",
+    "Inventing identities (listing-card-image, listing-card-review), inserting a component whose insert schema is null, or adding undeclared attributes such as directory_type_id on listing-card-thumbnail or listing-card-rating.",
+    "Omitting directory_type_id on a field whose insert schema requires it.",
+    "Adding context or dependency edges, or loops, inside a single-listing template: only contains edges between new nodes.",
+    "Repeating an identical failed inspect."
+  ],
+  "examples": [
+    {
+      "brief": "Create the single listing layout for Accommodation with the title, image, price and rating.",
+      "note": "Only the subtree is shown (changes[0].subtree of builder.draft_propose). Copy request_id (new), document, directory_id, scope, position and the template root parent locator (slot_path [\"content\"], never an existing child block) with its snapshot_hash from the fresh inspect, never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section",
+              "initial_controls": [
+                {
+                  "control_path": "style.color.background",
+                  "value": "#FBFAF3"
+                },
+                {
+                  "control_path": "style.spacing.padding.top",
+                  "value": "2.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.bottom",
+                  "value": "2.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.left",
+                  "value": "1.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.right",
+                  "value": "1.5rem"
+                }
+              ]
+            }
+          },
+          {
+            "client_id": "title",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-title",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "photo",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-thumbnail",
+            "attributes": {}
+          },
+          {
+            "client_id": "facts",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "div"
+            }
+          },
+          {
+            "client_id": "price",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-pricing",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "rating",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-rating",
+            "attributes": {}
+          },
+          {
+            "client_id": "address",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-address",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "about",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/single-listing-description",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "title"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "photo"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "section",
+            "target_client_id": "facts"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "facts",
+            "target_client_id": "price"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "facts",
+            "target_client_id": "rating"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "facts",
+            "target_client_id": "address"
+          },
+          {
+            "kind": "contains",
+            "order": 3,
+            "source_client_id": "section",
+            "target_client_id": "about"
+          }
+        ]
+      }
+    },
+    {
+      "brief": "Design the single listing page for a restaurant with its description, address, price and rating.",
+      "note": "Only the subtree is shown, as in Example 1: copy everything else from the fresh inspect, never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section",
+              "initial_controls": [
+                {
+                  "control_path": "style.color.background",
+                  "value": "#F6F1E8"
+                },
+                {
+                  "control_path": "style.spacing.padding.top",
+                  "value": "2.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.bottom",
+                  "value": "2.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.left",
+                  "value": "1.5rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.right",
+                  "value": "1.5rem"
+                }
+              ]
+            }
+          },
+          {
+            "client_id": "title",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-title",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "photo",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-thumbnail",
+            "attributes": {}
+          },
+          {
+            "client_id": "cols",
+            "provider_id": "wordpress/core",
+            "native_id": "core/columns",
+            "attributes": {}
+          },
+          {
+            "client_id": "main",
+            "provider_id": "wordpress/core",
+            "native_id": "core/column",
+            "attributes": {
+              "width": "62%"
+            }
+          },
+          {
+            "client_id": "side",
+            "provider_id": "wordpress/core",
+            "native_id": "core/column",
+            "attributes": {
+              "width": "38%"
+            }
+          },
+          {
+            "client_id": "about",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/single-listing-description",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "address",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-address",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "price",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-pricing",
+            "attributes": {
+              "directory_type_id": 7
+            }
+          },
+          {
+            "client_id": "rating",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listing-card-rating",
+            "attributes": {}
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "title"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "photo"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "section",
+            "target_client_id": "cols"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "cols",
+            "target_client_id": "main"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "cols",
+            "target_client_id": "side"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "main",
+            "target_client_id": "about"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "side",
+            "target_client_id": "address"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "side",
+            "target_client_id": "price"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "side",
+            "target_client_id": "rating"
+          }
+        ]
+      }
+    }
+  ]
+}

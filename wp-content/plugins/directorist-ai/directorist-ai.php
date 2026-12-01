@@ -4,7 +4,7 @@
  * Plugin URI: https://directorist.com/product/directorist-ai
  * Description: AI listing creation, directory imports, visitor chat and native layout assistance for Directorist.
  * Update URI: https://directorist.com/product/directorist-ai
- * Version: 1.0.1
+ * Version: 1.0.4
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Requires Plugins: directorist
@@ -33,7 +33,7 @@ if ( ! \DirectoristAIPro\Compatibility\PluginIdentity::bootstrap( __FILE__, $ent
 
 define( 'DIRECTORIST_AI_PRO_FILE', $entry_file );
 define( 'DIRECTORIST_AI_FILE', $entry_file );
-define( 'DIRECTORIST_AI_PRO_VERSION', '1.0.1' );
+define( 'DIRECTORIST_AI_PRO_VERSION', '1.0.4' );
 define( 'DIRECTORIST_AI_VERSION', DIRECTORIST_AI_PRO_VERSION );
 
 // Public product identity is pinned when packaging; site owners enter only a license.

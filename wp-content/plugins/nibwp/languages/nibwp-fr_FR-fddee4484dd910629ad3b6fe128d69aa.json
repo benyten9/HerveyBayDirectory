@@ -157,6 +157,10 @@
             "Images": [
                 "Les images"
             ],
+            "%d change": [
+                "%d modification",
+                "%d modifications"
+            ],
             "%1$d of %2$d": [
                 "%1$d sur %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Sans questions"
+            ],
+            "Open History": [
+                "Ouvrir l\u2019historique"
+            ],
+            "Undone: %d change put back.": [
+                "Annul\u00e9 : %d modification remise.",
+                "Annul\u00e9 : %d modifications remises."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "Ouvrez une page ou un article pour voir ce que l\u2019IA y a modifi\u00e9."
+            ],
+            "No AI changes on this page yet.": [
+                "Aucune modification de l\u2019IA sur cette page pour l\u2019instant."
+            ],
+            "No AI changes yet.": [
+                "Aucune modification par l\u2019IA pour l\u2019instant."
+            ],
+            "Put this back to how it was before the AI": [
+                "Remettre ceci comme avant l\u2019IA"
+            ],
+            "Already back to how it was.": [
+                "D\u00e9j\u00e0 revenu \u00e0 son \u00e9tat d\u2019avant."
+            ],
+            "Review this undo in History": [
+                "V\u00e9rifier cette annulation dans l\u2019historique"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Une partie a \u00e9t\u00e9 modifi\u00e9e \u00e0 nouveau apr\u00e8s l\u2019IA. L\u2019historique montre chaque \u00e9l\u00e9ment pour que vous choisissiez quoi garder."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Annuler ceci supprime quelque chose cr\u00e9\u00e9 par l\u2019IA. L\u2019historique vous demande d\u2019abord de confirmer."
+            ],
+            "Undo this AI change?": [
+                "Annuler cette modification de l\u2019IA ?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d modification revient \u00e0 son \u00e9tat d\u2019avant l\u2019IA. L\u2019annulation reste dans l\u2019historique, vous pouvez donc l\u2019annuler aussi.",
+                "%d modifications reviennent \u00e0 leur \u00e9tat d\u2019avant l\u2019IA. L\u2019annulation reste dans l\u2019historique, vous pouvez donc l\u2019annuler aussi."
+            ],
+            "You undid a job: %d change put back.": [
+                "T\u00e2che annul\u00e9e : %d modification remise.",
+                "T\u00e2che annul\u00e9e : %d modifications remises."
+            ],
+            "Put back everything this job changed": [
+                "Remettre tout ce que cette t\u00e2che a modifi\u00e9"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u00ab %1$s \u00bb a fait %2$d modification. Elle revient \u00e0 son \u00e9tat d\u2019avant la t\u00e2che, et l\u2019annulation reste dans l\u2019historique.",
+                "\u00ab %1$s \u00bb a fait %2$d modifications. Elles reviennent \u00e0 leur \u00e9tat d\u2019avant la t\u00e2che, et l\u2019annulation reste dans l\u2019historique."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Cette t\u00e2che n\u2019a rien modifi\u00e9, il n\u2019y a donc rien \u00e0 annuler."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d modification ne peut pas \u00eatre annul\u00e9e d\u2019ici. L\u2019historique indique pourquoi.",
+                "%d modifications ne peuvent pas \u00eatre annul\u00e9es d\u2019ici. L\u2019historique indique pourquoi."
             ]
         }
     }

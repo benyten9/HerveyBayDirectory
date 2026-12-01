@@ -7,10 +7,19 @@
 
 namespace DirectoristAIPro\AI;
 use DirectoristAIPro\Orchestration\ModelException;
+use DirectoristAIPro\Orchestration\ModelRequest;
 // phpcs:disable Squiz.Commenting.FunctionComment,Squiz.Commenting.VariableComment -- Closed transport implementation.
 /** Maintains the closed server-owned boundary. */
 final class ManagedService {
 	private const OPTION = 'directorist_ai_pro_managed_connection';
+	/**
+	 * Capability marker sent as header X-DAI-Capabilities on every service request.
+	 * It tells the service this plugin accepts model-maximum task capacities, so the
+	 * account report may advertise output and input limits above the legacy 16,384
+	 * output and 262,144 input ceilings. Older plugins never send it.
+	 */
+	public const CAPABILITIES_HEADER = 'X-DAI-Capabilities';
+	public const CAPABILITIES        = 'task-limits=2';
 	public static function status(): array {
 		$c    = self::configuration();
 		$base = array(
@@ -94,6 +103,12 @@ final class ManagedService {
 		if ( null !== $route && ( empty( $route['managed_fingerprint'] ) || ! hash_equals( self::fingerprint(), $route['managed_fingerprint'] ) ) ) {
 			throw new ModelException( 'provider_configuration_changed', 'The managed connection changed. Start a new request using the current account.' ); }
 	}
+	/** Whether the stored connection is for exactly this service, account and site. */
+	public static function is_bound_to( string $endpoint, string $account_id, string $site_id ): bool {
+		$c    = self::configuration();
+		$have = is_string( $c['account_id'] ?? null ) && '' !== $c['account_id'] && is_string( $c['site_id'] ?? null ) && '' !== $c['site_id'];
+		return $c && $have && '' !== $account_id && '' !== $site_id && hash_equals( (string) $c['endpoint'], $endpoint ) && hash_equals( (string) ( $c['account_id'] ?? '' ), $account_id ) && hash_equals( (string) ( $c['site_id'] ?? '' ), $site_id );
+	}
 	public static function connect( array $input, ?array $expected = null ): array {
 		if ( array_diff( array_keys( $input ), array( 'endpoint', 'site_token', 'account_url', 'buy_credits_url' ) ) || ! is_string( $input['endpoint'] ?? null ) || ! is_string( $input['site_token'] ?? null ) || ( isset( $input['account_url'] ) && ! is_string( $input['account_url'] ) ) || ( isset( $input['buy_credits_url'] ) && ! is_string( $input['buy_credits_url'] ) ) || strlen( $input['site_token'] ) < 20 || strlen( $input['site_token'] ) > 512 || preg_match( '/[\s\x00-\x1f]/', $input['site_token'] ) ) {
 			throw new ModelException( 'invalid_input', 'The account connection could not be verified. Check your license again.' ); }
@@ -172,10 +187,29 @@ final class ManagedService {
 			delete_transient( self::cache_key( self::configuration() ) ); }
 		if ( in_array( $r['status'] ?? '', array( 'pending', 'uncertain' ), true ) ) {
 			throw new ModelException( 'pending' === $r['status'] ? 'managed_pending' : 'managed_uncertain', 'The existing managed request is awaiting its result. Provider execution will not be repeated.', true, self::receipt( $r ) ); }
+		if ( self::output_unusable( $r ) ) {
+			// A charged, completed receipt whose output cannot be used: the visitor or editor is guided to rephrase.
+			$telemetry = self::receipt( $r );
+			$usage     = $r['receipt']['usage'] ?? null;
+			if ( is_array( $usage ) && is_int( $usage['input_tokens'] ?? null ) && is_int( $usage['output_tokens'] ?? null ) && $usage['input_tokens'] >= 0 && $usage['output_tokens'] >= 0 ) {
+				$telemetry = array_merge(
+					$telemetry,
+					array(
+						'usage_reported' => true,
+						'input_tokens'   => $usage['input_tokens'],
+						'output_tokens'  => $usage['output_tokens'],
+					)
+				);
+			}
+			throw new ModelException( 'output_unusable', 'The managed service completed this request without a usable result.', false, $telemetry ); }
 		if ( 'completed' !== ( $r['status'] ?? null ) ) {
 			throw new ModelException( 'managed_failed', 'The managed provider could not complete this request.', false, self::receipt( $r ) ); }
 		self::receipt( $r );
 		return $r;
+	}
+	/** The service's closed charged-failure shape: HTTP 200, failed, completed receipt, both codes output_unusable, no result. */
+	public static function output_unusable( array $result ): bool {
+		return 'failed' === ( $result['status'] ?? null ) && 'completed' === ( $result['receipt']['state'] ?? null ) && 'output_unusable' === ( $result['error']['code'] ?? null ) && 'output_unusable' === ( $result['receipt']['error_code'] ?? null ) && empty( $result['result'] );
 	}
 	public static function receipt( array $result ): array {
 		$r = $result['receipt'] ?? null;
@@ -277,7 +311,7 @@ final class ManagedService {
 		) : array();
 	}
 	private static function cache_key( array $c ): string {
-		return 'dai_managed_' . hash( 'sha256', $c['endpoint'] . "\0" . $c['token'] ); }
+		return 'dai_managed_' . hash( 'sha256', $c['endpoint'] . "\0" . $c['token'] . "\0" . self::CAPABILITIES ); }
 	private static function account( array $a ): array {
 		if ( ! is_string( $a['account_id'] ?? null ) || ! is_string( $a['site_id'] ?? null ) || ! in_array( $a['mode'] ?? '', array( 'sandbox', 'production' ), true ) || 'USD' !== ( $a['balance']['currency'] ?? '' ) || ! is_array( $a['service'] ?? null ) ) {
 			throw new ModelException( 'invalid_output', 'The service account response is invalid.' ); }
@@ -311,11 +345,24 @@ final class ManagedService {
 	/** Capacity is read only from the authenticated service account report. */
 	private static function task_limits( array $account ): array {
 		$result = array();
-		foreach ( array( 'chat', 'listing', 'layout' ) as $task ) {
+		foreach ( array( 'chat', 'listing', 'layout', 'inspection' ) as $task ) {
 			$value = $account['task_limits'][ $task ] ?? null;
-			if ( ! is_array( $value ) || 1 !== ( $value['revision'] ?? null ) || ! is_int( $value['max_output_tokens'] ?? null ) || $value['max_output_tokens'] < 1 || $value['max_output_tokens'] > 16384 || ! is_int( $value['max_input_units'] ?? null ) || $value['max_input_units'] < 1 || $value['max_input_units'] > 262144 ) { continue; }
+			// Revision 2 carries model-maximum capacity. Revision 1 (an older service) keeps its legacy ceilings.
+			$revision   = is_array( $value ) ? ( $value['revision'] ?? null ) : null;
+			$max_output = 2 === $revision ? ModelRequest::MAX_OUTPUT_TOKENS : 16384;
+			$max_input  = 2 === $revision ? ModelRequest::MAX_INPUT_UNITS : 262144;
+			if ( ! is_array( $value ) || ! in_array( $revision, array( 1, 2 ), true ) || ! is_int( $value['max_output_tokens'] ?? null ) || $value['max_output_tokens'] < 1 || $value['max_output_tokens'] > $max_output || ! is_int( $value['max_input_units'] ?? null ) || $value['max_input_units'] < 1 || $value['max_input_units'] > $max_input ) {
+				continue;
+			}
 			$verified = true === ( $value['context_verified'] ?? false ) && is_int( $value['context_tokens'] ?? null ) && $value['context_tokens'] > $value['max_output_tokens'];
-			$result[ $task ] = array( 'revision' => 1, 'context_tokens' => $verified ? $value['context_tokens'] : null, 'max_output_tokens' => $value['max_output_tokens'], 'max_input_units' => $verified ? max( 1, min( $value['max_input_units'], $value['context_tokens'] - $value['max_output_tokens'] - 4096 ) ) : min( 64000, $value['max_input_units'] ), 'context_verified' => $verified );
+			$result[ $task ] = array(
+				'revision'          => $revision,
+				'context_tokens'    => $verified ? $value['context_tokens'] : null,
+				'max_output_tokens' => $value['max_output_tokens'],
+				'max_input_units'   => $verified ? max( 1, min( $value['max_input_units'], $value['context_tokens'] - $value['max_output_tokens'] - 4096 ) ) : min( 64000, $value['max_input_units'] ),
+				'context_verified'  => $verified,
+				'max_request_bytes' => is_int( $value['max_request_bytes'] ?? null ) && $value['max_request_bytes'] >= ModelRequest::DEFAULT_REQUEST_BYTES && $value['max_request_bytes'] <= ModelRequest::MAX_SUBMISSION_BYTES ? $value['max_request_bytes'] : ModelRequest::DEFAULT_REQUEST_BYTES,
+			);
 		}
 		return $result;
 	}
@@ -349,12 +396,14 @@ final class ManagedService {
 		$phase = str_starts_with( $path, '/v1/inference/' ) ? 'receipt_lookup' : ( '/v1/inference' === $path ? 'submission' : 'service_request' );
 		$args = array(
 			'method'              => $method,
-			'timeout'             => 30,
+			// A near-6 MB extended request body needs longer than the 30 second default to upload.
+			'timeout'             => null !== $body && strlen( $submission_json ?? '' ) > 1000000 ? 120 : 30,
 			'redirection'         => 0,
-			'limit_response_size' => $binary ? \DirectoristAIPro\Domain\MediaSource::MAX_BYTES + 1 : 1048576,
+			'limit_response_size' => $binary ? \DirectoristAIPro\Domain\MediaSource::MAX_BYTES + 1 : ModelRequest::MAX_OUTPUT_BYTES + 1048576,
 			'headers'             => array(
-				'Authorization' => 'Bearer ' . $c['token'],
-				'Accept'        => $binary ? 'image/*' : 'application/json',
+				'Authorization'           => 'Bearer ' . $c['token'],
+				'Accept'                  => $binary ? 'image/*' : 'application/json',
+				self::CAPABILITIES_HEADER => self::CAPABILITIES,
 			),
 		);
 		if ( ! $binary && ( '/v1/inference' === $path || str_starts_with( $path, '/v1/inference/' ) ) ) {
@@ -373,7 +422,8 @@ final class ManagedService {
 				$diagnostic['curl_error'] = (int) $match[1];
 				$diagnostic['category'] = array( 5 => 'dns_error', 6 => 'dns_error', 7 => 'connection_error', 28 => 'timeout', 35 => 'tls_error', 60 => 'tls_error' )[ (int) $match[1] ] ?? 'network_error';
 			}
-			throw new ModelException( 'managed_transport_uncertain', 'The service response is unavailable. Check the existing receipt. Inference may still be processing.', true, array( 'managed_transport' => $diagnostic ) ); }
+			$message = 'service_request' === $phase ? 'Could not connect to the Directorist AI service. Please try again.' : 'The service response is unavailable. Check the existing receipt. Inference may still be processing.';
+			throw new ModelException( 'managed_transport_uncertain', $message, true, array( 'managed_transport' => $diagnostic ) ); }
 		$status = wp_remote_retrieve_response_code( $response );
 		$raw    = wp_remote_retrieve_body( $response );
 		if ( $binary && 200 === $status ) {
@@ -389,7 +439,8 @@ final class ManagedService {
 			if ( 'failed' === ( $data['status'] ?? '' ) && 'released' === ( $data['receipt']['state'] ?? '' ) ) {
 				return $data; }
 			if ( $status >= 500 ) {
-				throw new ModelException( 'managed_transport_uncertain', 'The service could not confirm the existing request. Its existing identity is retained for recovery.', true, array( 'managed_transport' => $diagnostic ) ); }
+				$message = 'service_request' === $phase ? 'The Directorist AI service is temporarily unavailable. Please try again.' : 'The service could not confirm the existing request. Its existing identity is retained for recovery.';
+				throw new ModelException( 'managed_transport_uncertain', $message, true, array( 'managed_transport' => $diagnostic ) ); }
 			$code = $data['error']['code'] ?? '';
 			if ( 404 === $status && str_starts_with( $path, '/v1/inference/' ) ) {
 				throw new ModelException( 'managed_transport_uncertain', 'The original managed request has no visible receipt. Recovery retains its exact original identity.', true, array( 'managed_transport' => $diagnostic ) ); }

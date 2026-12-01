@@ -207,7 +207,8 @@ final class Settings {
 	 * @param array $input Administrator settings update.
 	 */
 	public static function save( array $input ): array|\WP_Error {
-		$next = self::settings();
+		$previous = self::settings();
+		$next     = $previous;
 		if ( array_diff( array_keys( $input ), array_keys( $next ) ) ) {
 			return self::invalid( 'AI setting is unsupported. Reload the connection settings.' );
 		}
@@ -228,34 +229,73 @@ final class Settings {
 				$next['task_routes'][ $task ] = $route;
 			}
 		}
-		$providers = self::providers();
-		foreach ( $input['task_routes'] ?? array() as $task => $route ) {
+		$providers     = self::providers();
+		$choosing_own  = 'wordpress' === $next['default_source'] && $previous['default_source'] !== $next['default_source']; // phpcs:ignore WordPress.WP.CapitalPDangit -- Stored source identifier.
+		$has_selection = false;
+		foreach ( $next['task_routes'] as $task => $route ) {
 			$source = 'inherit' === $route['source'] ? $next['default_source'] : $route['source'];
 			if ( 'workflow' === $source ) {
 				$workflow_sources = array_map( static fn( string $feature ): string => 'inherit' === $next['task_routes'][ $feature ]['source'] ? $next['default_source'] : $next['task_routes'][ $feature ]['source'], array( 'visitor', 'listing', 'builder', 'admin' ) );
 				$source           = in_array( 'wordpress', $workflow_sources, true ) ? 'wordpress' : 'managed'; // phpcs:ignore WordPress.WP.CapitalPDangit -- Internal source identifiers are lowercase.
 			}
-			if ( 'managed' === $source || '' === $route['provider_id'] ) {
+			if ( 'managed' === $source ) {
+				continue;
+			}
+			$prior = $previous['task_routes'][ $task ];
+			// Existing automatic routes remain usable until an administrator changes
+			// their connection. Every new own-provider assignment needs both IDs.
+			// Only the routing identity is compared: key order and inherit versus the
+			// equivalent default never count as a change, but workflow stays distinct.
+			$unchanged = $prior['provider_id'] === $route['provider_id'] && $prior['model_id'] === $route['model_id'] && self::route_identity( $previous, $task ) === self::route_identity( $next, $task );
+			if ( '' === $route['provider_id'] || '' === $route['model_id'] ) {
+				if ( $unchanged ) {
+					continue;
+				}
+				return self::invalid( 'Choose a provider and model for every task assigned to your own AI provider.' );
+			}
+			if ( $unchanged && ! $choosing_own ) {
 				continue;
 			}
 			$provider = array_values( array_filter( $providers, static fn( array $item ): bool => $item['id'] === $route['provider_id'] ) );
 			if ( ! $provider || ! $provider[0]['configured'] ) {
+				if ( $unchanged ) {
+					continue;
+				}
 				return self::invalid( 'The selected WordPress connector is unavailable or not configured.' );
 			}
 			$capability = in_array( $task, array( 'image', 'vision' ), true ) ? $task : 'text';
 			$models     = array_filter( $provider[0]['models'], static fn( array $model ): bool => '' === $route['model_id'] || $model['id'] === $route['model_id'] );
 			$supported  = array_filter( $models, static fn( array $model ): bool => in_array( $capability, $model['capabilities'], true ) && ( 'text' !== $capability || $model['supports_tools'] ) );
-			if ( $supported ) {
+			if ( $supported || ( 'unknown' === $provider[0]['metadata_status'] && ! $models ) ) {
+				// A model entered for a partial catalog still goes through native request preflight.
+				$has_selection = true;
 				continue;
 			}
-			if ( 'unknown' === $provider[0]['metadata_status'] && ( '' === $route['model_id'] || ! $models ) ) {
-				// Incomplete discovery may be configured; native request support still gates execution.
+			if ( $unchanged ) {
 				continue;
 			}
 			return self::invalid( 'The selected WordPress connector or model does not provide the required task capability.' );
 		}
+		if ( $choosing_own && ! $has_selection ) {
+			return self::invalid( 'Connect a WordPress AI provider and choose a model for a task before saving.' );
+		}
 		update_option( self::OPTION, $next, false );
 		return $next;
+	}
+
+	/**
+	 * Canonical source of a task: inherit resolves to the default, while a preserved
+	 * workflow route is identified by how each text workflow currently resolves.
+	 *
+	 * @param array  $settings Normalized settings.
+	 * @param string $task Task key.
+	 */
+	private static function route_identity( array $settings, string $task ): string {
+		$resolve = static fn( string $feature ): string => 'inherit' === $settings['task_routes'][ $feature ]['source'] ? $settings['default_source'] : $settings['task_routes'][ $feature ]['source'];
+		if ( 'workflow' === $settings['task_routes'][ $task ]['source'] ) {
+			return 'workflow:' . implode( ',', array_map( $resolve, array( 'visitor', 'listing', 'builder', 'admin' ) ) );
+		}
+		return $resolve( $task );
 	}
 
 	/**
@@ -271,8 +311,9 @@ final class Settings {
 
 	/** Return settings and clearly separated connection/mock status. */
 	public static function status(): array {
+		$settings = self::settings();
 		return array(
-			'settings'          => self::settings(),
+			'settings'          => $settings,
 			'providers'         => self::providers(),
 			'managed'           => ManagedService::status(),
 			'license'           => ManagedService::license(),

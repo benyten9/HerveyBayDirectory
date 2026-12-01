@@ -7,6 +7,7 @@
 
 namespace DirectoristAIPro\Listing;
 
+use DirectoristAIPro\Directory\PriceRangeChoices;
 use DirectoristAIPro\Validation\ContractException;
 
 /** Keep the three native pricing controls together through review and readback. */
@@ -28,25 +29,50 @@ final class ListingPricingValues {
 			'types'         => 'both' === $mode ? array( 'price', 'range' ) : array( 'price_unit' === $mode ? 'price' : 'range' ),
 			'allow_decimal' => (bool) get_directorist_option( 'allow_decimal', 1 ),
 			'currency'      => (string) directorist_get_currency(),
-			'ranges'        => array(
-				(object) array(
-					'value' => 'skimming',
-					'label' => __( 'Ultra High', 'directorist-ai' ),
-				),
-				(object) array(
-					'value' => 'moderate',
-					'label' => __( 'Moderate', 'directorist-ai' ),
-				),
-				(object) array(
-					'value' => 'economy',
-					'label' => __( 'Economy', 'directorist-ai' ),
-				),
-				(object) array(
-					'value' => 'bellow_economy',
-					'label' => __( 'Cheap', 'directorist-ai' ),
-				),
-			),
+			'ranges'        => self::ranges( $props ),
 		);
+	}
+
+	/** The directory's selectable ranges, bounded to what the transport can carry.
+	 *
+	 * @param array $props Current native field settings.
+	 * @return array
+	 */
+	private static function ranges( array $props ): array {
+		$ranges = array();
+		foreach ( PriceRangeChoices::options( $props ) as $row ) {
+			if ( strlen( $row['value'] ) <= 64 && count( $ranges ) < 100 ) {
+				$ranges[] = (object) array(
+					'value' => $row['value'],
+					'label' => mb_substr( wp_strip_all_tags( $row['label'] ), 0, 128 ),
+				);
+			}
+		}
+		return $ranges;
+	}
+
+	/** The saved range the bounded contract cannot carry: core keeps it in its select (unlisted, or listed past the transport bound).
+	 *
+	 * @param array $props Current native field settings.
+	 * @param int   $listing_id Existing native listing, or 0.
+	 * @param int   $directory Native directory the form is bound to.
+	 * @return string The retained value, or an empty string when the bounded contract already carries it or core would not keep it.
+	 */
+	public static function retained_range( array $props, int $listing_id, int $directory ): string {
+		if ( ! $listing_id || ! PriceRangeChoices::native() ) {
+			return '';
+		}
+		$range = get_post_meta( $listing_id, '_price_range', true );
+		if ( ! is_string( $range ) || '' === $range || strlen( $range ) > 64 || ! \Directorist\Price_Ranges::can_keep_saved_value( $range, $listing_id, $directory ) ) {
+			return '';
+		}
+		// Core's select offers a saved deprecated value as its current choice, so only a value core appends because
+		// the directory no longer lists it, or a listed current choice past the transport bound (the 101st), is kept.
+		$listed = \Directorist\Price_Ranges::find( $range, \Directorist\Price_Ranges::options( $props ) );
+		if ( $listed ) {
+			return $listed['option_value'] === $range && ! in_array( $range, array_column( self::ranges( $props ), 'value' ), true ) ? $range : '';
+		}
+		return $range;
 	}
 
 	/** Decode the existing inspector's exact type/price/range shape.
@@ -105,10 +131,12 @@ final class ListingPricingValues {
 	 *
 	 * @param array  $props Current native field settings.
 	 * @param string $wire Proposed native transport value.
+	 * @param int    $listing_id Existing listing whose saved range may stay as it is, or 0.
+	 * @param int    $directory Native directory the proposal is bound to.
 	 * @return string
 	 * @throws ContractException When the native value is invalid.
 	 */
-	public static function sanitize( array $props, string $wire ): string {
+	public static function sanitize( array $props, string $wire, int $listing_id = 0, int $directory = 0 ): string {
 		$value    = self::decode( $wire );
 		$contract = self::contract( $props );
 		if ( ! in_array( $value->type, $contract->types, true ) && ! ( '' === $value->type && 'both' === $contract->mode && empty( $props['required'] ) ) ) {
@@ -117,14 +145,20 @@ final class ListingPricingValues {
 		if ( '' !== $value->price && ( ! preg_match( $contract->allow_decimal ? '/^[0-9]+(?:\.[0-9]{1,2})?$/D' : '/^[0-9]+$/D', $value->price ) || ! is_finite( (float) $value->price ) ) ) {
 			throw new ContractException( 'invalid_input', 'Use a non-negative price within the native decimal format.' );
 		}
-		if ( '' !== $value->range && ! in_array( $value->range, array_column( $contract->ranges, 'value' ), true ) ) {
+		// Core keeps an unchanged saved range its directory no longer lists (legacy or deprecated).
+		$kept = '' !== $value->range && $listing_id && PriceRangeChoices::native() && \Directorist\Price_Ranges::can_keep_saved_value( $value->range, $listing_id, $directory );
+		if ( '' !== $value->range && ! $kept && ! in_array( $value->range, array_column( $contract->ranges, 'value' ), true ) ) {
 			throw new ContractException( 'invalid_input', 'Choose an exact native price range.' );
 		}
 		if ( ( 'price' === $value->type && '' === $value->price ) || ( 'range' === $value->type && '' === $value->range ) ) {
 			throw new ContractException( 'invalid_input', 'The selected native price type needs its supplied value.' );
 		}
-		$field = \Directorist\Fields\Fields::create( $props );
-		if ( ! $field->validate( self::posted( $value ) ) ) {
+		$field          = \Directorist\Fields\Fields::create( $props );
+		$native_context = array(
+			'listing_id'   => $listing_id,
+			'directory_id' => $directory,
+		);
+		if ( ! $field->validate( self::posted( $value ) + $native_context ) ) {
 			throw new ContractException( 'invalid_input', 'The pricing value does not meet the native field contract.' );
 		}
 		return self::wire( $value );

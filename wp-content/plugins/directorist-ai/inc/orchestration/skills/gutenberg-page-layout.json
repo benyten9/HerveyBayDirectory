@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "id": "gutenberg.page.initial-layout",
+  "revision": "1",
+  "builder": "gutenberg",
+  "applies_to": {
+    "document_kind": "page",
+    "task": "initial_layout",
+    "action": "draft"
+  },
+  "tool": "directorist_ai_compose_layout",
+  "discovery": [
+    "The server-bound factory and its declared slot schema are your evidence. When the tool directorist_ai_compose_layout is declared, call it at once; do not inspect single components or card parts first.",
+    "If a read is genuinely missing, inspect the listing loop together with its card template first (listings-loop + listing-card-template in one read), and only then card parts that live inside that loop. Never inspect card parts or fields without the loop, never mix more than six identities in one read, and on needs_narrowing or native_listing_context_required halve the batch or switch to the declared factory instead of repeating the read."
+  ],
+  "content": [
+    "Always supply initial_intro: heading (at most 120 characters) names the directory and its purpose in this niche, body is one or two plain sentences telling visitors what they can do (search, compare, filter). Use only supplied facts and the directory vocabulary; no ratings, awards or verification claims.",
+    "Keep listing_loop exactly once. It already carries the search form, cards (title, image, price, rating, location) and pagination, so never remove or duplicate them, and never place anything inside it.",
+    "Honor every requested part: heading, image (use only an advertised attachment id), search, loop with cards, pagination. When an image is requested and an id is declared, place a core image beside or above the intro."
+  ],
+  "variety": [
+    "Build rhythm with 2-3 stacked sections under $root: a hero group (distinct background, generous top and bottom padding, level 1 intro heading), the results group (neutral background), and an optional short closing group with one paragraph.",
+    "For hero with an image use columns with two columns (for example 58% and 42%): intro heading and body in the first, image in the second. Columns stack on mobile natively.",
+    "Use declared initial_controls only (at most 8 per node): one background color and symmetric padding on each group. Reference nodes (intro heading/body, loop) take no controls of their own, so keep backgrounds light or mid-tone for readable default text. Never invent paths or CSS."
+  ],
+  "anti_patterns": [
+    "A bare heading above the loop with no section structure or background.",
+    "Calling a read for core/group, core/heading or card parts when the factory is already declared.",
+    "Putting new nodes beside the slot key, nested block trees, children or innerBlocks inside composition, or edges that are missing for any node.",
+    "Inventing slot keys: use the exact slot key from the declared schema."
+  ],
+  "examples": [
+    {
+      "brief": "Create a results page for the Accommodation directory with a native heading, an image, a search form, the listing loop with cards, and pagination.",
+      "note": "<slot> is the declared slot key; <image_id> is an id from the declared image enum; 7 is the directory id from the factory.",
+      "output": {
+        "slots": {
+          "<slot>": {
+            "native_loop_recipe": "directory_grid",
+            "initial_intro": {
+              "heading": "Find your next stay",
+              "body": "Search hotels, lodges and apartments, then compare prices, ratings and locations side by side."
+            },
+            "initial_page_composition": {
+              "nodes": [
+                {
+                  "key": "hero",
+                  "component": "group",
+                  "attributes": {
+                    "tagName": "section",
+                    "initial_controls": [
+                      {
+                        "control_path": "style.color.background",
+                        "value": "#F3EEE4"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.top",
+                        "value": "3rem"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.bottom",
+                        "value": "3rem"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "key": "heroCols",
+                  "component": "columns",
+                  "attributes": {}
+                },
+                {
+                  "key": "heroText",
+                  "component": "column",
+                  "attributes": {
+                    "width": "58%"
+                  }
+                },
+                {
+                  "key": "heroMedia",
+                  "component": "column",
+                  "attributes": {
+                    "width": "42%"
+                  }
+                },
+                {
+                  "key": "intro_heading",
+                  "reference": "intro_heading"
+                },
+                {
+                  "key": "intro_body",
+                  "reference": "intro_body"
+                },
+                {
+                  "key": "photo",
+                  "component": "image",
+                  "attributes": {
+                    "id": "<image_id>"
+                  }
+                },
+                {
+                  "key": "results",
+                  "reference": "listing_loop"
+                }
+              ],
+              "edges": [
+                {
+                  "parent": "$root",
+                  "child": "hero",
+                  "order": 0
+                },
+                {
+                  "parent": "hero",
+                  "child": "heroCols",
+                  "order": 0
+                },
+                {
+                  "parent": "heroCols",
+                  "child": "heroText",
+                  "order": 0
+                },
+                {
+                  "parent": "heroCols",
+                  "child": "heroMedia",
+                  "order": 1
+                },
+                {
+                  "parent": "heroText",
+                  "child": "intro_heading",
+                  "order": 0
+                },
+                {
+                  "parent": "heroText",
+                  "child": "intro_body",
+                  "order": 1
+                },
+                {
+                  "parent": "heroMedia",
+                  "child": "photo",
+                  "order": 0
+                },
+                {
+                  "parent": "$root",
+                  "child": "results",
+                  "order": 1
+                }
+              ]
+            }
+          }
+        },
+        "directory_query": {
+          "directory_ids": [
+            7
+          ],
+          "default_directory_id": 7,
+          "active_directory_id": 7,
+          "view": "grid",
+          "show_switcher": false
+        }
+      }
+    },
+    {
+      "brief": "Build a restaurant guide page with an introduction and searchable results.",
+      "output": {
+        "slots": {
+          "<slot>": {
+            "native_loop_recipe": "directory_grid",
+            "initial_intro": {
+              "heading": "Where to eat in town",
+              "body": "Browse restaurants and cafes by cuisine and area, check prices and open the full listing for hours and contact details."
+            },
+            "initial_page_composition": {
+              "nodes": [
+                {
+                  "key": "hero",
+                  "component": "group",
+                  "attributes": {
+                    "tagName": "section",
+                    "initial_controls": [
+                      {
+                        "control_path": "style.color.background",
+                        "value": "#E4EEE3"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.top",
+                        "value": "3.5rem"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.bottom",
+                        "value": "3.5rem"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "key": "intro_heading",
+                  "reference": "intro_heading"
+                },
+                {
+                  "key": "intro_body",
+                  "reference": "intro_body"
+                },
+                {
+                  "key": "results",
+                  "reference": "listing_loop"
+                },
+                {
+                  "key": "closing",
+                  "component": "group",
+                  "attributes": {
+                    "tagName": "section",
+                    "initial_controls": [
+                      {
+                        "control_path": "style.color.background",
+                        "value": "#F6F1E8"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.top",
+                        "value": "2rem"
+                      },
+                      {
+                        "control_path": "style.spacing.padding.bottom",
+                        "value": "2rem"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "key": "tip",
+                  "component": "paragraph",
+                  "attributes": {
+                    "content": "Tip: narrow results by cuisine or area with the search form above."
+                  }
+                }
+              ],
+              "edges": [
+                {
+                  "parent": "$root",
+                  "child": "hero",
+                  "order": 0
+                },
+                {
+                  "parent": "hero",
+                  "child": "intro_heading",
+                  "order": 0
+                },
+                {
+                  "parent": "hero",
+                  "child": "intro_body",
+                  "order": 1
+                },
+                {
+                  "parent": "$root",
+                  "child": "results",
+                  "order": 1
+                },
+                {
+                  "parent": "$root",
+                  "child": "closing",
+                  "order": 2
+                },
+                {
+                  "parent": "closing",
+                  "child": "tip",
+                  "order": 0
+                }
+              ]
+            }
+          }
+        },
+        "directory_query": {
+          "directory_ids": [
+            12
+          ],
+          "default_directory_id": 12,
+          "active_directory_id": 12,
+          "view": "grid",
+          "show_switcher": false
+        }
+      }
+    }
+  ]
+}

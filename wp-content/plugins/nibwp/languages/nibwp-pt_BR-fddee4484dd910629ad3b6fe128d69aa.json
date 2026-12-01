@@ -157,6 +157,10 @@
             "Images": [
                 "Imagens"
             ],
+            "%d change": [
+                "%d altera\u00e7\u00e3o",
+                "%d altera\u00e7\u00f5es"
+            ],
             "%1$d of %2$d": [
                 "%1$d de %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Sem perguntas"
+            ],
+            "Open History": [
+                "Abrir o hist\u00f3rico"
+            ],
+            "Undone: %d change put back.": [
+                "Desfeito: %d altera\u00e7\u00e3o restaurada.",
+                "Desfeito: %d altera\u00e7\u00f5es restauradas."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "Abra uma p\u00e1gina ou post para ver o que a IA alterou."
+            ],
+            "No AI changes on this page yet.": [
+                "Ainda n\u00e3o h\u00e1 altera\u00e7\u00f5es da IA nesta p\u00e1gina."
+            ],
+            "No AI changes yet.": [
+                "Ainda n\u00e3o h\u00e1 altera\u00e7\u00f5es da IA."
+            ],
+            "Put this back to how it was before the AI": [
+                "Deixar como estava antes da IA"
+            ],
+            "Already back to how it was.": [
+                "J\u00e1 est\u00e1 como antes."
+            ],
+            "Review this undo in History": [
+                "Revisar esta a\u00e7\u00e3o no hist\u00f3rico"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Parte disto foi alterada de novo depois da IA. O hist\u00f3rico mostra cada item para voc\u00ea escolher o que manter."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Desfazer isto exclui algo que a IA criou. O hist\u00f3rico pede que voc\u00ea confirme antes."
+            ],
+            "Undo this AI change?": [
+                "Desfazer esta altera\u00e7\u00e3o da IA?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d altera\u00e7\u00e3o volta a ficar como antes da IA. O desfazer fica no hist\u00f3rico, ent\u00e3o voc\u00ea tamb\u00e9m pode desfaz\u00ea-lo.",
+                "%d altera\u00e7\u00f5es voltam a ficar como antes da IA. O desfazer fica no hist\u00f3rico, ent\u00e3o voc\u00ea tamb\u00e9m pode desfaz\u00ea-lo."
+            ],
+            "You undid a job: %d change put back.": [
+                "Voc\u00ea desfez uma tarefa: %d altera\u00e7\u00e3o restaurada.",
+                "Voc\u00ea desfez uma tarefa: %d altera\u00e7\u00f5es restauradas."
+            ],
+            "Put back everything this job changed": [
+                "Desfazer tudo o que esta tarefa alterou"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u201c%1$s\u201d fez %2$d altera\u00e7\u00e3o. Volta a ficar como antes da tarefa, e o desfazer fica no hist\u00f3rico.",
+                "\u201c%1$s\u201d fez %2$d altera\u00e7\u00f5es. Voltam a ficar como antes da tarefa, e o desfazer fica no hist\u00f3rico."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Esta tarefa n\u00e3o alterou nada, ent\u00e3o n\u00e3o h\u00e1 nada para desfazer."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d altera\u00e7\u00e3o n\u00e3o pode ser desfeita aqui. O hist\u00f3rico mostra o porqu\u00ea.",
+                "%d altera\u00e7\u00f5es n\u00e3o podem ser desfeitas aqui. O hist\u00f3rico mostra o porqu\u00ea."
             ]
         }
     }

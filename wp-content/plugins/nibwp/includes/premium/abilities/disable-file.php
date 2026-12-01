@@ -93,6 +93,10 @@ function nibwp_disable_file($input)
         return new WP_Error('disabled_file_exists', sprintf('A disabled version already exists: %s', $disabled_path));
     }
 
+    if (function_exists('nibwp_history_guard_path')) {
+        nibwp_history_guard_path($resolved);
+    }
+
     if (!rename($resolved, $disabled_path)) {
         return new WP_Error('rename_failed', sprintf('Failed to rename file: %s', $resolved));
     }

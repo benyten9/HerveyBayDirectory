@@ -73,6 +73,18 @@ if (file_exists($nibwp_premium_sandbox)) {
     require_once $nibwp_premium_sandbox;
 }
 
+// History safety net: restore points, health check, rollback, rescue link.
+$nibwp_premium_safety = __DIR__ . '/history-safety.php';
+if (file_exists($nibwp_premium_safety)) {
+    require_once $nibwp_premium_safety;
+}
+
+// Guardrails: access level per connection, approvals, alerts.
+$nibwp_premium_guard = __DIR__ . '/history-guard.php';
+if (file_exists($nibwp_premium_guard)) {
+    require_once $nibwp_premium_guard;
+}
+
 // Register Pro-only abilities (file ops + PHP execution).
 add_action('wp_abilities_api_init', static function (): void {
     if (!function_exists('nibwp_is_pro') || !nibwp_is_pro()) {

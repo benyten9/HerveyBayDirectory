@@ -242,7 +242,7 @@ final class BuilderTaskContextAssembler {
 			throw new ContractException( 'not_found', 'Builder task run is unavailable.' );
 		}
 		try {
-			$checkpoint = ( new JsonDecoder( 1048576, 32 ) )->decode( $rows[0]['checkpoint_json'] );
+			$checkpoint = ( new JsonDecoder( \DirectoristAIPro\Orchestration\ModelRequest::MAX_CHECKPOINT_BYTES, 32 ) )->decode( $rows[0]['checkpoint_json'] );
 		} catch ( \Throwable $error ) {
 			throw new ContractException( 'evidence_stale', 'Builder task checkpoint is unavailable.' );
 		}

@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
+class ComposerStaticInit570793ed828e05d4367b2b31ae308a93
 {
     public static $prefixLengthsPsr4 = array (
         'D' => 
@@ -43,6 +43,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\AI\\LicenseConnection' => __DIR__ . '/../..' . '/inc/AI/LicenseConnection.php',
         'DirectoristAIPro\\AI\\ManagedReceiptReconciler' => __DIR__ . '/../..' . '/inc/AI/ManagedReceiptReconciler.php',
         'DirectoristAIPro\\AI\\ManagedService' => __DIR__ . '/../..' . '/inc/AI/ManagedService.php',
+        'DirectoristAIPro\\AI\\OwnProviderRequest' => __DIR__ . '/../..' . '/inc/AI/OwnProviderRequest.php',
         'DirectoristAIPro\\AI\\ProductConfiguration' => __DIR__ . '/../..' . '/inc/AI/ProductConfiguration.php',
         'DirectoristAIPro\\AI\\Routing' => __DIR__ . '/../..' . '/inc/AI/Routing.php',
         'DirectoristAIPro\\AI\\Settings' => __DIR__ . '/../..' . '/inc/AI/Settings.php',
@@ -211,6 +212,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Chat\\Operations' => __DIR__ . '/../..' . '/inc/chat/Operations.php',
         'DirectoristAIPro\\Chat\\OwnerPlacement' => __DIR__ . '/../..' . '/inc/chat/OwnerPlacement.php',
         'DirectoristAIPro\\Chat\\Placement' => __DIR__ . '/../..' . '/inc/chat/Placement.php',
+        'DirectoristAIPro\\Chat\\RephraseSuggestions' => __DIR__ . '/../..' . '/inc/chat/RephraseSuggestions.php',
         'DirectoristAIPro\\Chat\\StarterSuggestions' => __DIR__ . '/../..' . '/inc/chat/StarterSuggestions.php',
         'DirectoristAIPro\\Chat\\UsageLimits' => __DIR__ . '/../..' . '/inc/chat/UsageLimits.php',
         'DirectoristAIPro\\Chat\\VisitorConversations' => __DIR__ . '/../..' . '/inc/chat/VisitorConversations.php',
@@ -223,6 +225,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Chat\\VisitorProgress' => __DIR__ . '/../..' . '/inc/chat/VisitorProgress.php',
         'DirectoristAIPro\\Chat\\VisitorScope' => __DIR__ . '/../..' . '/inc/chat/VisitorScope.php',
         'DirectoristAIPro\\Chat\\VisitorSiteContext' => __DIR__ . '/../..' . '/inc/chat/VisitorSiteContext.php',
+        'DirectoristAIPro\\Chat\\VisitorSkills' => __DIR__ . '/../..' . '/inc/chat/VisitorSkills.php',
         'DirectoristAIPro\\Chat\\VisitorWorkflowApi' => __DIR__ . '/../..' . '/inc/chat/VisitorWorkflowApi.php',
         'DirectoristAIPro\\Chat\\VisitorWorkflowService' => __DIR__ . '/../..' . '/inc/chat/VisitorWorkflowService.php',
         'DirectoristAIPro\\Chat\\VisitorWorkflowStore' => __DIR__ . '/../..' . '/inc/chat/VisitorWorkflowStore.php',
@@ -443,6 +446,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Directory\\DirectoryModule' => __DIR__ . '/../..' . '/inc/directory/DirectoryModule.php',
         'DirectoristAIPro\\Directory\\DirectorySchema' => __DIR__ . '/../..' . '/inc/directory/DirectorySchema.php',
         'DirectoristAIPro\\Directory\\DirectoryService' => __DIR__ . '/../..' . '/inc/directory/DirectoryService.php',
+        'DirectoristAIPro\\Directory\\PriceRangeChoices' => __DIR__ . '/../..' . '/inc/directory/PriceRangeChoices.php',
         'DirectoristAIPro\\Domain\\CandidateQuerySql' => __DIR__ . '/../..' . '/inc/domain/CandidateQuerySql.php',
         'DirectoristAIPro\\Domain\\DirectoristInspector' => __DIR__ . '/../..' . '/inc/domain/DirectoristInspector.php',
         'DirectoristAIPro\\Domain\\DirectoristModule' => __DIR__ . '/../..' . '/inc/domain/DirectoristModule.php',
@@ -514,9 +518,11 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Orchestration\\BuilderGenerationMetrics' => __DIR__ . '/../..' . '/inc/orchestration/BuilderGenerationMetrics.php',
         'DirectoristAIPro\\Orchestration\\BuilderInitialControlPrompt' => __DIR__ . '/../..' . '/inc/orchestration/BuilderInitialControlPrompt.php',
         'DirectoristAIPro\\Orchestration\\BuilderOneNodeFactoryBinding' => __DIR__ . '/../..' . '/inc/orchestration/BuilderOneNodeFactoryBinding.php',
+        'DirectoristAIPro\\Orchestration\\BuilderPlanningSchemaFeedback' => __DIR__ . '/../..' . '/inc/orchestration/BuilderPlanningSchemaFeedback.php',
         'DirectoristAIPro\\Orchestration\\BuilderPromptSchema' => __DIR__ . '/../..' . '/inc/orchestration/BuilderPromptSchema.php',
         'DirectoristAIPro\\Orchestration\\BuilderReadArgumentBinding' => __DIR__ . '/../..' . '/inc/orchestration/BuilderReadArgumentBinding.php',
         'DirectoristAIPro\\Orchestration\\BuilderReadTargetTransport' => __DIR__ . '/../..' . '/inc/orchestration/BuilderReadTargetTransport.php',
+        'DirectoristAIPro\\Orchestration\\BuilderSkill' => __DIR__ . '/../..' . '/inc/orchestration/BuilderSkill.php',
         'DirectoristAIPro\\Orchestration\\BuilderStyleTargetTransport' => __DIR__ . '/../..' . '/inc/orchestration/BuilderStyleTargetTransport.php',
         'DirectoristAIPro\\Orchestration\\ContextAssembler' => __DIR__ . '/../..' . '/inc/orchestration/ContextAssembler.php',
         'DirectoristAIPro\\Orchestration\\ConversationContext' => __DIR__ . '/../..' . '/inc/orchestration/ConversationContext.php',
@@ -541,6 +547,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Orchestration\\UsageBudget' => __DIR__ . '/../..' . '/inc/orchestration/UsageBudget.php',
         'DirectoristAIPro\\Orchestration\\UsageReservation' => __DIR__ . '/../..' . '/inc/orchestration/UsageReservation.php',
         'DirectoristAIPro\\Orchestration\\VisitorEvidencePolicy' => __DIR__ . '/../..' . '/inc/orchestration/VisitorEvidencePolicy.php',
+        'DirectoristAIPro\\Orchestration\\VisitorFastAnswer' => __DIR__ . '/../..' . '/inc/orchestration/VisitorFastAnswer.php',
         'DirectoristAIPro\\Orchestration\\VisitorPlan' => __DIR__ . '/../..' . '/inc/orchestration/VisitorPlan.php',
         'DirectoristAIPro\\Orchestration\\VisitorReply' => __DIR__ . '/../..' . '/inc/orchestration/VisitorReply.php',
         'DirectoristAIPro\\Orchestration\\WordPressImageClient' => __DIR__ . '/../..' . '/inc/orchestration/WordPressImageClient.php',
@@ -553,6 +560,7 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
         'DirectoristAIPro\\Readiness\\Publication' => __DIR__ . '/../..' . '/inc/readiness/Publication.php',
         'DirectoristAIPro\\Readiness\\ReadinessModule' => __DIR__ . '/../..' . '/inc/readiness/ReadinessModule.php',
         'DirectoristAIPro\\Readiness\\Settings' => __DIR__ . '/../..' . '/inc/readiness/Settings.php',
+        'DirectoristAIPro\\Readiness\\SingleTemplateReader' => __DIR__ . '/../..' . '/inc/readiness/SingleTemplateReader.php',
         'DirectoristAIPro\\Readiness\\Verification' => __DIR__ . '/../..' . '/inc/readiness/Verification.php',
         'DirectoristAIPro\\Retrieval\\GroundedContextToken' => __DIR__ . '/../..' . '/inc/retrieval/GroundedContextToken.php',
         'DirectoristAIPro\\Retrieval\\GroundedConversationHistoryVerifier' => __DIR__ . '/../..' . '/inc/retrieval/GroundedConversationHistoryVerifier.php',
@@ -616,9 +624,9 @@ class ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit0ac20e861eb9b66c24f799ce3b5bf3d4::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit570793ed828e05d4367b2b31ae308a93::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit570793ed828e05d4367b2b31ae308a93::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit570793ed828e05d4367b2b31ae308a93::$classMap;
 
         }, null, ClassLoader::class);
     }

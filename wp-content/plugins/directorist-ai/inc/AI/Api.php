@@ -41,6 +41,16 @@ final class Api {
 				),
 			)
 		);
+		// Capability checks of the saved own-provider routes. Separate from settings so ordinary reads stay cheap.
+		register_rest_route(
+			'directorist-ai/v1',
+			'/ai/preflight',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => static fn(): bool => current_user_can( 'manage_options' ),
+				'callback'            => static fn(): array => array( 'preflight' => OwnProviderRequest::readiness( Settings::settings() ) ),
+			)
+		);
 		register_rest_route(
 			'directorist-ai/v1',
 			'/ai/usage',

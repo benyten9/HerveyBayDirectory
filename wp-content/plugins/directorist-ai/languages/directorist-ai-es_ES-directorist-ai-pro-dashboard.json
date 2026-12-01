@@ -1,0 +1,20 @@
+{
+ "translation-revision-date": "2026-11-30 00:00+0000",
+ "generator": "manual",
+ "domain": "messages",
+ "locale_data": {
+  "messages": {
+   "": {
+    "domain": "directorist-ai",
+    "lang": "es_ES",
+    "plural-forms": "nplurals=2; plural=n != 1;"
+   },
+   "Ready for a new request": [
+    "Listo para una nueva solicitud"
+   ],
+   "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained.": [
+    "Pruebe a reformularlo, por ejemplo: «Haz más grande el título de la ficha» o «Muestra el precio en cada ficha». Se conservan su diseño y su conversación."
+   ]
+  }
+ }
+}

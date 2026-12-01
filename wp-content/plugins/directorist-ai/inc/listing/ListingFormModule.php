@@ -273,11 +273,13 @@ final class ListingFormModule {
 												),
 												'ranges'   => array(
 													'type' => 'array',
-													'minItems' => 4,
-													'maxItems' => 4,
+													'maxItems' => 100,
 													'items' => $closed(
 														array(
-															'value' => array( 'enum' => array( 'skimming', 'moderate', 'economy', 'bellow_economy' ) ),
+															'value' => array(
+																'type' => 'string',
+																'maxLength' => 64,
+															),
 															'label' => array(
 																'type' => 'string',
 																'maxLength' => 128,

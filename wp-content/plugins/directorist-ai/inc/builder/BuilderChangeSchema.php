@@ -28,8 +28,8 @@ final class BuilderChangeSchema {
 		$subtree    = self::closed(
 			array(
 				'root_client_id' => $identifier,
-				'nodes'          => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 400, 'items' => $node ),
-				'edges'          => array( 'type' => 'array', 'maxItems' => 800, 'items' => $edge ),
+				'nodes'          => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => BuilderPageComposition::MAX_NODES, 'items' => $node ),
+				'edges'          => array( 'type' => 'array', 'maxItems' => BuilderPageComposition::MAX_EDGES, 'items' => $edge ),
 			)
 		);
 		$variants   = array(

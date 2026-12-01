@@ -115,11 +115,12 @@ final class ListingFormService {
 	 * @param string       $value Untrusted requested field value.
 	 * @param int          $directory Bound native directory.
 	 * @param Context|null $context Current assignment authority.
+	 * @param int          $listing_id Existing native listing being edited, or 0.
 	 * @throws ContractException When the native workflow cannot be verified.
 	 * @return string
 	 */
-	public static function sanitize_value( array $props, string $value, int $directory = 0, ?Context $context = null ): string {
-		return ListingFieldValues::sanitize( $props, $value, $directory, $context );
+	public static function sanitize_value( array $props, string $value, int $directory = 0, ?Context $context = null, int $listing_id = 0 ): string {
+		return ListingFieldValues::sanitize( $props, $value, $directory, $context, $listing_id );
 	}
 
 	/**
@@ -419,7 +420,7 @@ final class ListingFormService {
 			}
 			$terms = isset( $form->term_field ) ? ListingTerms::candidates( $context, $form, $change->value ) : null;
 			try {
-				$value = null !== $terms ? wp_json_encode( $terms ) : self::sanitize_value( $fields[ $id ], $change->value, $form->directory_id, $context );
+				$value = null !== $terms ? wp_json_encode( $terms ) : self::sanitize_value( $fields[ $id ], $change->value, $form->directory_id, $context, (int) $form->listing_id );
 			} catch ( ContractException $error ) {
 				throw ListingFieldFeedback::for_field( $error, $id, $fields[ $id ]['widget_name'], $form->field_ids );
 			}

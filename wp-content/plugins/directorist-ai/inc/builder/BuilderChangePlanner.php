@@ -588,7 +588,7 @@ final class BuilderChangePlanner {
 		if ( ! $subtree instanceof \stdClass ) { throw new ContractException( 'invalid_input', 'Inserted semantic subtree is invalid.' ); }
 		$this->closed( $subtree, array( 'root_client_id', 'nodes', 'edges' ) );
 		GraphVersion::identifier( $subtree->root_client_id );
-		if ( ! is_array( $subtree->nodes ) || ! $subtree->nodes || count( $subtree->nodes ) > 400 || ! is_array( $subtree->edges ) || count( $subtree->edges ) > 800 ) {
+		if ( ! is_array( $subtree->nodes ) || ! $subtree->nodes || count( $subtree->nodes ) > BuilderPageComposition::MAX_NODES || ! is_array( $subtree->edges ) || count( $subtree->edges ) > BuilderPageComposition::MAX_EDGES ) {
 			throw new ContractException( 'needs_expansion', 'Inserted semantic subtree exceeds its bounds.' );
 		}
 		$nodes = array();

@@ -197,6 +197,9 @@ function nibwp_danger_run_reset(array $scopes): array
             // Count first (TRUNCATE returns 0 affected rows).
             $report['audit_rows'] = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table}");
             $wpdb->query("TRUNCATE TABLE {$table}");
+            // History's changes hang off these ids: emptied together, or new sets
+            // would inherit old changes (and undo would apply the wrong values).
+            $wpdb->query("TRUNCATE TABLE {$wpdb->prefix}nibwp_changes");
         }
     }
 

@@ -157,6 +157,10 @@
             "Images": [
                 "Bilder"
             ],
+            "%d change": [
+                "%d \u00c4nderung",
+                "%d \u00c4nderungen"
+            ],
             "%1$d of %2$d": [
                 "%1$d von %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Ohne R\u00fcckfragen"
+            ],
+            "Open History": [
+                "Verlauf \u00f6ffnen"
+            ],
+            "Undone: %d change put back.": [
+                "R\u00fcckg\u00e4ngig gemacht: %d \u00c4nderung zur\u00fcckgesetzt.",
+                "R\u00fcckg\u00e4ngig gemacht: %d \u00c4nderungen zur\u00fcckgesetzt."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "\u00d6ffne eine Seite oder einen Beitrag, um zu sehen, was die KI daran ge\u00e4ndert hat."
+            ],
+            "No AI changes on this page yet.": [
+                "Noch keine KI-\u00c4nderungen auf dieser Seite."
+            ],
+            "No AI changes yet.": [
+                "Noch keine KI-\u00c4nderungen."
+            ],
+            "Put this back to how it was before the AI": [
+                "So zur\u00fccksetzen, wie es vor der KI war"
+            ],
+            "Already back to how it was.": [
+                "Ist schon wie vorher."
+            ],
+            "Review this undo in History": [
+                "Dieses R\u00fcckg\u00e4ngigmachen im Verlauf pr\u00fcfen"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Ein Teil wurde nach der KI erneut ge\u00e4ndert. Der Verlauf zeigt jedes Element, damit du w\u00e4hlst, was bleibt."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Das R\u00fcckg\u00e4ngigmachen l\u00f6scht etwas, das die KI erstellt hat. Der Verlauf bittet dich vorher um Best\u00e4tigung."
+            ],
+            "Undo this AI change?": [
+                "Diese KI-\u00c4nderung r\u00fcckg\u00e4ngig machen?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d \u00c4nderung wird wie vor der KI. Das R\u00fcckg\u00e4ngigmachen bleibt im Verlauf, du kannst es also auch r\u00fcckg\u00e4ngig machen.",
+                "%d \u00c4nderungen werden wie vor der KI. Das R\u00fcckg\u00e4ngigmachen bleibt im Verlauf, du kannst es also auch r\u00fcckg\u00e4ngig machen."
+            ],
+            "You undid a job: %d change put back.": [
+                "Du hast einen Auftrag r\u00fcckg\u00e4ngig gemacht: %d \u00c4nderung zur\u00fcckgesetzt.",
+                "Du hast einen Auftrag r\u00fcckg\u00e4ngig gemacht: %d \u00c4nderungen zur\u00fcckgesetzt."
+            ],
+            "Put back everything this job changed": [
+                "Alles zur\u00fccksetzen, was dieser Auftrag ge\u00e4ndert hat"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u201e%1$s\u201c hat %2$d \u00c4nderung gemacht. Sie wird wie vor dem Auftrag, und das R\u00fcckg\u00e4ngigmachen bleibt im Verlauf.",
+                "\u201e%1$s\u201c hat %2$d \u00c4nderungen gemacht. Sie werden wie vor dem Auftrag, und das R\u00fcckg\u00e4ngigmachen bleibt im Verlauf."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Dieser Auftrag hat nichts ge\u00e4ndert, es gibt also nichts r\u00fcckg\u00e4ngig zu machen."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d \u00c4nderung kann hier nicht r\u00fcckg\u00e4ngig gemacht werden. Der Verlauf zeigt, warum.",
+                "%d \u00c4nderungen k\u00f6nnen hier nicht r\u00fcckg\u00e4ngig gemacht werden. Der Verlauf zeigt, warum."
             ]
         }
     }

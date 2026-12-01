@@ -1,4 +1,4 @@
-/* rtl-source: c172deca7df4277f6d6e148735c7bb15b75d0080 */
+/* rtl-source: 1bb4ce7ce2e003894ab719a19884160233ef8682 */
 /* Generated from admin-settings.css by build/rtl.sh (rtlcss 4.3.0). Do not edit; change the source and re-run. */
 /* NIBWP — Settings styles. Extracted from inline \3c style>; enqueued via includes/admin-styles.php. */
 
@@ -88,6 +88,20 @@
                     font-size: 13px;
                     color: var(--nw-text);
                     cursor: pointer;
+                }
+                .nibwp-tool-search {
+                    display: block;
+                    width: 100%;
+                    max-width: 360px;
+                    margin: 0 0 10px;
+                }
+                .nibwp-tool-checklist label[hidden] {
+                    display: none;
+                }
+                .nibwp-tool-empty {
+                    margin: 4px 0;
+                    font-size: 13px;
+                    color: var(--nw-text-2);
                 }
                 .nibwp-tool-checklist label:hover {
                     color: var(--nw-accent, #2271b1);

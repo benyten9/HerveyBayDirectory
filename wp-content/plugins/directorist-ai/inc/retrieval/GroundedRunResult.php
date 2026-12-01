@@ -439,6 +439,13 @@ final class GroundedRunResult implements RunResultResolver {
 	private static function verify_static_fact( array $native, int $id, string $field, string $state, $value, $source, bool $archive = false ): void {
 		$fact = $native[ $id ]['fields'][ $field ] ?? null;
 		if ( null === $fact && 'distance' === $field && 'unknown' === $state && null === $value && $source instanceof \stdClass && 'meta' === ( $source->kind ?? null ) && (string) $id === ( $source->object_id ?? null ) && 'distance' === ( $source->key ?? null ) ) { return; }
+		// Earlier answers stated an unset switch as a confirmed false. Public release now treats it as unknown, so those
+		// statements degrade to withheld history instead of replaying a No the owner never made.
+		$descriptor = $archive ? ( $native[ $id ]['descriptors'][ $field ] ?? null ) : null;
+		if ( null !== $fact && 'known' === $state && false === $value && ( ! $fact->known || ( null !== $descriptor && self::stored_switch( $descriptor ) ) ) ) {
+			// Whatever the current value is, an unset stored switch was never a confirmed No.
+			throw new ContractException( 'stale_evidence', 'Historical switch value was never a confirmed answer.' );
+		}
 		if ( null === $fact || ( $fact->known ? 'known' : 'unknown' ) !== $state ) { throw new ContractException( 'stale_evidence', 'Historical field is no longer publicly readable.' ); }
 		if ( $archive && isset( $native[ $id ]['descriptors'] ) ) {
 			$descriptor = $native[ $id ]['descriptors'][ $field ] ?? null;
@@ -457,12 +464,32 @@ final class GroundedRunResult implements RunResultResolver {
 			// identical active native mode/value qualifies for this compatibility.
 			return;
 		}
-		if ( $archive && self::compatible_historical_value( $field, $value, $current_value ) ) { return; }
+		if ( $archive && self::compatible_historical_value( $field, $value, $current_value, $descriptor ) ) {
+			return;
+		}
 		throw new ContractException( 'stale_evidence', 'Historical field value or source changed.' );
 	}
 
-	/** Only explicit presentation compatibility and dated price/hour observations. */
-	private static function compatible_historical_value( string $field, $old, $current ): bool {
+	/**
+	 * A stored affirmative-only switch, as opposed to a fact this plugin computes.
+	 *
+	 * @param object $descriptor Current public field descriptor.
+	 */
+	private static function stored_switch( object $descriptor ): bool {
+		$widget = (string) ( $descriptor->widget ?? '' );
+		$type   = (string) ( $descriptor->type ?? '' );
+		return ! \DirectoristAIPro\Chat\Workflows\PublicListingFacts::is_computed( $widget ) && ( in_array( $widget, array( 'switch', 'toggle', 'checkbox' ), true ) || in_array( $type, array( 'switch', 'toggle', 'checkbox' ), true ) );
+	}
+
+	/**
+	 * Only explicit presentation compatibility and dated price/hour observations.
+	 *
+	 * @param string      $field Logical field.
+	 * @param mixed       $old Historical value.
+	 * @param mixed       $current Current value.
+	 * @param object|null $descriptor Current public field descriptor, binding a dated value to its producer.
+	 */
+	private static function compatible_historical_value( string $field, $old, $current, ?object $descriptor = null ): bool {
 		if ( 'images' === $field && $old instanceof \stdClass && $current instanceof \stdClass
 			&& array( 'preview_id', 'gallery_ids' ) === array_keys( get_object_vars( $old ) )
 			&& array( 'preview_id', 'gallery_ids', 'preview' ) === array_keys( get_object_vars( $current ) )
@@ -471,7 +498,18 @@ final class GroundedRunResult implements RunResultResolver {
 			// must remain unchanged and any nonempty preview must still be public.
 			return 0 === $old->preview_id ? null === $current->preview : is_object( $current->preview ) && $current->preview->id === $old->preview_id;
 		}
-		if ( in_array( $field, array( 'price', 'pricing', 'hours', 'open_now' ), true ) ) {
+		// Dated price and hour observations belong to the widgets that compute or render them, never to a stored field
+		// that merely reuses the name (for example a custom switch whose key is open_now).
+		$producer = array(
+			'price'    => 'ai_price',
+			'pricing'  => 'pricing',
+			'hours'    => 'ai_hours',
+			'open_now' => 'ai_open_now',
+		);
+		if ( isset( $producer[ $field ] ) ) {
+			if ( null === $descriptor || ( $descriptor->widget ?? null ) !== $producer[ $field ] ) {
+				return false;
+			}
 			// Both values were typed by the native public producer and their exact
 			// source and known-state match above. They are displayed only as dated
 			// observations, never supplied to a new request or native action.

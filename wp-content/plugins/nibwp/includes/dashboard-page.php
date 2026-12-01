@@ -415,8 +415,8 @@ function nibwp_render_dashboard_page(): void
                             </div>
                         <?php endforeach; ?>
                         <p style="margin:10px 0 0;">
-                            <a href="<?php echo esc_url(admin_url('admin.php?page=nibwp-audit-log')); ?>">
-                                <?php esc_html_e('View full audit log', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
+                            <a href="<?php echo esc_url(admin_url('admin.php?page=nibwp-history')); ?>">
+                                <?php esc_html_e('Open History', 'nibwp'); ?> <span class="nw-rtl-flip" aria-hidden="true">→</span>
                             </a>
                         </p>
                     <?php endif; ?>

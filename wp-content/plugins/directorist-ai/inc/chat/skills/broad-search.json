@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "broad-search",
+  "skill_version": 1,
+  "applies": {
+    "tasks": [
+      "search"
+    ],
+    "signal": "multi_result"
+  },
+  "rules": [
+    "Overview every displayed result: its title plus one distinguishing verified fact (rating, price, area or category). Do not skip results.",
+    "State total_matches when supplied and how many are shown. Offer one refinement. No invented attributes."
+  ],
+  "examples": [
+    {
+      "reply": {
+        "message": "I found 4 places near the harbor: Harbor Guesthouse (rated 4.5, 80 per night), Lantern Guesthouse (4.1, 65), Old Town Hostel (3.9, 30) and Pier Suites (4.7, 140). Want me to narrow them by budget?",
+        "used_facts": [
+          "f1",
+          "f2",
+          "f3",
+          "f4"
+        ],
+        "listing_ids": [
+          101,
+          102,
+          103,
+          104
+        ]
+      }
+    }
+  ]
+}

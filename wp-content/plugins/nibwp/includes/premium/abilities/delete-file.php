@@ -101,10 +101,21 @@ function nibwp_delete_file($input)
         return new WP_Error('protected_path', sprintf('Cannot delete protected WordPress directory: %s', $resolved));
     }
 
+    // NibWP's own files and the folders holding them are not the AI's to delete.
+    if (function_exists('nibwp_history_guard_path')) {
+        nibwp_history_guard_path($resolved);
+    }
+
     // Delete a file or symlink.
     if (is_file($resolved) || is_link($resolved)) {
+        if (function_exists('nibwp_history_file_before')) {
+            nibwp_history_file_before($resolved);
+        }
         if (!unlink($resolved)) {
             return new WP_Error('delete_failed', sprintf('Failed to delete file: %s', $resolved));
+        }
+        if (function_exists('nibwp_history_file_after')) {
+            nibwp_history_file_after($resolved);
         }
         return [
             'path' => $resolved,

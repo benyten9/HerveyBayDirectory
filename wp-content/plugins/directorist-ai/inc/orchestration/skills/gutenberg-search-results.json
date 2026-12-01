@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "id": "gutenberg.search-results.initial-layout",
+  "revision": "2",
+  "builder": "gutenberg",
+  "applies_to": {
+    "document_kind": "template:home_search",
+    "task": "initial_layout",
+    "action": "draft"
+  },
+  "tool": "builder.draft_propose",
+  "discovery": [
+    "Loop first, in one read: directorist-gb-integration/homepage-search-loop together with the parts that live inside it, directorist-gb-integration/homepage-search, directorist-gb-integration/listings-header (count and sorting) and directorist-gb-integration/listings-pagination, plus core/group, core/heading and core/paragraph. Use these exact full identities. The inner parts are ready only when the loop is in the same read; never inspect them without it.",
+    "On needs_narrowing or native_listing_context_required, split the batch into the loop with its inner parts, and core/group, core/heading and core/paragraph, or follow the declared home_search_card_recipe; never repeat an unchanged read or drop the loop from a read of its parts. Preserve the saved global search form and default query.",
+    "Propose once when the group, heading, results loop and the search/pagination contracts are in hand."
+  ],
+  "content": [
+    "A search results page needs: a heading and one line saying what the search covers, the search form with its directory selector, a results header with count and sorting, the results loop with cards, and numbered pagination.",
+    "Containment is loop -> children: place homepage-search (search form and directory selector), listings-header (count and sorting, when its contract is returned), the card template and listings-pagination as ordered children of the results loop; never place them outside it.",
+    "Cover every part the brief names: search, directory selector, sorting, count, pagination. Use directoryTypeIds with only the requested or sole directory ids; design directory is not a runtime filter."
+  ],
+  "variety": [
+    "Use a title band (group with its own background and padding, heading and intro) above the results group; the search form sits first inside the loop so filters read before cards.",
+    "Use 3/2/1 responsive columns, a clear card gap, and 9 results per page for a balanced grid.",
+    "Use declared initial_controls only; never invent paths."
+  ],
+  "anti_patterns": [
+    "Search without pagination or without the results loop, or a loop with no search form.",
+    "Placing search or pagination as siblings outside the loop, or a second loop.",
+    "Inspecting search, header or pagination parts without the loop.",
+    "Repeating an unchanged failed inspect."
+  ],
+  "examples": [
+    {
+      "brief": "Build the home search results page with search, a directory selector, sorting, count and pagination.",
+      "note": "Only the subtree is shown: it is the value of changes[0].subtree inside builder.draft_propose input_json. Copy request_id (new), document, directory_id, scope, parent, position and snapshot_hash verbatim from the fresh inspect; never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section"
+            }
+          },
+          {
+            "client_id": "band",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "div",
+              "initial_controls": [
+                {
+                  "control_path": "style.color.background",
+                  "value": "#F3EEE4"
+                },
+                {
+                  "control_path": "style.spacing.padding.top",
+                  "value": "2rem"
+                },
+                {
+                  "control_path": "style.spacing.padding.bottom",
+                  "value": "2rem"
+                }
+              ]
+            }
+          },
+          {
+            "client_id": "heading",
+            "provider_id": "wordpress/core",
+            "native_id": "core/heading",
+            "attributes": {
+              "content": "Search results",
+              "level": 1
+            }
+          },
+          {
+            "client_id": "intro",
+            "provider_id": "wordpress/core",
+            "native_id": "core/paragraph",
+            "attributes": {
+              "content": "Refine by directory, keyword and location, then sort the results."
+            }
+          },
+          {
+            "client_id": "loop",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/homepage-search-loop",
+            "attributes": {
+              "directoryTypeIds": [
+                7
+              ],
+              "designDirectoryTypeId": 7,
+              "listingsPerPage": 9,
+              "listingsColumns": 3,
+              "gridCardGap": "1.5rem",
+              "responsive_settings": {
+                "listingsColumns": {
+                  "desktop": 3,
+                  "tablet": 2,
+                  "mobile": 1
+                }
+              }
+            }
+          },
+          {
+            "client_id": "search",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/homepage-search",
+            "attributes": {}
+          },
+          {
+            "client_id": "header",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listings-header",
+            "attributes": {}
+          },
+          {
+            "client_id": "pager",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listings-pagination",
+            "attributes": {}
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "band"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "band",
+            "target_client_id": "heading"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "band",
+            "target_client_id": "intro"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "loop"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "loop",
+            "target_client_id": "search"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "loop",
+            "target_client_id": "header"
+          },
+          {
+            "kind": "contains",
+            "order": 2,
+            "source_client_id": "loop",
+            "target_client_id": "pager"
+          }
+        ]
+      }
+    },
+    {
+      "brief": "Create the results page for the directory search with filters and pages.",
+      "note": "Only the subtree is shown: it is the value of changes[0].subtree inside builder.draft_propose input_json. Copy request_id (new), document, directory_id, scope, parent, position and snapshot_hash verbatim from the fresh inspect; never from an example. 7 is an example directory id.",
+      "output": {
+        "root_client_id": "section",
+        "nodes": [
+          {
+            "client_id": "section",
+            "provider_id": "wordpress/core",
+            "native_id": "core/group",
+            "attributes": {
+              "tagName": "section"
+            }
+          },
+          {
+            "client_id": "heading",
+            "provider_id": "wordpress/core",
+            "native_id": "core/heading",
+            "attributes": {
+              "content": "Find a listing",
+              "level": 2
+            }
+          },
+          {
+            "client_id": "loop",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/homepage-search-loop",
+            "attributes": {
+              "directoryTypeIds": [
+                7
+              ],
+              "designDirectoryTypeId": 7,
+              "listingsPerPage": 9,
+              "listingsColumns": 3,
+              "gridCardGap": "1.5rem",
+              "responsive_settings": {
+                "listingsColumns": {
+                  "desktop": 3,
+                  "tablet": 2,
+                  "mobile": 1
+                }
+              }
+            }
+          },
+          {
+            "client_id": "search",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/homepage-search",
+            "attributes": {}
+          },
+          {
+            "client_id": "pager",
+            "provider_id": "directorist-gb-integration",
+            "native_id": "directorist-gb-integration/listings-pagination",
+            "attributes": {}
+          }
+        ],
+        "edges": [
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "section",
+            "target_client_id": "heading"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "section",
+            "target_client_id": "loop"
+          },
+          {
+            "kind": "contains",
+            "order": 0,
+            "source_client_id": "loop",
+            "target_client_id": "search"
+          },
+          {
+            "kind": "contains",
+            "order": 1,
+            "source_client_id": "loop",
+            "target_client_id": "pager"
+          }
+        ]
+      }
+    }
+  ]
+}

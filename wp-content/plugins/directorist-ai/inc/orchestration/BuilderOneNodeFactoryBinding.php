@@ -120,9 +120,10 @@ final class BuilderOneNodeFactoryBinding {
 	 *
 	 * @param object $schema Exact standalone native attribute or query schema.
 	 * @param string $prefix Trusted unique property/slot namespace.
+	 * @param bool   $prune_unused Whether to omit definitions outside the embedded schema.
 	 * @return object|null Embedded schema plus root definitions, or safe fallback.
 	 */
-	public static function embed_schema( object $schema, string $prefix ): ?object {
+	public static function embed_schema( object $schema, string $prefix, bool $prune_unused = false ): ?object {
 		try {
 			if ( ! preg_match( '/^[a-z][a-z0-9_]{0,31}$/D', $prefix ) ) {
 				return null; }
@@ -221,6 +222,12 @@ final class BuilderOneNodeFactoryBinding {
 				$seen[ $name ] = true;
 				return true;
 			};
+			if ( $prune_unused ) {
+				if ( ! $acyclic( 'root' ) ) {
+					return null;
+				}
+				$definitions = (object) array_intersect_key( get_object_vars( $definitions ), $seen );
+			}
 			foreach ( array_keys( $originals ) as $name ) {
 				if ( ! $acyclic( $name ) ) {
 					return null; }

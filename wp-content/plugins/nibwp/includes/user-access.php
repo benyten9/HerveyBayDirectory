@@ -59,7 +59,16 @@ function nibwp_user_access_config(): array
             continue;
         }
 
-        $users[$user_id] = nibwp_user_access_normalize_entry($value);
+        $entry = nibwp_user_access_normalize_entry($value);
+        // The Audit Log screen became History; access granted to the old one carries over.
+        if (is_array($entry)) {
+            array_walk_recursive($entry, static function (&$v): void {
+                if ($v === 'nibwp-audit-log') {
+                    $v = 'nibwp-history';
+                }
+            });
+        }
+        $users[$user_id] = $entry;
     }
 
     return [
@@ -271,7 +280,7 @@ function nibwp_user_access_page_choices(bool $include_owner_only = false): array
     }
 
     $choices['nibwp-memory'] = __('Memory', 'nibwp');
-    $choices['nibwp-audit-log'] = __('Audit Log', 'nibwp');
+    $choices['nibwp-history'] = __('History', 'nibwp');
     $choices['nibwp-sandbox'] = __('Sandbox', 'nibwp');
     $choices['nibwp-status'] = __('Status', 'nibwp');
 

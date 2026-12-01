@@ -61,7 +61,7 @@ final class VisitorDeliveryRecoveryStore {
 			$checkpoint->step = 'model';
 			$checkpoint->visitor_progress_stage = 'checking_details'; $checkpoint->visitor_progress_at = time();
 			unset( $checkpoint->visitor_delivery, $checkpoint->visitor_reply, $checkpoint->visitor_site, $checkpoint->visitor_site_turn, $checkpoint->grounded_input, $checkpoint->grounded_hash, $checkpoint->grounded_plan_hash, $checkpoint->error, $checkpoint->visitor_reply_feedback, $checkpoint->visitor_plan_feedback );
-			( new \DirectoristAIPro\Validation\JsonDecoder( 1048576, 32 ) )->check( $checkpoint );
+			( new \DirectoristAIPro\Validation\JsonDecoder( \DirectoristAIPro\Orchestration\ModelRequest::MAX_CHECKPOINT_BYTES, 32 ) )->check( $checkpoint );
 			$db->query( "UPDATE $runs SET state='queued',state_version=state_version+1,next_step_seq=next_step_seq+1,checkpoint_json=%s,available_at=UTC_TIMESTAMP(),lease_owner=NULL,lease_until=NULL,updated_at=UTC_TIMESTAMP() WHERE id=%d AND state='succeeded' AND state_version=%d AND cancel_requested=0", array( wp_json_encode( $checkpoint, JSON_PRESERVE_ZERO_FRACTION ), (int) $run['id'], (int) $run['state_version'] ) );
 			if ( 1 !== $db->affected() ) { throw new \DirectoristAIPro\Storage\StorageConflictException( 'Visitor recovery compare-and-swap changed.' ); }
 			$db->query( "UPDATE $conversations SET active_run_id=%d,state_version=state_version+1,updated_at=UTC_TIMESTAMP() WHERE id=%d AND active_run_id IS NULL AND erasure_requested=0", array( (int) $run['id'], (int) $run['conversation_id'] ) );

@@ -181,15 +181,14 @@ final class AdminInspector {
 				if ( $listing && ! $post instanceof \WP_Post ) {
 					throw new \InvalidArgumentException( 'The native listing is no longer available.' );
 				}
-				$data       = $listing ? array(
+				$data   = $listing ? array(
 					'listing_id'        => $listing,
 					'listing_owner_id'  => (int) $post->post_author,
 					'directory_type_id' => $directory,
 				) : array();
-				$native     = directorist_get_listing_form_fields( $directory, array_merge( array( 'source' => 'directorist_ai' ), $data ) );
-				$layout     = directorist_single_listings_contents( $directory, $data );
-				$header     = directorist_single_listing_header( $directory, $data );
-				$placements = DisclosurePolicy::placements( $native, $layout, $header );
+				$native = directorist_get_listing_form_fields( $directory, array_merge( array( 'source' => 'directorist_ai' ), $data ) );
+				// Same placement view as chat and capture(): header-only contacts and map-block facts count as placed.
+				$placements = DisclosurePolicy::scope( $directory, $native, $data ? $data : null )['placements'];
 				$fields     = array();
 				$seen       = array();
 				foreach ( $native as $key => $field ) {

@@ -23,6 +23,14 @@ final class CatalogCacheStore {
 	private JsonDecoder $decoder;
 	private EffectiveCatalogContract $contract;
 	private int $site_id;
+	/**
+	 * Payload hashes whose bytes already passed strict decoding and contract validation in this process.
+	 * The hash binds the exact bytes to the context key, fingerprint key and generation, and is re-verified
+	 * against the stored row on every read, so a hit skips only repeating a pure check on identical bytes.
+	 *
+	 * @var array<string,true>
+	 */
+	private array $verified_payloads = array();
 
 	public function __construct( Database $db, ?EffectiveCatalogContract $contract = null ) {
 		$this->db       = $db;
@@ -59,11 +67,23 @@ final class CatalogCacheStore {
 				);
 			}
 			try {
-				$catalog = $this->decoder->decode( $row['payload_json'] );
-				if ( ! is_object( $catalog ) ) {
-					throw new \UnexpectedValueException( 'Catalog payload is not an object.' );
+				if ( isset( $this->verified_payloads[ $expected_payload_hash ] ) ) {
+					// Identical bytes already passed the strict decoder and the full contract here.
+					$catalog = json_decode( $row['payload_json'], false, 64, JSON_THROW_ON_ERROR );
+					if ( ! is_object( $catalog ) ) {
+						throw new \UnexpectedValueException( 'Catalog payload is not an object.' );
+					}
+				} else {
+					$catalog = $this->decoder->decode( $row['payload_json'] );
+					if ( ! is_object( $catalog ) ) {
+						throw new \UnexpectedValueException( 'Catalog payload is not an object.' );
+					}
+					$this->contract->validate( $catalog );
+					if ( count( $this->verified_payloads ) >= 8 ) {
+						array_shift( $this->verified_payloads );
+					}
+					$this->verified_payloads[ $expected_payload_hash ] = true;
 				}
-				$this->contract->validate( $catalog );
 			} catch ( \Throwable $error ) {
 				$this->corrupt( $context, (int) $row['active_generation'] );
 				return array(
@@ -136,7 +156,8 @@ final class CatalogCacheStore {
 				}
 				$db->query( "INSERT INTO $generations (context_key,generation,key_hash,catalog_revision,payload_hash,state,payload_json,created_at,completed_at) VALUES (%s,%d,%s,NULL,NULL,'building',NULL,UTC_TIMESTAMP(),NULL)", array( $context->context_key(), $generation, $context->key_hash() ) );
 				return $generation;
-			}
+			},
+			true
 		);
 	}
 
@@ -169,7 +190,8 @@ final class CatalogCacheStore {
 				}
 				$db->query( "UPDATE $heads SET active_generation=%d,active_key_hash=%s,building_generation=NULL,building_key_hash=NULL,state='ready',failure_code=NULL,updated_at=UTC_TIMESTAMP() WHERE context_key=%s", array( $generation, $context->key_hash(), $context->context_key() ) );
 				return true;
-			}
+			},
+			true
 		);
 	}
 
@@ -236,7 +258,8 @@ final class CatalogCacheStore {
 				$generations = $db->table( 'catalog_cache_generations' );
 				$rows        = $db->rows( "SELECT h.state,h.active_generation,h.active_key_hash,g.state generation_state,g.catalog_revision FROM $heads h JOIN $generations g ON g.context_key=h.context_key AND g.generation=h.active_generation WHERE h.context_key=%s FOR UPDATE", array( $context->context_key() ) );
 				return $rows && 'ready' === $rows[0]['state'] && (int) $rows[0]['active_generation'] === $generation && hash_equals( $context->key_hash(), $rows[0]['active_key_hash'] ) && 'complete' === $rows[0]['generation_state'] && hash_equals( $revision, $rows[0]['catalog_revision'] );
-			}
+			},
+			true
 		);
 	}
 
@@ -278,7 +301,8 @@ final class CatalogCacheStore {
 				$name = null === $directory_id ? 'catalog_global_epoch' : 'catalog_directory_epoch_' . $directory_id;
 				$db->query( "UPDATE $table SET value=CAST(value AS UNSIGNED)+1 WHERE name=%s", array( $name ) );
 				return (int) $db->scalar( "SELECT value FROM $table WHERE name=%s", array( $name ) );
-			}
+			},
+			true
 		);
 	}
 
@@ -286,7 +310,9 @@ final class CatalogCacheStore {
 	private function epoch_values( Database $db, ?int $directory_id, bool $lock ): string {
 		$table = $db->table( 'meta' );
 		if ( $lock ) {
-			$db->query( "INSERT IGNORE INTO $table (name,value) VALUES ('catalog_global_epoch','0')" );
+			// Acquire the exclusive lock on first access. INSERT IGNORE takes a
+			// shared duplicate-key lock that concurrent readers cannot both upgrade.
+			$db->query( "INSERT INTO $table (name,value) VALUES ('catalog_global_epoch','0') ON DUPLICATE KEY UPDATE value=value" );
 		}
 		$suffix    = $lock ? ' FOR UPDATE' : '';
 		$global    = (int) $db->scalar( "SELECT value FROM $table WHERE name='catalog_global_epoch'" . $suffix );
@@ -294,7 +320,7 @@ final class CatalogCacheStore {
 		if ( null !== $directory_id ) {
 			$name = 'catalog_directory_epoch_' . $directory_id;
 			if ( $lock ) {
-				$db->query( "INSERT IGNORE INTO $table (name,value) VALUES (%s,'0')", array( $name ) );
+				$db->query( "INSERT INTO $table (name,value) VALUES (%s,'0') ON DUPLICATE KEY UPDATE value=value", array( $name ) );
 			}
 			$directory = (int) $db->scalar( "SELECT value FROM $table WHERE name=%s" . $suffix, array( $name ) );
 		}
@@ -323,7 +349,8 @@ final class CatalogCacheStore {
 				uasort( $state['contexts'], static fn( array $left, array $right ): int => $right['last_used'] <=> $left['last_used'] );
 				$state['contexts'] = array_slice( $state['contexts'], 0, self::PREWARM_LIMIT, true );
 				$this->write_prewarm_state( $db, $state );
-			}
+			},
+			true
 		);
 	}
 
@@ -342,7 +369,8 @@ final class CatalogCacheStore {
 				$ticket = $this->prewarm_ticket( $state );
 				$this->write_prewarm_state( $db, $state );
 				return $ticket;
-			}
+			},
+			true
 		);
 	}
 
@@ -386,7 +414,8 @@ final class CatalogCacheStore {
 				$state['lease'] = null;
 				$this->write_prewarm_state( $db, $state );
 				return null;
-			}
+			},
+			true
 		);
 	}
 
@@ -407,7 +436,8 @@ final class CatalogCacheStore {
 				$ticket          = $this->prewarm_ticket( $state );
 				$this->write_prewarm_state( $db, $state );
 				return $ticket;
-			}
+			},
+			true
 		);
 	}
 
@@ -425,7 +455,10 @@ final class CatalogCacheStore {
 	/** All metadata transitions lock one small row, independently of catalog generations. */
 	private function prewarm_state( Database $db, int $now ): array {
 		$table = $db->table( 'meta' );
-		$db->query( "INSERT IGNORE INTO $table (name,value) VALUES (%s,'{}')", array( self::PREWARM_META ) );
+		// Take the exclusive row lock on first access. INSERT IGNORE on a duplicate
+		// key takes a shared lock that two concurrent holders cannot both upgrade
+		// through SELECT ... FOR UPDATE (deadlock); a no-op update locks exclusively.
+		$db->query( "INSERT INTO $table (name,value) VALUES (%s,'{}') ON DUPLICATE KEY UPDATE value=value", array( self::PREWARM_META ) );
 		$json  = $db->scalar( "SELECT value FROM $table WHERE name=%s FOR UPDATE", array( self::PREWARM_META ) );
 		$empty = array(
 			'contexts' => array(),

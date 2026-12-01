@@ -115,14 +115,22 @@ function nibwp_multi_execute(array $input): array|WP_Error
             continue;
         }
 
+        $step_t0 = microtime(true);
+        $step_set = function_exists('nibwp_history_begin_step') ? nibwp_history_begin_step($name, $params) : 0;
         try {
             $out = $ability->execute($params);
         } catch (Throwable $e) {
+            if (function_exists('nibwp_history_end_step')) {
+                nibwp_history_end_step($step_set, new WP_Error('exception', $e->getMessage()), $step_t0);
+            }
             $results[$i] = ['ok' => false, 'error' => $e->getMessage(), 'ability' => $name];
             if (!$continue) {
                 return ['success' => false, 'results' => $results, 'failed_at' => $i];
             }
             continue;
+        }
+        if (function_exists('nibwp_history_end_step')) {
+            nibwp_history_end_step($step_set, $out, $step_t0);
         }
 
         if (is_wp_error($out)) {

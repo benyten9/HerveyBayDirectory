@@ -7,111 +7,290 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Audit logging system for MCP tool calls.
- */
-
-/* ---------------------------------------------------------------------------
- * Live recording — wire into the MCP adapter's tool-call lifecycle.
+ * Every AI tool call becomes a History change set.
  *
  * The adapter fires `mcp_adapter_pre_tool_call` (args, before) and
- * `mcp_adapter_tool_call_result` (result, after) around every tool call. We
- * stamp a start time on the first and write the audit row on the second. Both
- * are pass-through filters — they must return their first argument unchanged.
- * ------------------------------------------------------------------------- */
+ * `mcp_adapter_tool_call_result` (result, after) around every tool call. The
+ * first opens a change set, so the recorder (history-recorder.php) knows to
+ * keep before/after values while the call runs; the second closes it. Both
+ * are pass-through filters and must return their first argument unchanged.
+ *
+ * Priority 999 on the way in: guardrails (6) and Agent View narration (30)
+ * run first, so their own bookkeeping is not recorded as an AI change, and a
+ * call any of them refused arrives here as a WP_Error, which opens nothing.
+ *
+ * Neither filter may ever break the call: History failing costs History, not
+ * the AI's work. A call that never gets its result (timeout, fatal) is closed
+ * as "interrupted" at shutdown, keeping what it had changed so far.
+ */
 
-add_filter('mcp_adapter_pre_tool_call', static function ($args, $tool_name = '') {
-    $tn = (string) $tool_name;
-    $GLOBALS['nibwp_audit_starts'][$tn][] = microtime(true);
-    return $args;
-}, 10, 2);
-
-add_filter('mcp_adapter_tool_call_result', static function ($result, $args = [], $tool_name = '') {
-    if (!get_option('nibwp_audit_log_enabled', true) || !function_exists('nibwp_audit_log_record')) {
-        return $result;
-    }
-    $tn = (string) $tool_name;
-    $starts = $GLOBALS['nibwp_audit_starts'][$tn] ?? [];
-    $t0 = $starts !== [] ? array_pop($starts) : null;
-    $GLOBALS['nibwp_audit_starts'][$tn] = $starts;
-    $ms = $t0 !== null ? (microtime(true) - $t0) * 1000 : 0.0;
-    $status = (is_wp_error($result) || (is_array($result) && !empty($result['isError']))) ? 'error' : 'success';
-    nibwp_audit_log_record($tn, is_array($args) ? $args : [], $status, (float) $ms);
-    return $result;
-}, 10, 3);
+add_filter('mcp_adapter_pre_tool_call', 'nibwp_history_on_pre_tool_call', 999, 3);
+add_filter('mcp_adapter_tool_call_result', 'nibwp_history_on_tool_result', 10, 3);
 
 /**
- * Bumped whenever the audit table's columns change. Existing installs run
- * dbDelta once on the next admin request (see the admin_init hook below);
- * activation is not enough, because updating a plugin does not re-activate it.
+ * @param mixed $args
+ * @param mixed $mcp_tool
+ * @return mixed
  */
-const NIBWP_AUDIT_LOG_SCHEMA = 2;
-
-function nibwp_audit_log_create_table(): void
+function nibwp_history_on_pre_tool_call($args, $tool_name = '', $mcp_tool = null)
 {
-    global $wpdb;
+    if (is_wp_error($args) || !function_exists('nibwp_history_open_set')) {
+        return $args;
+    }
+    try {
+        $call = nibwp_history_ability_from_call((string) $tool_name, is_array($args) ? $args : [], $mcp_tool);
+        $id = nibwp_history_begin((string) $tool_name, $call['ability'], is_array($args) ? $args : []);
+        $GLOBALS['nibwp_history_calls'][] = [$id, microtime(true), count((array) ($GLOBALS['wp_current_filter'] ?? []))];
+        $GLOBALS['nibwp_history_last_set'] = $id;
+        static $shutdown = false;
+        if (!$shutdown) {
+            $shutdown = true;
+            register_shutdown_function('nibwp_history_close_open_sets', 'interrupted');
+        }
+    } catch (Throwable $e) {
+        $GLOBALS['nibwp_history_writing'] = false;
+        nibwp_history_log_failure($e);
+    }
 
-    $table_name = $wpdb->prefix . 'nibwp_audit_log';
-    $charset_collate = $wpdb->get_charset_collate();
-
-    $sql = "CREATE TABLE $table_name (
-        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-        tool_name VARCHAR(255) NOT NULL,
-        arguments LONGTEXT,
-        result_status VARCHAR(20) NOT NULL,
-        execution_time_ms FLOAT DEFAULT 0,
-        user_id BIGINT UNSIGNED DEFAULT NULL,
-        client_id VARCHAR(191) DEFAULT NULL,
-        ip_address VARCHAR(45) DEFAULT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (id),
-        INDEX idx_tool_name (tool_name),
-        INDEX idx_created_at (created_at)
-    ) $charset_collate;";
-
-    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-    dbDelta($sql);
-
-    update_option('nibwp_audit_log_schema', NIBWP_AUDIT_LOG_SCHEMA, false);
+    return $args;
 }
 
-add_action('admin_init', static function (): void {
-    if ((int) get_option('nibwp_audit_log_schema', 0) < NIBWP_AUDIT_LOG_SCHEMA) {
-        nibwp_audit_log_create_table();
-    }
-});
-
-function nibwp_audit_log_record(string $tool_name, array $arguments, string $status, float $execution_time_ms = 0): void
+/**
+ * @param mixed $result
+ * @return mixed
+ */
+function nibwp_history_on_tool_result($result, $args = [], $tool_name = '')
 {
-    global $wpdb;
+    $calls = $GLOBALS['nibwp_history_calls'] ?? [];
+    if ($calls === [] || !function_exists('nibwp_history_close_set')) {
+        return $result;
+    }
+    [$id, $t0, $depth] = array_pop($calls) + [2 => 0];
+    $GLOBALS['nibwp_history_calls'] = $calls;
+    // A refusal is thrown out of WordPress filters, which then never take
+    // themselves off the list of hooks running; take them off here.
+    // ponytail: only that list; WP_Hook's own nesting counter stays one up, which is harmless.
+    $stack = (array) ($GLOBALS['wp_current_filter'] ?? []);
+    if ($depth > 0 && count($stack) > $depth && end($stack) === 'mcp_adapter_tool_call_result') {
+        array_splice($GLOBALS['wp_current_filter'], $depth - 1, count($stack) - $depth);
+    }
+    $blocked = function_exists('nibwp_history_flags') ? array_values(array_unique(array_map('strval', (array) (nibwp_history_flags((int) $id)['blocked'] ?? [])))) : [];
+    try {
+        nibwp_history_close_set((int) $id, nibwp_history_status_for((int) $id, $result), (microtime(true) - (float) $t0) * 1000);
+    } catch (Throwable $e) {
+        nibwp_history_log_failure($e);
+    } finally {
+        $GLOBALS['nibwp_history_writing'] = false;
+    }
 
-    $table_name = $wpdb->prefix . 'nibwp_audit_log';
-    $user_id = get_current_user_id();
-    $ip_address = $_SERVER['REMOTE_ADDR'] ?? null;
+    // A refusal the AI's code ran into without an error (a write dropped at the
+    // database) is still a refusal: the AI must not report it as done.
+    if ($blocked !== [] && !(is_array($result) && ($result['success'] ?? null) === false) && !is_wp_error($result)) {
+        /* translators: %s: what was refused */
+        $msg = sprintf(__('Blocked for AI tools: %s. The site owner can do this in wp-admin.', 'nibwp'), implode('; ', $blocked));
+        if (is_array($result) && array_key_exists('success', $result)) {
+            // Whatever else the call did still counts: keep it, say it failed.
+            $result['success'] = false;
+            $result['error'] = $msg;
+            return $result;
+        }
+        return new WP_Error('nibwp_blocked', $msg, ['result' => $result]);
+    }
 
-    // Which client acted, when the call arrived on an OAuth token. Application
-    // passwords carry no client identity, so this stays null for those.
-    $client_id = null;
-    if (function_exists('nibwp_oauth_current_token')) {
-        $token = nibwp_oauth_current_token();
-        if (is_array($token) && !empty($token['client_id'])) {
-            $client_id = substr((string) $token['client_id'], 0, 191);
+    return $result;
+}
+
+/** Close every call still open, innermost first. Runs at shutdown. */
+function nibwp_history_close_open_sets(string $status = 'interrupted'): void
+{
+    $calls = $GLOBALS['nibwp_history_calls'] ?? [];
+    $GLOBALS['nibwp_history_calls'] = [];
+    $open = array_reverse(array_map('intval', $GLOBALS['nibwp_history_stack'] ?? []));
+    foreach ($open as $id) {
+        $t0 = 0.0;
+        foreach ($calls as [$cid, $ct]) {
+            if ((int) $cid === $id) {
+                $t0 = (float) $ct;
+            }
+        }
+        try {
+            nibwp_history_close_set($id, $status, $t0 > 0 ? (microtime(true) - $t0) * 1000 : 0.0);
+        } catch (Throwable $e) {
+            nibwp_history_log_failure($e);
+        }
+    }
+    $GLOBALS['nibwp_history_writing'] = false;
+}
+
+function nibwp_history_log_failure(Throwable $e): void
+{
+    if (defined('WP_DEBUG') && WP_DEBUG) {
+        error_log('NibWP History: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+    }
+}
+
+/**
+ * The ability a call really runs. The proxy tool's target sits in its
+ * arguments; any other tool is its own ability.
+ *
+ * @param mixed $mcp_tool
+ * @return array{ability: string, params: array}
+ */
+function nibwp_history_ability_from_call(string $tool_name, array $args, $mcp_tool = null): array
+{
+    if (str_contains($tool_name, 'execute-ability')) {
+        foreach (['ability_name', 'ability', 'name'] as $key) {
+            if (!empty($args[$key]) && is_string($args[$key])) {
+                $nested = $args['parameters'] ?? $args['arguments'] ?? [];
+                return ['ability' => $args[$key], 'params' => is_array($nested) ? $nested : []];
+            }
+        }
+    }
+    if (is_object($mcp_tool) && method_exists($mcp_tool, 'get_observability_context')) {
+        $reported = (string) (((array) $mcp_tool->get_observability_context())['ability_name'] ?? '');
+        if ($reported !== '' && !str_starts_with($reported, 'mcp-adapter/')) {
+            return ['ability' => $reported, 'params' => $args];
         }
     }
 
-    $wpdb->insert(
-        $table_name,
-        [
-            'tool_name' => $tool_name,
-            'arguments' => wp_json_encode($arguments),
-            'result_status' => $status,
-            'execution_time_ms' => $execution_time_ms,
-            'user_id' => $user_id > 0 ? $user_id : null,
-            'client_id' => $client_id,
-            'ip_address' => $ip_address !== null ? sanitize_text_field($ip_address) : null,
-            'created_at' => current_time('mysql'),
-        ],
-        ['%s', '%s', '%s', '%f', '%d', '%s', '%s', '%s'],
-    );
+    return ['ability' => $tool_name, 'params' => $args];
+}
+
+/**
+ * Who is calling: the OAuth client, else the application password ("key:<uuid>").
+ *
+ * @return array{client_id: string, session_key: string}
+ */
+function nibwp_history_connection(): array
+{
+    // A call the owner approved runs as the connection that sent it.
+    if (!empty($GLOBALS['nibwp_history_as']) && is_array($GLOBALS['nibwp_history_as'])) {
+        return ['client_id' => (string) ($GLOBALS['nibwp_history_as']['client_id'] ?? ''), 'session_key' => (string) ($GLOBALS['nibwp_history_as']['session_key'] ?? '')];
+    }
+    $client = '';
+    if (function_exists('nibwp_oauth_current_token')) {
+        $token = nibwp_oauth_current_token();
+        if (is_array($token) && !empty($token['client_id'])) {
+            $client = (string) $token['client_id'];
+        }
+    }
+    if ($client === '' && function_exists('rest_get_authenticated_app_password')) {
+        $uuid = (string) rest_get_authenticated_app_password();
+        if ($uuid !== '') {
+            $client = 'key:' . $uuid;
+        }
+    }
+
+    return ['client_id' => $client, 'session_key' => nibwp_history_session_key('', $client, get_current_user_id())];
+}
+
+/** Open a change set for one call. */
+function nibwp_history_begin(string $tool_name, string $ability, array $arguments): int
+{
+    $who = nibwp_history_connection();
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash((string) $_SERVER['REMOTE_ADDR'])) : '';
+
+    // The Agent View task running now, if any: a task's Undo finds its entries by it.
+    // Only the connection that picked the task up, and only while it holds it.
+    $task = (int) get_user_meta(get_current_user_id(), 'nibwp_studio_active', true);
+    if ($task > 0 && ((string) get_user_meta(get_current_user_id(), 'nibwp_studio_active_session', true) !== $who['session_key']
+        || (string) get_post_meta($task, '_nibwp_studio_state', true) !== 'claimed')) {
+        $task = 0;
+    }
+
+    return nibwp_history_open_set([
+        'tool_name' => $tool_name,
+        'ability' => $ability,
+        'arguments' => $arguments,
+        'user_id' => get_current_user_id(),
+        'client_id' => $who['client_id'],
+        'ip' => $ip,
+        'session_key' => $who['session_key'],
+        'task_id' => $task > 0 ? $task : 0,
+    ]);
+}
+
+/**
+ * A call that hit a protected action is "blocked", whatever else it returned.
+ *
+ * @param mixed $result
+ */
+function nibwp_history_status_for(int $set_id, $result): string
+{
+    return function_exists('nibwp_history_flags') && !empty(nibwp_history_flags($set_id)['blocked']) ? 'blocked' : nibwp_history_status_of($result);
+}
+
+/** @param mixed $result */
+function nibwp_history_status_of($result): string
+{
+    // The execute-ability proxy reports a failed ability as {success: false}, not as a WP_Error.
+    $failed = is_wp_error($result)
+        || (is_array($result) && (!empty($result['isError']) || (array_key_exists('success', $result) && $result['success'] === false)));
+
+    return $failed ? 'error' : 'success';
+}
+
+/**
+ * One step of nibwp/multi-execute gets its own change set inside the batch's
+ * session, so each step can be read and undone on its own.
+ */
+function nibwp_history_begin_step(string $ability, array $params): int
+{
+    if (!function_exists('nibwp_history_open_set') || nibwp_history_current_set() <= 0) {
+        return 0;
+    }
+    global $wpdb;
+    // A step belongs to the batch's connection and user, whoever reads it later.
+    $parent = $wpdb->get_row($wpdb->prepare("SELECT session_key, client_id, user_id, ip_address, task_id FROM {$wpdb->prefix}nibwp_audit_log WHERE id = %d", nibwp_history_current_set()), ARRAY_A);
+    if (!$parent) {
+        return nibwp_history_begin('nibwp/multi-execute', $ability, $params);
+    }
+
+    return nibwp_history_open_set([
+        'tool_name' => 'nibwp/multi-execute',
+        'ability' => $ability,
+        'arguments' => $params,
+        'user_id' => (int) $parent['user_id'],
+        'client_id' => (string) $parent['client_id'],
+        'ip' => (string) $parent['ip_address'],
+        'session_key' => (string) $parent['session_key'],
+        'task_id' => (int) ($parent['task_id'] ?? 0),
+    ]);
+}
+
+/** @param mixed $result */
+function nibwp_history_end_step(int $id, $result, float $t0): void
+{
+    if ($id > 0 && function_exists('nibwp_history_close_set')) {
+        $blocked = (array) (nibwp_history_flags($id)['blocked'] ?? []);
+        nibwp_history_close_set($id, nibwp_history_status_for($id, $result), (microtime(true) - $t0) * 1000);
+        // The batch's own entry learns of a step's refusal, so the AI is told.
+        foreach ($blocked as $label) {
+            nibwp_history_flag('blocked', (string) $label);
+        }
+    }
+}
+
+/**
+ * The table now belongs to History (schema 3, includes/history/history-store.php).
+ * Kept under its old name for activation and the demo-data seeder.
+ */
+function nibwp_audit_log_create_table(): void
+{
+    if (function_exists('nibwp_history_install')) {
+        nibwp_history_install();
+    }
+}
+
+/** Kept for any outside caller: records a call that already happened. */
+function nibwp_audit_log_record(string $tool_name, array $arguments, string $status, float $execution_time_ms = 0): void
+{
+    if (!function_exists('nibwp_history_open_set')) {
+        return;
+    }
+    $call = nibwp_history_ability_from_call($tool_name, $arguments);
+    $id = nibwp_history_begin($tool_name, $call['ability'], $arguments);
+    nibwp_history_close_set($id, $status, $execution_time_ms);
 }
 
 /**
@@ -205,311 +384,4 @@ function nibwp_audit_log_entries_since(
     $rows = $wpdb->get_results($wpdb->prepare($sql, ...$values));
 
     return $rows ?: [];
-}
-
-/**
- * Delete entries older than the given retention period.
- *
- * @return int Number of deleted rows.
- */
-function nibwp_audit_log_cleanup(int $retention_days = 30): int
-{
-    global $wpdb;
-
-    $table_name = $wpdb->prefix . 'nibwp_audit_log';
-    $cutoff = gmdate('Y-m-d H:i:s', time() - ($retention_days * DAY_IN_SECONDS));
-
-    $deleted = $wpdb->query(
-        $wpdb->prepare("DELETE FROM $table_name WHERE created_at < %s", $cutoff),
-    );
-
-    return $deleted !== false ? (int) $deleted : 0;
-}
-
-/**
- * Return aggregate stats for the audit log.
- *
- * @return array{total_calls: int, calls_today: int, calls_this_week: int, unique_tools_used: int, error_rate: float, most_used_tools: list<object>}
- */
-function nibwp_audit_log_get_stats(): array
-{
-    global $wpdb;
-
-    $table_name = $wpdb->prefix . 'nibwp_audit_log';
-
-    $total_calls = (int) $wpdb->get_var("SELECT COUNT(*) FROM $table_name");
-
-    $today = current_time('Y-m-d');
-    $calls_today = (int) $wpdb->get_var(
-        $wpdb->prepare("SELECT COUNT(*) FROM $table_name WHERE DATE(created_at) = %s", $today),
-    );
-
-    $week_start = gmdate('Y-m-d', strtotime('monday this week', strtotime(current_time('Y-m-d'))));
-    $calls_this_week = (int) $wpdb->get_var(
-        $wpdb->prepare("SELECT COUNT(*) FROM $table_name WHERE created_at >= %s", $week_start . ' 00:00:00'),
-    );
-
-    $unique_tools_used = (int) $wpdb->get_var("SELECT COUNT(DISTINCT tool_name) FROM $table_name");
-
-    $error_count = (int) $wpdb->get_var(
-        $wpdb->prepare("SELECT COUNT(*) FROM $table_name WHERE result_status = %s", 'error'),
-    );
-    $error_rate = $total_calls > 0 ? round(($error_count / $total_calls) * 100, 1) : 0.0;
-
-    $most_used_tools = $wpdb->get_results(
-        "SELECT tool_name, COUNT(*) AS call_count FROM $table_name GROUP BY tool_name ORDER BY call_count DESC LIMIT 10",
-    );
-
-    return [
-        'total_calls' => $total_calls,
-        'calls_today' => $calls_today,
-        'calls_this_week' => $calls_this_week,
-        'unique_tools_used' => $unique_tools_used,
-        'error_rate' => $error_rate,
-        'most_used_tools' => $most_used_tools ?: [],
-    ];
-}
-
-/**
- * Handle cleanup form submission from the audit log admin page.
- */
-function nibwp_handle_audit_log_cleanup(): ?int
-{
-    if (!isset($_POST['nibwp_audit_cleanup'])) {
-        return null;
-    }
-    if (!current_user_can('manage_options')) {
-        return null;
-    }
-    check_admin_referer('nibwp_audit_cleanup');
-
-    $retention = isset($_POST['nibwp_retention_days']) ? absint($_POST['nibwp_retention_days']) : 30;
-    if ($retention < 1) {
-        $retention = 1;
-    }
-
-    return nibwp_audit_log_cleanup($retention);
-}
-
-/**
- * Render the audit log admin page.
- */
-function nibwp_render_audit_log_page(): void
-{
-    if (!current_user_can('manage_options')) {
-        return;
-    }
-
-    $cleanup_result = nibwp_handle_audit_log_cleanup();
-    $stats = nibwp_audit_log_get_stats();
-
-    $current_page = isset($_GET['paged']) ? max(1, absint($_GET['paged'])) : 1;
-    $tool_filter = isset($_GET['tool']) ? sanitize_text_field($_GET['tool']) : null;
-    $status_filter = isset($_GET['status']) ? sanitize_text_field($_GET['status']) : null;
-    $per_page = 50;
-
-    $data = nibwp_audit_log_get_entries($current_page, $per_page, $tool_filter, $status_filter);
-    $entries = $data['entries'];
-    $total = $data['total'];
-    $total_pages = $data['pages'];
-
-    $dt_format = nibwp_get_datetime_format('Y-m-d H:i:s');
-    $most_used = $stats['most_used_tools'][0]->tool_name ?? '---';
-
-    ?>
-    <?php nibwp_render_admin_header(); ?>
-    <div class="wrap nibwp-wrap">
-        <div class="nibwp-page-header">
-            <div>
-                <h1><?php esc_html_e('Audit Log', 'nibwp'); ?></h1>
-                <p class="nibwp-subtitle"><?php esc_html_e('Every MCP tool call is recorded here for review and debugging.', 'nibwp'); ?></p>
-            </div>
-        </div>
-
-        <?php if ($cleanup_result !== null): ?>
-            <div class="notice notice-success is-dismissible"><p><?php
-                printf(
-                    /* translators: %d: number of deleted log entries */
-                    esc_html(_n('%d old log entry deleted.', '%d old log entries deleted.', $cleanup_result, 'nibwp')),
-                    $cleanup_result,
-                );
-            ?></p></div>
-        <?php endif; ?>
-
-
-        <!-- Stats Cards -->
-        <div class="nibwp-audit-stats">
-            <div class="nibwp-audit-stat">
-                <div class="nibwp-audit-stat-number"><?php echo esc_html(number_format_i18n($stats['total_calls'])); ?></div>
-                <div class="nibwp-audit-stat-label"><?php esc_html_e('Total Calls', 'nibwp'); ?></div>
-            </div>
-            <div class="nibwp-audit-stat">
-                <div class="nibwp-audit-stat-number"><?php echo esc_html(number_format_i18n($stats['calls_today'])); ?></div>
-                <div class="nibwp-audit-stat-label"><?php esc_html_e("Today's Calls", 'nibwp'); ?></div>
-            </div>
-            <div class="nibwp-audit-stat">
-                <div class="nibwp-audit-stat-number <?php echo $stats['error_rate'] > 10 ? 'is-error' : ''; ?>">
-                    <?php
-                    /* translators: %s: error rate as a number; %% is a literal percent sign */
-                    echo esc_html(sprintf(__('%s%%', 'nibwp'), number_format_i18n((float) $stats['error_rate'], fmod((float) $stats['error_rate'], 1.0) === 0.0 ? 0 : 1)));
-                    ?>
-                </div>
-                <div class="nibwp-audit-stat-label"><?php esc_html_e('Error Rate', 'nibwp'); ?></div>
-            </div>
-            <div class="nibwp-audit-stat">
-                <div class="nibwp-audit-stat-number" style="font-size:16px; padding-top:6px;">
-                    <?php echo esc_html($most_used); ?>
-                </div>
-                <div class="nibwp-audit-stat-label"><?php esc_html_e('Most Used Tool', 'nibwp'); ?></div>
-            </div>
-        </div>
-
-        <!-- Filters -->
-        <form method="get" class="nibwp-audit-filters">
-            <input type="hidden" name="page" value="nibwp-audit-log" />
-            <input type="text" name="tool" value="<?php echo esc_attr($tool_filter ?? ''); ?>"
-                   placeholder="<?php esc_attr_e('Filter by tool name...', 'nibwp'); ?>"
-                   style="width:220px;" />
-            <select name="status">
-                <option value=""><?php esc_html_e('All statuses', 'nibwp'); ?></option>
-                <option value="success" <?php selected($status_filter, 'success'); ?>><?php esc_html_e('Success', 'nibwp'); ?></option>
-                <option value="error" <?php selected($status_filter, 'error'); ?>><?php esc_html_e('Error', 'nibwp'); ?></option>
-            </select>
-            <button type="submit" class="button button-primary"><?php esc_html_e('Filter', 'nibwp'); ?></button>
-            <?php if ($tool_filter !== null || $status_filter !== null): ?>
-                <a href="<?php echo esc_url(admin_url('admin.php?page=nibwp-audit-log')); ?>" class="button"><?php esc_html_e('Clear', 'nibwp'); ?></a>
-            <?php endif; ?>
-        </form>
-
-        <!-- Log Table -->
-        <?php if ($entries === []): ?>
-            <div class="nibwp-empty-state">
-                <div class="nibwp-empty-icon">
-                    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" width="48" height="48">
-                        <rect x="8" y="6" width="32" height="36" rx="4"/>
-                        <line x1="16" y1="16" x2="32" y2="16"/>
-                        <line x1="16" y1="24" x2="32" y2="24"/>
-                        <line x1="16" y1="32" x2="26" y2="32"/>
-                    </svg>
-                </div>
-                <h3><?php esc_html_e('No log entries found.', 'nibwp'); ?></h3>
-                <p><?php esc_html_e('MCP tool calls will appear here once AI agents start using the server.', 'nibwp'); ?></p>
-            </div>
-        <?php else: ?>
-            <table class="nibwp-abilities-table">
-                <thead>
-                    <tr>
-                        <th style="width:170px;"><?php esc_html_e('Timestamp', 'nibwp'); ?></th>
-                        <th><?php esc_html_e('Tool', 'nibwp'); ?></th>
-                        <th style="width:90px;"><?php esc_html_e('Status', 'nibwp'); ?></th>
-                        <th style="width:100px;"><?php esc_html_e('Time (ms)', 'nibwp'); ?></th>
-                        <th style="width:120px;"><?php esc_html_e('User', 'nibwp'); ?></th>
-                        <th style="width:130px;"><?php esc_html_e('IP Address', 'nibwp'); ?></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($entries as $entry): ?>
-                        <?php
-                        $user = $entry->user_id ? get_userdata((int) $entry->user_id) : null;
-                        $username = $user ? $user->user_login : '---';
-                        $created = wp_date($dt_format, strtotime($entry->created_at));
-                        $is_error = $entry->result_status === 'error';
-
-                        // OAuth calls name the client that acted; application
-                        // passwords have no client identity to show.
-                        $client_label = '';
-                        $client_id = (string) ($entry->client_id ?? '');
-                        if ($client_id !== '') {
-                            $client = function_exists('nibwp_oauth_client') ? nibwp_oauth_client($client_id) : null;
-                            $client_label = (string) ($client['client_name'] ?? '');
-                            if ($client_label === '') {
-                                $client_label = $client_id;
-                            }
-                        }
-                        ?>
-                        <tr>
-                            <td><?php echo esc_html($created ?: $entry->created_at); ?></td>
-                            <td><span class="nibwp-audit-tool-name"><?php echo esc_html($entry->tool_name); ?></span></td>
-                            <td>
-                                <span class="nibwp-audit-badge <?php echo $is_error ? 'is-error' : 'is-success'; ?>">
-                                    <?php echo esc_html(match ((string) $entry->result_status) {
-                                        'success' => __('success', 'nibwp'),
-                                        'error' => __('error', 'nibwp'),
-                                        default => (string) $entry->result_status,
-                                    }); ?>
-                                </span>
-                            </td>
-                            <td><?php echo esc_html(number_format((float) $entry->execution_time_ms, 1)); ?></td>
-                            <td>
-                                <?php echo esc_html($username); ?>
-                                <?php if ($client_label !== ''): ?>
-                                    <span class="nibwp-audit-client" title="<?php echo esc_attr($client_id); ?>">
-                                        <?php echo esc_html($client_label); ?>
-                                    </span>
-                                <?php endif; ?>
-                            </td>
-                            <td><code style="font-size:12px;"><?php echo esc_html($entry->ip_address ?? '---'); ?></code></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-
-            <!-- Pagination -->
-            <?php if ($total_pages > 1): ?>
-                <div class="nibwp-pagination">
-                    <span><?php printf(
-                        /* translators: 1: first entry shown, 2: last entry shown, 3: total number of entries */
-                        esc_html__('Showing %1$d-%2$d of %3$d entries', 'nibwp'),
-                        (($current_page - 1) * $per_page) + 1,
-                        min($current_page * $per_page, $total),
-                        $total,
-                    ); ?></span>
-                    <div class="nibwp-pagination-links">
-                        <?php
-                        $base_url = admin_url('admin.php?page=nibwp-audit-log');
-                        if ($tool_filter !== null) {
-                            $base_url = add_query_arg('tool', $tool_filter, $base_url);
-                        }
-                        if ($status_filter !== null) {
-                            $base_url = add_query_arg('status', $status_filter, $base_url);
-                        }
-
-                        if ($current_page > 1): ?>
-                            <a href="<?php echo esc_url(add_query_arg('paged', $current_page - 1, $base_url)); ?>">&laquo;</a>
-                        <?php endif;
-
-                        $range_start = max(1, $current_page - 2);
-                        $range_end = min($total_pages, $current_page + 2);
-
-                        for ($i = $range_start; $i <= $range_end; $i++):
-                            if ($i === $current_page): ?>
-                                <span class="current"><?php echo $i; ?></span>
-                            <?php else: ?>
-                                <a href="<?php echo esc_url(add_query_arg('paged', $i, $base_url)); ?>"><?php echo $i; ?></a>
-                            <?php endif;
-                        endfor;
-
-                        if ($current_page < $total_pages): ?>
-                            <a href="<?php echo esc_url(add_query_arg('paged', $current_page + 1, $base_url)); ?>">&raquo;</a>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            <?php endif; ?>
-        <?php endif; ?>
-
-        <!-- Cleanup Form -->
-        <form method="post" class="nibwp-audit-cleanup-form"
-              onsubmit="return confirm('<?php echo esc_js(__('Delete old log entries? This cannot be undone.', 'nibwp')); ?>');">
-            <?php wp_nonce_field('nibwp_audit_cleanup'); ?>
-            <label for="nibwp-retention-days"><?php esc_html_e('Clear entries older than', 'nibwp'); ?></label>
-            <input type="number" id="nibwp-retention-days" name="nibwp_retention_days"
-                   value="30" min="1" max="365" />
-            <span><?php esc_html_e('days', 'nibwp'); ?></span>
-            <button type="submit" name="nibwp_audit_cleanup" class="button nibwp-btn-danger">
-                <?php esc_html_e('Clear Old Logs', 'nibwp'); ?>
-            </button>
-        </form>
-    </div>
-    <?php
-    nibwp_render_admin_footer();
 }

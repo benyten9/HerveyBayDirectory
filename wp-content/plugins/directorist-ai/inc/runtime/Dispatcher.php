@@ -324,7 +324,7 @@ final class Dispatcher {
 		if ( ! in_array( $state, $allowed, true ) || ( 'queued' === $state && ( null === $available_at || $available_at < time() || $available_at > time() + 31536000 ) ) ) {
 			throw new DispatchException( 'Invalid checkpoint transition.' );
 		}
-		( new JsonDecoder( 1048576, 32 ) )->check( $checkpoint );
+		( new JsonDecoder( \DirectoristAIPro\Orchestration\ModelRequest::MAX_CHECKPOINT_BYTES, 32 ) )->check( $checkpoint );
 		if ( null !== $visible_message ) {
 			$values = get_object_vars( $visible_message );
 			$keys   = array_keys( $values );
@@ -716,7 +716,7 @@ final class Dispatcher {
 		if ( ! $rows ) {
 			throw new DispatchException( 'Worker lease is stale.' );
 		}
-		$checkpoint = ( new JsonDecoder( 1048576, 32 ) )->decode( $rows[0]['checkpoint_json'] );
+		$checkpoint = ( new JsonDecoder( \DirectoristAIPro\Orchestration\ModelRequest::MAX_CHECKPOINT_BYTES, 32 ) )->decode( $rows[0]['checkpoint_json'] );
 		if ( ! $checkpoint instanceof \stdClass ) {
 			throw new DispatchException( 'Stored worker checkpoint is unavailable.' );
 		}
@@ -730,8 +730,12 @@ final class Dispatcher {
 			return;
 		}
 		$lifecycle = new Lifecycle( $this->db );
-		$lifecycle->cleanup( 100 );
-		$lifecycle->prune_records( Operations::settings()['audit_retention_days'], 500 );
+		$settings  = Operations::settings();
+		// Release abandoned waits first so retention can purge their conversations,
+		// then scan from the persisted cursor so held conversations never pin the window.
+		$lifecycle->expire_abandoned_runs( $settings['abandoned_run_retention_days'], 500 );
+		$lifecycle->cleanup_pass( 100 );
+		$lifecycle->prune_records( $settings['audit_retention_days'], 500 );
 		( new \DirectoristAIPro\AI\TaskAccounting( $this->db ) )->purge_expired( 100 );
 		( new \DirectoristAIPro\Chat\VisitorWorkflowStore( $this->db ) )->purge_expired( 100 );
 	}

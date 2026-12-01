@@ -185,16 +185,17 @@ final class ListingFieldValues {
 	 * @param string       $wire Proposed transport value.
 	 * @param int          $directory Bound native directory.
 	 * @param Context|null $context Current actor for taxonomy assignment.
+	 * @param int          $listing_id Existing native listing being edited, or 0.
 	 * @return string
 	 * @throws ContractException Invalid, unavailable or unauthorized native value.
 	 */
-	public static function sanitize( array $props, string $wire, int $directory, ?Context $context = null ): string {
+	public static function sanitize( array $props, string $wire, int $directory, ?Context $context = null, int $listing_id = 0 ): string {
 		if ( ! self::supported( $props ) || strlen( $wire ) > 8192 ) {
 			throw new ContractException( 'invalid_input', 'This native field is not available for automatic filling.' );
 		}
 		$widget = $props['widget_name'];
 		if ( 'pricing' === $widget ) {
-			return ListingPricingValues::sanitize( $props, $wire );
+			return ListingPricingValues::sanitize( $props, $wire, $listing_id, $directory );
 		}
 		if ( 'switch' === $widget && ! in_array( $wire, array( '0', '1' ), true ) ) {
 			throw new ContractException( 'invalid_input', 'Use 0 or 1 for this native switch.' );

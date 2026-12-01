@@ -150,7 +150,13 @@ function nibwp_edit_file($input)
         ? str_replace($old_string, $new_string, $content)
         : nibwp_edit_replace_first($content, $old_string, $new_string);
 
+    if (function_exists('nibwp_history_file_before')) {
+        nibwp_history_file_before($resolved);
+    }
     $bytes_written = file_put_contents($resolved, $new_content, LOCK_EX);
+    if (function_exists('nibwp_history_file_after')) {
+        nibwp_history_file_after($resolved);
+    }
     if ($bytes_written === false) {
         return new WP_Error('write_failed', sprintf('Failed to write file: %s', $resolved));
     }

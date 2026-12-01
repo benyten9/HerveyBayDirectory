@@ -15,10 +15,16 @@ use DirectoristAIPro\Validation\SchemaRegistry;
 /** Pure tree construction. Native planning, authority and serialization still apply. */
 final class BuilderPageComposition {
 
-	public const REVISION       = 'native-page-composition-v1';
-	private const MAX_NEW_NODES = 64;
-	private const MAX_NODES     = 400;
-	private const MAX_EDGES     = 800;
+	public const REVISION = 'native-page-composition-v1';
+
+	/**
+	 * Creative-page bounds, chosen from measured native Gutenberg save, reopen and
+	 * editor load (see tests/builder-page-composition.php); a flat plan of this
+	 * size is about 60 KB of model JSON, well inside the model output capacity.
+	 */
+	public const MAX_NEW_NODES = 500;
+	public const MAX_NODES     = 1500;
+	public const MAX_EDGES     = 3000;
 
 	/**
 	 * Describe a flat layout plan without recursive JSON Schema references.
@@ -83,7 +89,7 @@ final class BuilderPageComposition {
 							'order'  => (object) array(
 								'type'    => 'integer',
 								'minimum' => 0,
-								'maximum' => 99,
+								'maximum' => self::MAX_NODES - 1,
 							),
 						)
 					),
@@ -134,7 +140,7 @@ final class BuilderPageComposition {
 		$registry = new SchemaRegistry();
 		$registry->register( 'composition.plan', self::json( self::schema( $palette, $references ) ) );
 		try {
-			( new ContractValidator( $registry, new JsonDecoder( 65536, 32 ) ) )->validate( $composition, 'composition.plan' );
+			( new ContractValidator( $registry, new JsonDecoder( 1048576, 32 ) ) )->validate( $composition, 'composition.plan' );
 		} catch ( ContractException $error ) {
 			if ( 'invalid_input' !== $error->error_code() ) {
 				throw $error;
@@ -143,7 +149,7 @@ final class BuilderPageComposition {
 		}
 		$composition = json_decode( self::json( $composition ), false, 48, JSON_THROW_ON_ERROR );
 		$copy        = json_decode( self::json( $tree ), false, 48, JSON_THROW_ON_ERROR );
-		( new JsonDecoder( 1048576, 48 ) )->check( $copy );
+		( new JsonDecoder( 4194304, 48 ) )->check( $copy );
 		if ( ! is_string( $copy->root_client_id ?? null ) || ! is_array( $copy->nodes ?? null ) || ! is_array( $copy->edges ?? null ) || count( $copy->nodes ) > self::MAX_NODES || count( $copy->edges ) > self::MAX_EDGES ) {
 			self::reject( 'The native composition source exceeds its bounds.' );
 		}

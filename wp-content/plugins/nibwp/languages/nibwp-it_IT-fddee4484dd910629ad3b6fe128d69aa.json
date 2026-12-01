@@ -157,6 +157,10 @@
             "Images": [
                 "Immagini"
             ],
+            "%d change": [
+                "%d modifica",
+                "%d modifiche"
+            ],
             "%1$d of %2$d": [
                 "%1$d di %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Senza domande"
+            ],
+            "Open History": [
+                "Apri la cronologia"
+            ],
+            "Undone: %d change put back.": [
+                "Annullato: %d modifica ripristinata.",
+                "Annullato: %d modifiche ripristinate."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "Apri una pagina o un articolo per vedere cosa ha modificato l\u2019IA."
+            ],
+            "No AI changes on this page yet.": [
+                "Nessuna modifica dell\u2019IA su questa pagina finora."
+            ],
+            "No AI changes yet.": [
+                "Nessuna modifica dell\u2019IA finora."
+            ],
+            "Put this back to how it was before the AI": [
+                "Riporta com\u2019era prima dell\u2019IA"
+            ],
+            "Already back to how it was.": [
+                "\u00c8 gi\u00e0 com\u2019era prima."
+            ],
+            "Review this undo in History": [
+                "Verifica questo annullamento nella cronologia"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Una parte \u00e8 stata modificata di nuovo dopo l\u2019IA. La cronologia mostra ogni elemento, cos\u00ec scegli cosa tenere."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Annullare questo elimina qualcosa creato dall\u2019IA. La cronologia ti chiede prima di confermare."
+            ],
+            "Undo this AI change?": [
+                "Annullare questa modifica dell\u2019IA?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d modifica torna com\u2019era prima dell\u2019IA. L\u2019annullamento resta nella cronologia, quindi puoi annullarlo a sua volta.",
+                "%d modifiche tornano com\u2019erano prima dell\u2019IA. L\u2019annullamento resta nella cronologia, quindi puoi annullarlo a sua volta."
+            ],
+            "You undid a job: %d change put back.": [
+                "Hai annullato un lavoro: %d modifica ripristinata.",
+                "Hai annullato un lavoro: %d modifiche ripristinate."
+            ],
+            "Put back everything this job changed": [
+                "Ripristina tutto ci\u00f2 che questo lavoro ha modificato"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u00ab%1$s\u00bb ha fatto %2$d modifica. Torna com\u2019era prima del lavoro, e l\u2019annullamento resta nella cronologia.",
+                "\u00ab%1$s\u00bb ha fatto %2$d modifiche. Tornano com\u2019erano prima del lavoro, e l\u2019annullamento resta nella cronologia."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Questo lavoro non ha modificato nulla, quindi non c\u2019\u00e8 nulla da annullare."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d modifica non pu\u00f2 essere annullata da qui. La cronologia mostra perch\u00e9.",
+                "%d modifiche non possono essere annullate da qui. La cronologia mostra perch\u00e9."
             ]
         }
     }

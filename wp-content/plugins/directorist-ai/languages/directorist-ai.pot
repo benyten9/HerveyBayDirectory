@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Directorist AI (Development compatibility entry) plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Directorist AI 1.0.3\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-ai-pro\n"
+"Project-Id-Version: Directorist AI (Development compatibility entry) 1.0.4\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-ai\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-09T20:10:22+00:00\n"
+"POT-Creation-Date: 2026-11-29T19:44:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 
@@ -37,18 +37,22 @@ msgstr ""
 
 #: inc/admin/Dashboard.php:133
 #: apps/dashboard/src/components/AdminSettings.js:13
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1029
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1030
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1044
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1045
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1042
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1043
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1058
 #: apps/dashboard/src/components/ListingMessage.js:20
-#: apps/dashboard/src/listing-form-composer.js:619
-#: apps/dashboard/src/listing-form-composer.js:634
+#: apps/dashboard/src/listing-form-composer.js:649
+#: apps/dashboard/src/listing-form-composer.js:669
 msgid "Loading…"
 msgstr ""
 
 #: inc/admin/Dashboard.php:134
 msgid "Enable JavaScript to use this screen."
+msgstr ""
+
+#: inc/AI/FailureNotice.php:101
+msgid "I could not verify the heading, search button, and listing card controls together on the active page. No changes were prepared."
 msgstr ""
 
 #: inc/assets/Assets.php:210
@@ -57,16 +61,16 @@ msgstr ""
 
 #: inc/capabilities/AbilityBridge.php:50
 #: apps/dashboard/src/admin-data.js:21
-#: apps/dashboard/src/components/AiTaskRoute.js:7
-#: apps/dashboard/src/components/ConversationTranscript.js:135
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1032
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1055
+#: apps/dashboard/src/components/AiTaskRoute.js:8
+#: apps/dashboard/src/components/ConversationTranscript.js:157
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1045
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1068
 #: apps/dashboard/src/components/ListingMessage.js:18
 #: apps/dashboard/src/components/ManagedConnection.js:8
 #: apps/dashboard/src/containers/Container.js:156
-#: apps/dashboard/src/editor-assistant.js:176
 #: apps/dashboard/src/editor-assistant.js:177
-#: apps/dashboard/src/listing-form-composer.js:635
+#: apps/dashboard/src/editor-assistant.js:178
+#: apps/dashboard/src/listing-form-composer.js:670
 #: apps/dashboard/src/pages/Appearance.js:160
 msgid "Directorist AI"
 msgstr ""
@@ -89,19 +93,19 @@ msgid "Custom"
 msgstr ""
 
 #: inc/chat/ListingActions.php:216
-#: apps/dashboard/src/components/ConversationTranscript.js:54
+#: apps/dashboard/src/components/ConversationTranscript.js:72
 msgid "View listing"
 msgstr ""
 
-#: inc/chat/ListingActions.php:239
+#: inc/chat/ListingActions.php:245
 msgid "Contact"
 msgstr ""
 
-#: inc/chat/ListingActions.php:257
+#: inc/chat/ListingActions.php:263
 msgid "Save listing"
 msgstr ""
 
-#: inc/chat/ListingActions.php:266
+#: inc/chat/ListingActions.php:272
 msgid "Directions"
 msgstr ""
 
@@ -134,6 +138,32 @@ msgstr ""
 msgid "AI listing assistance is unavailable."
 msgstr ""
 
+#: inc/chat/RephraseSuggestions.php:28
+msgid "Did you mean one of these?"
+msgstr ""
+
+#: inc/chat/RephraseSuggestions.php:29
+msgid "Try asking something like:"
+msgstr ""
+
+#. translators: %s is a directory or category name.
+#: inc/chat/RephraseSuggestions.php:31
+#, php-format
+msgid "Show me %s"
+msgstr ""
+
+#. translators: %s is a directory or category name.
+#: inc/chat/RephraseSuggestions.php:33
+#, php-format
+msgid "Find %s near me"
+msgstr ""
+
+#. translators: %1$s is a directory or category name, %2$s a listing field label such as phone number.
+#: inc/chat/RephraseSuggestions.php:35
+#, php-format
+msgid "Which %1$s list a %2$s?"
+msgstr ""
+
 #: inc/compatibility/PluginIdentity.php:29
 msgid "Activate Directorist AI separately on each site. Deactivate the earlier network installation before switching."
 msgstr ""
@@ -156,6 +186,22 @@ msgstr ""
 
 #: inc/core/Plugin.php:152
 msgid "Directorist AI requires Action Scheduler 4.2 or later. Install a complete plugin build and resolve queue conflicts."
+msgstr ""
+
+#: inc/directory/PriceRangeChoices.php:24
+msgid "Ultra High"
+msgstr ""
+
+#: inc/directory/PriceRangeChoices.php:25
+msgid "Moderate"
+msgstr ""
+
+#: inc/directory/PriceRangeChoices.php:26
+msgid "Economy"
+msgstr ""
+
+#: inc/directory/PriceRangeChoices.php:27
+msgid "Cheap"
 msgstr ""
 
 #: inc/Installer.php:36
@@ -190,13 +236,13 @@ msgstr ""
 msgid "Directorist AI runtime storage is unavailable. New requests and effects are disabled. Check database access. Existing records are retained."
 msgstr ""
 
-#: inc/listing/ListingFieldValues.php:282
-#: apps/dashboard/src/components/ConversationTranscript.js:25
+#: inc/listing/ListingFieldValues.php:283
+#: apps/dashboard/src/components/ConversationTranscript.js:43
 msgid "Yes"
 msgstr ""
 
-#: inc/listing/ListingFieldValues.php:282
-#: apps/dashboard/src/components/ConversationTranscript.js:25
+#: inc/listing/ListingFieldValues.php:283
+#: apps/dashboard/src/components/ConversationTranscript.js:43
 msgid "No"
 msgstr ""
 
@@ -210,30 +256,172 @@ msgid "Image idea"
 msgstr ""
 
 #. translators: %s is an excerpt of the user's earlier request.
-#: inc/listing/ListingHistory.php:204
+#: inc/listing/ListingHistory.php:213
 #, php-format
 msgid "Requested: %s"
 msgstr ""
 
 #. translators: %s is an excerpt of the user's earlier request.
-#: inc/listing/ListingHistory.php:204
+#: inc/listing/ListingHistory.php:213
 msgid "Earlier listing discussion"
 msgstr ""
 
-#: inc/listing/ListingPricingValues.php:34
-msgid "Ultra High"
+#: inc/listing/ListingTerms.php:39
+#: apps/dashboard/src/import-helpers.js:123
+#: apps/dashboard/src/listing-native-terms.js:87
+msgid "Tags"
 msgstr ""
 
-#: inc/listing/ListingPricingValues.php:38
-msgid "Moderate"
+#: inc/listing/ListingTerms.php:39
+#: apps/dashboard/src/listing-native-terms.js:87
+msgid "Categories"
 msgstr ""
 
-#: inc/listing/ListingPricingValues.php:42
-msgid "Economy"
+#. translators: %s is Categories or Tags.
+#: inc/listing/ListingTerms.php:42
+#, php-format
+msgid "%s are not enabled for this directory. Add the field in Directory Builder before using AI."
 msgstr ""
 
-#: inc/listing/ListingPricingValues.php:46
-msgid "Cheap"
+#: inc/listing/ListingTerms.php:45
+msgid "Your account cannot change this listing’s categories or tags."
+msgstr ""
+
+#. translators: %s is Categories or Tags.
+#: inc/listing/ListingTerms.php:49
+#, php-format
+msgid "%s are hidden by this listing’s field settings. Complete the required fields, then try again."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s its published address.
+#: inc/orchestration/VisitorFastAnswer.php:68
+#, php-format
+msgid "The address of %1$s is %2$s."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s its published phone number.
+#: inc/orchestration/VisitorFastAnswer.php:70
+#, php-format
+msgid "The phone number of %1$s is %2$s."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s its published email address.
+#: inc/orchestration/VisitorFastAnswer.php:72
+#, php-format
+msgid "The email address of %1$s is %2$s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:74
+#, php-format
+msgid "The website of %s is shown in its listing details."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s its formatted price with currency.
+#: inc/orchestration/VisitorFastAnswer.php:76
+#, php-format
+msgid "The price of %1$s is %2$s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:78
+#, php-format
+msgid "%s is open now."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:80
+#, php-format
+msgid "%s is closed now."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:82
+#, php-format
+msgid "%s is always open."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:84
+#, php-format
+msgid "The published opening hours of %s are shown in its listing details."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:86
+#, php-format
+msgid "The description of %s is shown in its listing details."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s its published average rating.
+#: inc/orchestration/VisitorFastAnswer.php:88
+#, php-format
+msgid "The average rating of %1$s is %2$s."
+msgstr ""
+
+#. translators: %1$s is the listing name, %2$s the number of published reviews.
+#: inc/orchestration/VisitorFastAnswer.php:90
+#: inc/orchestration/VisitorFastAnswer.php:92
+#: inc/orchestration/VisitorFastAnswer.php:438
+#: inc/orchestration/VisitorFastAnswer.php:440
+#, php-format
+msgid "%1$s has %2$s review."
+msgid_plural "%1$s has %2$s reviews."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:94
+#, php-format
+msgid "No address is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:96
+#, php-format
+msgid "No phone number is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:98
+#, php-format
+msgid "No email address is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:100
+#, php-format
+msgid "No website is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:102
+#, php-format
+msgid "No price is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:104
+#, php-format
+msgid "No opening hours are published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:106
+#, php-format
+msgid "No rating is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:108
+#, php-format
+msgid "No review count is published for %s."
+msgstr ""
+
+#. translators: %s is the listing name.
+#: inc/orchestration/VisitorFastAnswer.php:110
+#, php-format
+msgid "No description is published for %s."
 msgstr ""
 
 #: inc/readiness/ReadinessModule.php:47
@@ -254,19 +442,19 @@ msgstr ""
 msgid "Current details are unavailable. Refresh and try again."
 msgstr ""
 
-#: inc/ui/ListingAssistant.php:109
+#: inc/ui/ListingAssistant.php:110
 #: apps/dashboard/src/import-helpers.js:123
 msgid "Pricing"
 msgstr ""
 
-#: inc/ui/ListingAssistant.php:164
+#: inc/ui/ListingAssistant.php:183
 #: apps/dashboard/src/pages/Workflow.js:342
 #: apps/dashboard/src/pages/Workflow.js:374
 msgid "New listing"
 msgstr ""
 
-#: inc/ui/ListingAssistant.php:218
-#: inc/ui/ListingAssistant.php:236
+#: inc/ui/ListingAssistant.php:238
+#: inc/ui/ListingAssistant.php:256
 msgid "Improve with AI"
 msgstr ""
 
@@ -342,7 +530,8 @@ msgid "Inspect existing images with an eligible image-understanding provider."
 msgstr ""
 
 #: apps/dashboard/src/admin-data.js:21
-#: apps/dashboard/src/components/AiTaskRoute.js:6
+#: apps/dashboard/src/components/AiTaskRoute.js:7
+#: apps/dashboard/src/components/AiTaskRoute.js:57
 #: apps/dashboard/src/components/ManagedUsage.js:49
 msgid "WordPress AI Connector"
 msgstr ""
@@ -350,9 +539,9 @@ msgstr ""
 #: apps/dashboard/src/admin-data.js:21
 #: apps/dashboard/src/admin-data.js:38
 #: apps/dashboard/src/admin-data.js:53
-#: apps/dashboard/src/admin-data.js:166
-#: apps/dashboard/src/components/ConversationTranscript.js:80
-#: apps/dashboard/src/components/ConversationTranscript.js:97
+#: apps/dashboard/src/admin-data.js:241
+#: apps/dashboard/src/components/ConversationTranscript.js:98
+#: apps/dashboard/src/components/ConversationTranscript.js:115
 #: apps/dashboard/src/components/TaskUsage.js:13
 #: apps/dashboard/src/pages/Usage.js:10
 msgid "Unknown"
@@ -375,7 +564,7 @@ msgstr ""
 
 #: apps/dashboard/src/admin-data.js:31
 #: apps/dashboard/src/admin-data.js:32
-#: apps/dashboard/src/directory-assistant.js:33
+#: apps/dashboard/src/directory-assistant.js:34
 msgid "Disabled"
 msgstr ""
 
@@ -420,30 +609,30 @@ msgstr ""
 msgid "not configured"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:93
+#: apps/dashboard/src/admin-data.js:145
 msgid "image generation"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:93
+#: apps/dashboard/src/admin-data.js:145
 msgid "image input and text generation"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:93
+#: apps/dashboard/src/admin-data.js:145
 msgid "text generation and tool/function calling"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:173
-#: apps/dashboard/src/components/RunStatus.js:82
+#: apps/dashboard/src/admin-data.js:248
+#: apps/dashboard/src/components/RunStatus.js:83
 msgid "Unavailable"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:181
+#: apps/dashboard/src/admin-data.js:256
 msgid "credit"
 msgstr ""
 
-#: apps/dashboard/src/admin-data.js:181
-#: apps/dashboard/src/pages/Credits.js:45
-#: apps/dashboard/src/pages/Credits.js:49
+#: apps/dashboard/src/admin-data.js:256
+#: apps/dashboard/src/pages/Credits.js:34
+#: apps/dashboard/src/pages/Credits.js:38
 msgid "credits"
 msgstr ""
 
@@ -455,7 +644,7 @@ msgstr ""
 msgid "The connection status could not be verified. Your previous account is retained."
 msgstr ""
 
-#: apps/dashboard/src/admin-resource-cache.js:95
+#: apps/dashboard/src/admin-resource-cache.js:97
 msgid "Please sign in again."
 msgstr ""
 
@@ -507,57 +696,78 @@ msgstr ""
 msgid "Follows the current workflow"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:32
-msgid "Ready with your provider"
-msgstr ""
-
-#: apps/dashboard/src/ai-readiness.js:32
-#: apps/dashboard/src/pages/Connections.js:67
+#: apps/dashboard/src/ai-readiness.js:31
+#: apps/dashboard/src/ai-readiness.js:43
+#: apps/dashboard/src/components/OwnProviderSetup.js:42
 msgid "Connect a provider"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:32
-#: apps/dashboard/src/ai-readiness.js:39
+#: apps/dashboard/src/ai-readiness.js:37
+#: apps/dashboard/src/ai-readiness.js:43
+#: apps/dashboard/src/ai-readiness.js:50
 msgid "Capability check needed"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:32
+#: apps/dashboard/src/ai-readiness.js:37
+#: apps/dashboard/src/ai-readiness.js:43
 msgid "Choose a supported model"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:35
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/ai-readiness.js:38
+msgid "Ready — uses your provider's default model"
+msgstr ""
+
+#: apps/dashboard/src/ai-readiness.js:38
+msgid "Choose a specific provider and model to make this task explicit."
+msgstr ""
+
+#: apps/dashboard/src/ai-readiness.js:40
+#: apps/dashboard/src/components/AiTaskRoute.js:62
+msgid "Choose a provider"
+msgstr ""
+
+#: apps/dashboard/src/ai-readiness.js:41
+#: apps/dashboard/src/components/AiTaskRoute.js:64
+msgid "Choose a model"
+msgstr ""
+
+#: apps/dashboard/src/ai-readiness.js:43
+msgid "Ready with your provider"
+msgstr ""
+
+#: apps/dashboard/src/ai-readiness.js:46
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "Activate your license"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:36
-#: apps/dashboard/src/pages/Overview.js:34
+#: apps/dashboard/src/ai-readiness.js:47
+#: apps/dashboard/src/pages/Overview.js:44
 msgid "Refresh connection status"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:37
+#: apps/dashboard/src/ai-readiness.js:48
 #: apps/dashboard/src/components/ManagedConnection.js:8
 msgid "Service unavailable"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:41
+#: apps/dashboard/src/ai-readiness.js:52
 msgid "Currently unavailable"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:42
+#: apps/dashboard/src/ai-readiness.js:53
 msgid "Refresh credit balance"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:43
+#: apps/dashboard/src/ai-readiness.js:54
 msgid "Add credits to continue"
 msgstr ""
 
-#: apps/dashboard/src/ai-readiness.js:44
+#: apps/dashboard/src/ai-readiness.js:55
 msgid "Ready with credits"
 msgstr ""
 
 #: apps/dashboard/src/chat-preview.js:14
-#: apps/dashboard/src/components/ConversationTranscript.js:92
+#: apps/dashboard/src/components/ConversationTranscript.js:110
 msgid "Listing results"
 msgstr ""
 
@@ -694,12 +904,12 @@ msgid "A sample independent cafe with a riverside terrace and a seasonal lunch m
 msgstr ""
 
 #: apps/dashboard/src/chat-preview.js:57
-#: apps/dashboard/src/components/ConversationTranscript.js:48
+#: apps/dashboard/src/components/ConversationTranscript.js:66
 msgid "Price"
 msgstr ""
 
 #: apps/dashboard/src/chat-preview.js:57
-#: apps/dashboard/src/components/ConversationTranscript.js:48
+#: apps/dashboard/src/components/ConversationTranscript.js:66
 msgid "Hours"
 msgstr ""
 
@@ -766,7 +976,7 @@ msgstr ""
 #: apps/dashboard/src/chat-preview.js:71
 #: apps/dashboard/src/components/AdminSettings.js:17
 #: apps/dashboard/src/components/scoped-area.js:57
-#: apps/dashboard/src/editor-assistant.js:78
+#: apps/dashboard/src/editor-assistant.js:79
 msgid "Try again"
 msgstr ""
 
@@ -859,7 +1069,7 @@ msgstr ""
 msgid "Sample preview · No AI credits used"
 msgstr ""
 
-#: apps/dashboard/src/chat.js:108
+#: apps/dashboard/src/chat.js:114
 msgid "Conversation history changed. Please refresh."
 msgstr ""
 
@@ -898,99 +1108,138 @@ msgstr ""
 msgid "Save changes"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:7
+#: apps/dashboard/src/components/AiTaskRoute.js:8
 msgid "Directorist AI (activate license)"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:19
+#: apps/dashboard/src/components/AiTaskRoute.js:23
 msgid "Previously selected connector · unavailable"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:21
+#: apps/dashboard/src/components/AiTaskRoute.js:25
 msgid "Saved model · capability information unavailable"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:21
+#: apps/dashboard/src/components/AiTaskRoute.js:25
 msgid "Previously selected model · unavailable"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:22
+#: apps/dashboard/src/components/AiTaskRoute.js:26
 msgid "Use default AI connection"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:23
+#: apps/dashboard/src/components/AiTaskRoute.js:27
 msgid "Use existing workflow source"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:25
+#: apps/dashboard/src/components/AiTaskRoute.js:45
 msgid "Requires"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:26
+#: apps/dashboard/src/components/AiTaskRoute.js:46
+msgid "Choose a model for this task."
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:48
+msgid "Connect a provider that supports this task."
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:50
+msgid "Choose a provider, then a model for this task."
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:52
+msgid "Enter the model ID from your provider."
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:54
 msgid "Capability information is unavailable."
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:26
+#: apps/dashboard/src/components/AiTaskRoute.js:54
 msgid "WordPress will check request support before generation."
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:26
+#: apps/dashboard/src/components/AiTaskRoute.js:54
 msgid "Configure a WordPress AI Connector for this task."
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:26
+#: apps/dashboard/src/components/AiTaskRoute.js:54
 msgid "The selected WordPress AI Connector or model does not support this task."
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:29
+#: apps/dashboard/src/components/AiTaskRoute.js:57
 msgid "Source depends on the current workflow"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:29
-msgid "WordPress automatic"
-msgstr ""
-
-#: apps/dashboard/src/components/AiTaskRoute.js:29
+#: apps/dashboard/src/components/AiTaskRoute.js:57
 msgid "Uses shared credits"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:30
+#: apps/dashboard/src/components/AiTaskRoute.js:58
 msgid "AI connection"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:30
+#: apps/dashboard/src/components/AiTaskRoute.js:58
 msgid "Using default:"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:30
+#: apps/dashboard/src/components/AiTaskRoute.js:58
 msgid "Existing workflow choice"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:30
+#: apps/dashboard/src/components/AiTaskRoute.js:58
 msgid "Selected connection:"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:33
+#: apps/dashboard/src/components/AiTaskRoute.js:62
+msgid "AI provider"
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:62
 msgid "provider"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:33
-msgid "Provider: automatic"
+#: apps/dashboard/src/components/AiTaskRoute.js:63
+#: apps/dashboard/src/components/AiTaskRoute.js:66
+msgid "Model ID"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:33
+#: apps/dashboard/src/components/AiTaskRoute.js:63
+#: apps/dashboard/src/components/AiTaskRoute.js:66
+msgid "model ID"
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:63
+msgid "Enter model ID"
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:64
+msgid "Model"
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:64
 msgid "model"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:33
-msgid "Model: automatic"
+#: apps/dashboard/src/components/AiTaskRoute.js:66
+msgid "If your model is missing from the list, enter its exact ID."
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:34
-msgid "Use my provider for this task"
+#: apps/dashboard/src/components/AiTaskRoute.js:67
+#, js-format
+msgid "Set up my provider for %s"
 msgstr ""
 
-#: apps/dashboard/src/components/AiTaskRoute.js:36
+#: apps/dashboard/src/components/AiTaskRoute.js:67
+msgid "Set up my provider"
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:68
+msgid "Uses your provider's default model. Choose a specific provider and model to make this explicit."
+msgstr ""
+
+#: apps/dashboard/src/components/AiTaskRoute.js:69
 msgid "Your previous media source follows its listing or builder workflow. Choose a source above to make it independent."
 msgstr ""
 
@@ -1006,59 +1255,122 @@ msgstr ""
 msgid "Place this listing field inside a Listings Card before changing it with AI."
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:30
+#: apps/dashboard/src/components/ConversationTranscript.js:48
 msgid "Structured value available"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:48
+#: apps/dashboard/src/components/ConversationTranscript.js:66
 #: apps/dashboard/src/import-helpers.js:123
 #: apps/dashboard/src/pages/BuilderWorkflow.js:778
 msgid "Title"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:48
+#: apps/dashboard/src/components/ConversationTranscript.js:66
 #: apps/dashboard/src/import-helpers.js:123
 msgid "Description"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:48
+#: apps/dashboard/src/components/ConversationTranscript.js:66
 #: apps/dashboard/src/import-helpers.js:123
 msgid "Location"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:73
+#: apps/dashboard/src/components/ConversationTranscript.js:91
 #, js-format
 msgid "Listing %d"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:76
+#: apps/dashboard/src/components/ConversationTranscript.js:94
 msgid "Requested listing facts"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:77
+#: apps/dashboard/src/components/ConversationTranscript.js:95
 #: apps/dashboard/src/pages/Workflow.js:377
 msgid "Field"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:95
+#: apps/dashboard/src/components/ConversationTranscript.js:98
+msgid "Not listed"
+msgstr ""
+
+#: apps/dashboard/src/components/ConversationTranscript.js:113
 #, js-format
 msgid "Listing #%d"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:115
+#: apps/dashboard/src/components/ConversationTranscript.js:133
 msgid "Sources"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:136
+#: apps/dashboard/src/components/ConversationTranscript.js:158
 msgid "Earlier result"
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:136
+#: apps/dashboard/src/components/ConversationTranscript.js:158
 msgid "Opening status may have changed. Ask again for current details."
 msgstr ""
 
-#: apps/dashboard/src/components/ConversationTranscript.js:139
+#: apps/dashboard/src/components/ConversationTranscript.js:161
 msgid "No site sources were verified for this response."
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:21
+#, js-format
+msgid "%1$s credits · %2$s"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:22
+#: apps/dashboard/src/pages/Credits.js:32
+#: apps/dashboard/src/pages/Credits.js:35
+#: apps/dashboard/src/pages/Overview.js:50
+msgid "Buy credits"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:22
+msgid "Add credits to the shared balance used by your connected sites."
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:26
+msgid "Credit pack"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:26
+msgid "Choose a credit pack"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:27
+#, js-format
+msgid "Buy %s credits"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:27
+msgid "Buy"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:29
+msgid "Checkout opens in a new tab. Use the store account that owns your licence."
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:30
+msgid "Credit packs are not available yet. Check your store account for purchase options."
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:31
+msgid "These purchase options expired. Refresh your balance to load current credit packs."
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:32
+msgid "Open store account"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:32
+#: apps/dashboard/src/pages/Credits.js:36
+#: apps/dashboard/src/pages/Overview.js:44
+msgid "Refreshing…"
+msgstr ""
+
+#: apps/dashboard/src/components/CreditPurchase.js:32
+msgid "Refresh packs"
 msgstr ""
 
 #: apps/dashboard/src/components/CurrentPageWorkflow.js:42
@@ -1185,7 +1497,7 @@ msgid "Your new page is ready. Open it to continue editing."
 msgstr ""
 
 #: apps/dashboard/src/components/CurrentPageWorkflow.js:625
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1035
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1048
 msgid "The request status could not be refreshed. Check the same request before sending another."
 msgstr ""
 
@@ -1229,295 +1541,300 @@ msgstr ""
 msgid "Another request on this page needs attention before starting this change."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:799
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:802
 msgid "The editor changed pages. Reopen the assistant to continue."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:829
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:832
 msgid "This directory is no longer available. Describe which available directory you want to use."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:833
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:836
 msgid "Tell me which directory you would like to use."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:842
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:845
 msgid "Tell me which directory this area should use."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:848
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:851
 msgid "This layout has no supported changes for the requested area. Select an editable area or describe a simpler change."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:871
-msgid "The layout changed while preparing this request. Send it again to include your latest edits."
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:877
+msgid "Updating the request with your latest page changes…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:881
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:880
+msgid "The page is still changing. Wait for editing or saving to finish, then send your request again."
+msgstr ""
+
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:894
 msgid "The request could not be prepared. Your current layout is retained."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:966
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:979
 msgid "The earlier element request is not yet resolved. Check or cancel that request before starting another change."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:982
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:995
 msgid "Cancellation is not yet confirmed. Check the earlier request before starting another."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:984
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:997
 msgid "Cancellation could not be confirmed. Check the earlier request."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1025
-#: apps/dashboard/src/listing-form-composer.js:633
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1038
+#: apps/dashboard/src/listing-form-composer.js:668
 msgid "Loading your conversation…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1026
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
 msgid "Describe the change to this area. Changes appear here in the editor."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1026
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
 msgid "Describe what you want on this page. Changes appear in the editor, ready for your review."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1026
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
 msgid "Describe what you want in this template. Changes appear in the editor, ready for your review."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1029
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1042
 msgid "Retry earlier conversations"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1029
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1042
 msgid "Load earlier conversations"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1030
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1043
 msgid "Retry earlier messages"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1030
-#: apps/dashboard/src/listing-form-composer.js:619
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1043
+#: apps/dashboard/src/listing-form-composer.js:649
 msgid "Load earlier messages"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1032
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1045
 #: apps/dashboard/src/components/ListingMessage.js:18
 #: apps/dashboard/src/components/MessageHistory.js:65
-#: apps/dashboard/src/directory-assistant.js:192
+#: apps/dashboard/src/directory-assistant.js:193
 msgid "You"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1032
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1045
 msgid "This earlier message is unavailable."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1033
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
 msgid "Cancellation could not be confirmed. Retry cancellation."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1033
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
 msgid "Undo changes"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1034
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1035
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1048
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1052
 #: apps/dashboard/src/components/editor-recovery.js:20
-#: apps/dashboard/src/directory-assistant.js:196
-#: apps/dashboard/src/listing-form-composer.js:635
-#: apps/dashboard/src/listing-form-composer.js:639
+#: apps/dashboard/src/directory-assistant.js:197
+#: apps/dashboard/src/listing-form-composer.js:652
+#: apps/dashboard/src/listing-form-composer.js:670
+#: apps/dashboard/src/listing-form-composer.js:674
 #: apps/dashboard/src/pages/BuilderWorkflow.js:758
 msgid "Check request status"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1036
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1049
 msgid "Open new page"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1037
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1050
 msgid "Applied in an earlier editor session. Start a new request to change the current layout."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1037
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1050
 msgid "Earlier result. Applying it will first check the current layout."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1037
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1050
 msgid "Changes ready for this area."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1037
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1050
 msgid "Changes ready for this page."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1052
 msgid "An earlier request is unfinished. Check its status or continue it when you are ready."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1039
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
-#: apps/dashboard/src/listing-form-composer.js:640
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1052
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1066
+#: apps/dashboard/src/listing-form-composer.js:675
 msgid "Continue request"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1040
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
 msgid "Applying changes…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1044
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
 msgid "An earlier request still needs its outcome checked. Check its status before starting another."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1044
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
 msgid "Some earlier requests could not be verified. Check again before starting another."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1044
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1045
-#: apps/dashboard/src/listing-form-composer.js:634
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1058
+#: apps/dashboard/src/listing-form-composer.js:669
 msgid "Retry loading"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1044
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 msgid "Check status"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
 msgid "An earlier element request was not confirmed. Its saved request is retained separately and will not be submitted from this conversation."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
 #: apps/dashboard/src/components/RecoveredBuilderTask.js:95
 msgid "Check earlier request"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
 msgid "Dismiss earlier preparation"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1046
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
 msgid "Cancel earlier preparation"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 msgid "Finish the request in its original conversation, or cancel it here before starting another change."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 msgid "Document conversation"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 #: apps/dashboard/src/components/editor-scope.js:101
 #, js-format
 msgid "Conversation for %s"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 msgid "Another element’s conversation"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1047
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1060
 #: apps/dashboard/src/components/RecoveredBuilderTask.js:96
 msgid "Cancel earlier request"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1048
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1061
 msgid "Another change is being prepared on this page."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1051
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1064
 msgid "This request is not yet confirmed. Check its status before sending another."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1051
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1064
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Retry cancellation"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1051
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1064
 msgid "Check request"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1052
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1065
 msgid "This request belongs to an earlier editor session. Return to its original tab or cancel it before starting another."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1066
 msgid "Create the separate page you requested?"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1066
 msgid "This result needs a separate review before it can continue. It has not changed the open page."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1066
 msgid "Create new page"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1053
-#: apps/dashboard/src/directory-assistant.js:207
-#: apps/dashboard/src/listing-form-composer.js:646
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1066
+#: apps/dashboard/src/directory-assistant.js:208
+#: apps/dashboard/src/listing-form-composer.js:683
 msgid "Cancel request"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1054
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1067
 msgid "directory sections prepared"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1054
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1067
 msgid "Request stopped. Existing sections remain in the editor."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1054
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1067
 msgid "Review the current page before continuing the remaining directories."
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1054
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1067
 msgid "Continue remaining directories"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1057
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1070
 msgid "Suggested next changes"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Stopping…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Applying…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Preparing…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 #: apps/dashboard/src/pages/Workflow.js:366
 msgid "Send answer"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Generate changes"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
 msgid "Cancelling…"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1059
-#: apps/dashboard/src/listing-native-terms.js:85
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1072
+#: apps/dashboard/src/listing-native-terms.js:90
 #: apps/dashboard/src/pages/BuilderWorkflow.js:750
 #: apps/dashboard/src/pages/Workflow.js:352
 msgid "Cancel"
 msgstr ""
 
-#: apps/dashboard/src/components/CurrentPageWorkflow.js:1061
+#: apps/dashboard/src/components/CurrentPageWorkflow.js:1074
 msgid "Review changes in the canvas. Use your editor’s Save or Update controls when ready."
 msgstr ""
 
@@ -1782,6 +2099,10 @@ msgid "Open license settings"
 msgstr ""
 
 #: apps/dashboard/src/components/ManagedConnection.js:12
+msgid "Could not refresh Directorist AI credit availability."
+msgstr ""
+
+#: apps/dashboard/src/components/ManagedConnection.js:13
 msgid "Directorist AI is temporarily unavailable. Your saved source selection is retained."
 msgstr ""
 
@@ -1923,7 +2244,7 @@ msgid "input tokens"
 msgstr ""
 
 #: apps/dashboard/src/components/ManagedUsage.js:52
-#: apps/dashboard/src/pages/Operations.js:77
+#: apps/dashboard/src/pages/Operations.js:78
 msgid "output tokens"
 msgstr ""
 
@@ -1961,6 +2282,26 @@ msgstr ""
 
 #: apps/dashboard/src/components/MessageHistory.js:77
 msgid "Previous conversations"
+msgstr ""
+
+#: apps/dashboard/src/components/OwnProviderSetup.js:41
+msgid "Choose an AI provider and model for at least one task to continue."
+msgstr ""
+
+#: apps/dashboard/src/components/OwnProviderSetup.js:41
+msgid "Your connected providers are available below."
+msgstr ""
+
+#: apps/dashboard/src/components/OwnProviderSetup.js:41
+msgid "Connect your AI provider in WordPress, then return here to choose a model."
+msgstr ""
+
+#: apps/dashboard/src/components/OwnProviderSetup.js:45
+msgid "AI for each task"
+msgstr ""
+
+#: apps/dashboard/src/components/OwnProviderSetup.js:46
+msgid "Select the provider and model you want each task to use. Save to apply your choices."
 msgstr ""
 
 #: apps/dashboard/src/components/RecoveredBuilderTask.js:49
@@ -2190,42 +2531,50 @@ msgid "AI stopped repeating work that was not advancing. Your content and conver
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:60
-msgid "AI could not prepare this request. Your existing content and conversation were retained. Review the request and try again."
+msgid "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:61
-msgid "The requested layout could not be prepared with the available editor controls. Try a simpler change or select a supported editable area."
+msgid "AI could not prepare this request. Your existing content and conversation were retained. Review the request and try again."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:62
-msgid "The editor could not finish preparing this request. Your current layout is unchanged. Start again to retry."
+msgid "The requested layout could not be prepared with the available editor controls. Try a simpler change or select a supported editable area."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:63
-msgid "A validated source-backed answer could not be produced. Try a more specific request."
+msgid "The editor could not finish preparing this request. Your current layout is unchanged. Start again to retry."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:64
-msgid "The answer sources changed. Run the lookup again."
+msgid "A validated source-backed answer could not be produced. Try a more specific request."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:65
-msgid "AI storage is unavailable. Ask an administrator to check the site."
+msgid "The answer sources changed. Run the lookup again."
 msgstr ""
 
 #: apps/dashboard/src/components/RunStatus.js:66
+msgid "AI storage is unavailable. Ask an administrator to check the site."
+msgstr ""
+
+#: apps/dashboard/src/components/RunStatus.js:67
 msgid "Current authorized context is unavailable. Try a new request."
 msgstr ""
 
-#: apps/dashboard/src/components/RunStatus.js:77
+#: apps/dashboard/src/components/RunStatus.js:78
 msgid "The request failed. Try a new request or contact the site administrator."
 msgstr ""
 
-#: apps/dashboard/src/components/RunStatus.js:82
+#: apps/dashboard/src/components/RunStatus.js:83
 msgid "Run status:"
 msgstr ""
 
-#: apps/dashboard/src/components/RunStatus.js:82
+#: apps/dashboard/src/components/RunStatus.js:83
+msgid "Ready for a new request"
+msgstr ""
+
+#: apps/dashboard/src/components/RunStatus.js:83
 msgid "Request unconfirmed"
 msgstr ""
 
@@ -2297,7 +2646,7 @@ msgid "Edit %s with AI"
 msgstr ""
 
 #: apps/dashboard/src/components/scoped-area.js:189
-#: apps/dashboard/src/listing-form-composer.js:74
+#: apps/dashboard/src/listing-field-guidance.js:9
 msgid "Edit with AI"
 msgstr ""
 
@@ -2306,22 +2655,40 @@ msgid "Close area assistance"
 msgstr ""
 
 #: apps/dashboard/src/components/scoped-area.js:190
+#, js-format
+msgid "This conversation stays with %s."
+msgstr ""
+
+#: apps/dashboard/src/components/scoped-area.js:190
+msgid "the original area"
+msgstr ""
+
+#: apps/dashboard/src/components/scoped-area.js:190
+#, js-format
+msgid "Edit %s instead"
+msgstr ""
+
+#: apps/dashboard/src/components/scoped-area.js:190
+msgid "the selected area"
+msgstr ""
+
+#: apps/dashboard/src/components/scoped-area.js:191
 msgid "Follow current selection"
 msgstr ""
 
-#: apps/dashboard/src/components/scoped-area.js:191
+#: apps/dashboard/src/components/scoped-area.js:192
 msgid "Select a block to edit it with AI."
 msgstr ""
 
-#: apps/dashboard/src/components/scoped-area.js:191
+#: apps/dashboard/src/components/scoped-area.js:192
 msgid "Select an element to edit it with AI."
 msgstr ""
 
-#: apps/dashboard/src/components/scoped-area.js:194
+#: apps/dashboard/src/components/scoped-area.js:195
 msgid "AI assistance for selected area"
 msgstr ""
 
-#: apps/dashboard/src/components/scoped-area.js:196
+#: apps/dashboard/src/components/scoped-area.js:197
 msgid "Edit this area with AI"
 msgstr ""
 
@@ -2350,8 +2717,8 @@ msgid "How AI runs"
 msgstr ""
 
 #: apps/dashboard/src/components/SettingsDesign.js:35
-#: apps/dashboard/src/pages/Connections.js:60
-#: apps/dashboard/src/pages/Credits.js:59
+#: apps/dashboard/src/pages/Connections.js:59
+#: apps/dashboard/src/pages/Credits.js:49
 msgid "Directorist AI credits"
 msgstr ""
 
@@ -2360,8 +2727,8 @@ msgid "Uses your shared credits. No API key to manage."
 msgstr ""
 
 #: apps/dashboard/src/components/SettingsDesign.js:35
-#: apps/dashboard/src/pages/Connections.js:60
-#: apps/dashboard/src/pages/Credits.js:59
+#: apps/dashboard/src/pages/Connections.js:59
+#: apps/dashboard/src/pages/Credits.js:49
 msgid "My own AI provider"
 msgstr ""
 
@@ -2374,7 +2741,7 @@ msgid "Recommended"
 msgstr ""
 
 #: apps/dashboard/src/components/TaskUsage.js:8
-#: apps/dashboard/src/directory-assistant.js:199
+#: apps/dashboard/src/directory-assistant.js:200
 msgid "Create directory"
 msgstr ""
 
@@ -2644,7 +3011,7 @@ msgstr ""
 msgid "Listing"
 msgstr ""
 
-#: apps/dashboard/src/components/VisitorResults.js:241
+#: apps/dashboard/src/components/VisitorResults.js:262
 #, js-format
 msgid "%d listing"
 msgid_plural "%d listings"
@@ -2691,14 +3058,14 @@ msgid "Review the settings that need attention before saving."
 msgstr ""
 
 #: apps/dashboard/src/containers/Container.js:168
-#: apps/dashboard/src/directory-assistant.js:199
-#: apps/dashboard/src/listing-form-composer.js:626
+#: apps/dashboard/src/directory-assistant.js:200
+#: apps/dashboard/src/listing-form-composer.js:657
 msgid "Discard"
 msgstr ""
 
 #: apps/dashboard/src/containers/Container.js:168
 #: apps/dashboard/src/pages/Appearance.js:228
-#: apps/dashboard/src/pages/Overview.js:45
+#: apps/dashboard/src/pages/Overview.js:56
 msgid "Save"
 msgstr ""
 
@@ -2767,233 +3134,258 @@ msgstr ""
 msgid "Templates with individually selected fields may need a separate edit in their builder."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:28
-msgid "Form fields"
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "Unavailable options"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:28
-msgid "Search filters"
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "These options stay unchanged. The supported fields and settings below are ready for review."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:28
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "Search filter"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:27
+#: apps/dashboard/src/directory-assistant.js:29
 #: apps/dashboard/src/pages/BuilderWorkflow.js:704
 msgid "Single listing"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:28
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "Listing card"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "Field label"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:27
+msgid "Placeholder"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:29
+msgid "Form fields"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:29
+msgid "Search filters"
+msgstr ""
+
+#: apps/dashboard/src/directory-assistant.js:29
 #: apps/dashboard/src/pages/Appearance.js:167
 #: apps/dashboard/src/pages/Appearance.js:204
 msgid "Listing cards"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:30
+#: apps/dashboard/src/directory-assistant.js:31
 msgid "Submission form"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:30
+#: apps/dashboard/src/directory-assistant.js:31
 msgid "Changed fields"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:31
+#: apps/dashboard/src/directory-assistant.js:32
 msgid "Required"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:31
+#: apps/dashboard/src/directory-assistant.js:32
 msgid "Filter"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:31
+#: apps/dashboard/src/directory-assistant.js:32
 msgid "Single"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:31
+#: apps/dashboard/src/directory-assistant.js:32
 msgid "Card"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:33
+#: apps/dashboard/src/directory-assistant.js:34
 msgid "Directory settings"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:33
+#: apps/dashboard/src/directory-assistant.js:34
 msgid "Enabled"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:33
+#: apps/dashboard/src/directory-assistant.js:34
 msgid "days"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:59
+#: apps/dashboard/src/directory-assistant.js:60
 msgid "The earlier request has not been confirmed. Check its status before sending another instruction."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:59
+#: apps/dashboard/src/directory-assistant.js:60
 msgid "The directory changed since this request. Its status is retained, but its changes cannot be applied."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:68
+#: apps/dashboard/src/directory-assistant.js:69
 msgid "The result could not be confirmed. Check its status before another request."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:79
+#: apps/dashboard/src/directory-assistant.js:80
 msgid "Enable multiple directories in Directorist settings before creating another directory."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:85
+#: apps/dashboard/src/directory-assistant.js:86
 msgid "Directory configuration"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:85
+#: apps/dashboard/src/directory-assistant.js:86
 msgid "New directory · Native builder configuration"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:107
+#: apps/dashboard/src/directory-assistant.js:108
 msgid "Add the directory details needed to continue."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:110
+#: apps/dashboard/src/directory-assistant.js:111
 msgid "The directory result could not be confirmed. Review the request before trying again."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:130
+#: apps/dashboard/src/directory-assistant.js:131
 msgid "The native configuration changed. Start a fresh request to include those edits."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:157
+#: apps/dashboard/src/directory-assistant.js:158
 msgid "The directory changed. Start a fresh request to preserve your edits."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:181
+#: apps/dashboard/src/directory-assistant.js:182
 msgid "Clearer labels"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:182
+#: apps/dashboard/src/directory-assistant.js:183
 msgid "Add a filter"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:183
+#: apps/dashboard/src/directory-assistant.js:184
 msgid "Group related fields"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:185
+#: apps/dashboard/src/directory-assistant.js:186
 msgid "Restaurant directory"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:186
+#: apps/dashboard/src/directory-assistant.js:187
 msgid "Professional services"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:187
+#: apps/dashboard/src/directory-assistant.js:188
 msgid "Property directory"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:189
-#: apps/dashboard/src/directory-assistant.js:228
+#: apps/dashboard/src/directory-assistant.js:190
+#: apps/dashboard/src/directory-assistant.js:229
 msgid "Edit directory with AI"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:189
-#: apps/dashboard/src/directory-assistant.js:228
-#: apps/dashboard/src/directory-assistant.js:232
+#: apps/dashboard/src/directory-assistant.js:190
+#: apps/dashboard/src/directory-assistant.js:229
+#: apps/dashboard/src/directory-assistant.js:233
 msgid "Create directory with AI"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:195
+#: apps/dashboard/src/directory-assistant.js:196
 msgid "Preparing your directory configuration…"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:197
+#: apps/dashboard/src/directory-assistant.js:198
 msgid "Start a new request"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:199
+#: apps/dashboard/src/directory-assistant.js:200
 msgid "Apply to builder"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:200
+#: apps/dashboard/src/directory-assistant.js:201
 msgid "Your directory is ready."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:200
+#: apps/dashboard/src/directory-assistant.js:201
 msgid "Open directory builder"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:201
+#: apps/dashboard/src/directory-assistant.js:202
 msgid "Apply recovered changes to builder"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:202
+#: apps/dashboard/src/directory-assistant.js:203
 msgid "Changes are in the native builder. Use its Update button to save them."
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:205
+#: apps/dashboard/src/directory-assistant.js:206
 #: apps/dashboard/src/pages/BuilderWorkflow.js:677
 msgid "Try an idea"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:206
+#: apps/dashboard/src/directory-assistant.js:207
 #: apps/dashboard/src/pages/BuilderWorkflow.js:674
 msgid "What would you like to change?"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:206
+#: apps/dashboard/src/directory-assistant.js:207
 msgid "Describe your directory"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:206
+#: apps/dashboard/src/directory-assistant.js:207
 msgid "Describe the fields, filters or directory settings you need…"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:207
+#: apps/dashboard/src/directory-assistant.js:208
 msgid "Working…"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:207
+#: apps/dashboard/src/directory-assistant.js:208
 msgid "Refine configuration"
 msgstr ""
 
-#: apps/dashboard/src/directory-assistant.js:207
+#: apps/dashboard/src/directory-assistant.js:208
 msgid "Send instruction"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:66
+#: apps/dashboard/src/editor-assistant.js:67
 msgid "Open a page or a supported Directorist template to begin."
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:71
+#: apps/dashboard/src/editor-assistant.js:72
 msgid "Document context is unavailable."
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:77
+#: apps/dashboard/src/editor-assistant.js:78
 msgid "Reading this document…"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:80
+#: apps/dashboard/src/editor-assistant.js:81
 msgid "Editing this page"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:80
+#: apps/dashboard/src/editor-assistant.js:81
 msgid "Untitled document"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:106
+#: apps/dashboard/src/editor-assistant.js:107
 #: apps/dashboard/src/editor-launcher.js:31
 msgid "Edit layout with Directorist AI"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:106
-#: apps/dashboard/src/editor-assistant.js:110
+#: apps/dashboard/src/editor-assistant.js:107
+#: apps/dashboard/src/editor-assistant.js:111
 msgid "Edit layout with AI"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:109
+#: apps/dashboard/src/editor-assistant.js:110
 msgid "Directorist AI layout assistant"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:110
+#: apps/dashboard/src/editor-assistant.js:111
 msgid "Close assistant"
 msgstr ""
 
-#: apps/dashboard/src/editor-assistant.js:138
+#: apps/dashboard/src/editor-assistant.js:139
 msgid "Edit this page with AI"
 msgstr ""
 
@@ -3015,11 +3407,6 @@ msgstr ""
 
 #: apps/dashboard/src/import-helpers.js:123
 msgid "Category"
-msgstr ""
-
-#: apps/dashboard/src/import-helpers.js:123
-#: apps/dashboard/src/listing-native-terms.js:82
-msgid "Tags"
 msgstr ""
 
 #: apps/dashboard/src/import-helpers.js:123
@@ -3096,15 +3483,17 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: apps/dashboard/src/listing-feedback.js:23
-#: apps/dashboard/src/listing-form-composer.js:630
+#: apps/dashboard/src/listing-form-composer.js:665
 msgid "Open listing draft"
 msgstr ""
 
 #: apps/dashboard/src/listing-feedback.js:25
+#: apps/dashboard/src/listing-form-composer.js:662
 msgid "Undo AI changes"
 msgstr ""
 
 #: apps/dashboard/src/listing-feedback.js:26
+#: apps/dashboard/src/listing-form-composer.js:663
 msgid "Redo AI changes"
 msgstr ""
 
@@ -3116,297 +3505,393 @@ msgstr ""
 msgid "View conversation"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:32
-msgid "The directory changed. Open assistance again."
+#: apps/dashboard/src/listing-field-guidance.js:5
+msgid "Format address with AI"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:41
-msgid "This field is unavailable in the current form."
+#: apps/dashboard/src/listing-field-guidance.js:5
+msgid "Help with address"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:56
-#: apps/dashboard/src/listing-form-composer.js:615
-msgid "Generate listing with AI"
+#: apps/dashboard/src/listing-field-guidance.js:6
+msgid "Format number with AI"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:56
-#: apps/dashboard/src/listing-form-composer.js:615
-msgid "Improve listing with AI"
+#: apps/dashboard/src/listing-field-guidance.js:6
+msgid "Help with contact number"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:56
-#: apps/dashboard/src/listing-form-composer.js:98
-msgid "Listing fields"
+#: apps/dashboard/src/listing-field-guidance.js:7
+msgid "Check email format with AI"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:62
-msgid "Import listings with AI"
+#: apps/dashboard/src/listing-field-guidance.js:7
+msgid "Help with email"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:74
+#: apps/dashboard/src/listing-field-guidance.js:8
+msgid "Format web address with AI"
+msgstr ""
+
+#: apps/dashboard/src/listing-field-guidance.js:8
+msgid "Help with website"
+msgstr ""
+
+#: apps/dashboard/src/listing-field-guidance.js:9
 #: apps/dashboard/src/listing-native-media.js:51
 msgid "Generate with AI"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:169
-msgid "The listing or directory changed. Restore the original fields before recovering this request, or check its saved activity. A new generation has not been started."
+#: apps/dashboard/src/listing-field-guidance.js:15
+msgid "Use the real address for this listing. AI can format it, but the map and coordinates stay under your control."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:227
-msgid "Earlier messages could not be loaded."
+#: apps/dashboard/src/listing-field-guidance.js:16
+msgid "Format the supplied address without changing its location"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:275
-msgid "The request status could not be confirmed. Your original request is saved. Check it again before starting another generation."
+#: apps/dashboard/src/listing-field-guidance.js:16
+msgid "Help me add the actual address. Ask me for any missing address details"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:296
-msgid "Earlier request status could not be checked. Check again before starting a generation."
+#: apps/dashboard/src/listing-field-guidance.js:19
+msgid "Use the actual contact number. AI can help format it without changing its digits."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:299
-msgid "A listing draft was created. Open it to review its current status."
+#: apps/dashboard/src/listing-field-guidance.js:20
+msgid "Format the supplied contact number without changing any digits"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:306
-msgid "Your listing fields changed after this request. Review the earlier result or cancel it to keep your current edits. Do not repeat the generation."
+#: apps/dashboard/src/listing-field-guidance.js:20
+msgid "Help me enter the actual contact number. Ask me for it first"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:316
-#: apps/dashboard/src/listing-form-composer.js:380
-msgid "Your original request is saved. Continue it when you are ready. Checking status does not resend it."
+#: apps/dashboard/src/listing-field-guidance.js:23
+msgid "Use the listing’s actual email address. AI can help check its format."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:343
-msgid "Your listing fields changed after this request. Review the earlier result or cancel it to keep your current edits."
+#: apps/dashboard/src/listing-field-guidance.js:24
+msgid "Check the supplied email address for formatting issues without replacing it"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:346
-msgid "Here is the suggested image. Review it before adding it."
+#: apps/dashboard/src/listing-field-guidance.js:24
+msgid "Help me enter the actual email address. Ask me for it first"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:346
-msgid "Here are the suggested changes."
+#: apps/dashboard/src/listing-field-guidance.js:27
+msgid "Use the listing’s actual website. AI will keep the same destination."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:347
-msgid "Your review decision is not confirmed. Check status, then continue the request to retry that decision, or cancel the request."
+#: apps/dashboard/src/listing-field-guidance.js:28
+msgid "Format the supplied web address and keep the same website"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:354
-msgid "This review is no longer available. Update your request to prepare a new preview."
+#: apps/dashboard/src/listing-field-guidance.js:28
+msgid "Help me add the actual website address. Ask me for it first"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:360
-msgid "More listing details are needed. Please add the missing facts."
+#: apps/dashboard/src/listing-field-guidance.js:31
+msgid "Use a value you can confirm. AI will ask for missing amounts, dates or other factual details."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:372
-msgid "The clarification could not be loaded. You can add the missing business details or cancel this request."
+#: apps/dashboard/src/listing-field-guidance.js:32
+msgid "Use only the value I provide and follow this field’s format"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:377
-msgid "The request finished without a verified listing result. Check its status before starting another generation."
+#: apps/dashboard/src/listing-field-guidance.js:32
+msgid "Ask me for the actual value before changing this field"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:379
-msgid "The request could not finish. Your current form and previous results were retained. Check the AI connection or revise your request."
+#: apps/dashboard/src/listing-field-guidance.js:35
+msgid "Choose from this field’s available options using the listing’s actual details."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:379
-msgid "The outcome is not confirmed. Check this request before starting another generation."
+#: apps/dashboard/src/listing-field-guidance.js:36
+msgid "Help me choose from the available options using the supplied listing details"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:381
-msgid "Cancellation is not confirmed yet. Check this request again before starting another generation."
+#: apps/dashboard/src/listing-field-guidance.js:36
+msgid "Ask which available option best matches this listing"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:382
-#: apps/dashboard/src/listing-form-composer.js:581
-#: apps/dashboard/src/listing-form-composer.js:582
-msgid "AI request cancelled."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:398
-msgid "Request cancelled. Your current form has been kept."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:407
-msgid "Your form changed while this request was being prepared. No verified changes were added. Send a new message to use your current fields."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:411
-msgid "Your form was saved or changed while this request was being prepared. Your current text has been kept. Cancel this request before starting a fresh one."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:415
-msgid "The request status is temporarily unavailable. Check this request before starting another generation."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:432
-msgid "Which directory should this listing belong to? Choose the matching directory above so I can use its actual fields."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:453
-msgid "The request status could not be confirmed. Your original request is saved. Check it before starting another generation."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:480
-msgid "The original review decision is not confirmed. Check its status or cancel the request before changing that decision."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:487
-#: apps/dashboard/src/listing-form-composer.js:525
-msgid "Listing facts changed. Start a fresh request."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:488
-msgid "The image selection changed. Start a fresh request."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:489
-msgid "Review the image preview before accepting it."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:490
-msgid "You edited a proposed field. Start a fresh request to preserve those changes."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:511
-msgid "The original form snapshot is unavailable. Check the saved result before starting another request."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:522
-msgid "The form changed after this request. Your edits were kept. Start a new request using the current fields."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:528
-msgid "The result changes another field."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-msgid "Listing draft created. It has not been published."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-#: apps/dashboard/src/listing-form-composer.js:565
-msgid "The suggested changes were undone."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-#: apps/dashboard/src/listing-form-composer.js:549
-msgid "Your fields already match this result. No changes were needed."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-#: apps/dashboard/src/listing-form-composer.js:565
-msgid "Changes added to your form. Save or Update the listing when ready."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-msgid "The earlier result is ready. Continue the request to add it to your form."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:547
-msgid "The result is ready. Your current edits have been kept. Resolve the field conflict before applying it."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:549
-msgid "Listing draft created. Review it before publishing."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:549
-msgid "Image added to your form. Save or Update when ready."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:549
-msgid "AI changes added. Review your form, then Save or Update when ready."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:566
-msgid "Previous values restored. Review your form before saving."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:566
-msgid "AI changes restored. Review your form before saving."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:585
-msgid "Cancellation could not be confirmed. Check this request before starting another generation."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:607
-msgid "Create a clean illustrative image inspired by these business facts"
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:607
-msgid "Create a warm, natural-looking image with no text or logos"
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:607
-msgid "Create a minimal illustration using these colours: "
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-field-guidance.js:38
 msgid "Make this title clearer and more concise"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-field-guidance.js:38
 msgid "Create a title using the supplied business facts"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-field-guidance.js:39
 msgid "Rewrite this using a welcoming, professional tone"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-field-guidance.js:39
 msgid "Make this shorter while keeping the important facts"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-field-guidance.js:39
 msgid "Improve clarity without adding new claims"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-form-composer.js:33
+msgid "The directory changed. Open assistance again."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:42
+msgid "This field is unavailable in the current form."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:57
+#: apps/dashboard/src/listing-form-composer.js:645
+msgid "Generate listing with AI"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:57
+#: apps/dashboard/src/listing-form-composer.js:645
+msgid "Improve listing with AI"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:57
+#: apps/dashboard/src/listing-form-composer.js:108
+msgid "Listing fields"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:63
+msgid "Import listings with AI"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:177
+msgid "The listing or directory changed. Restore the original fields before recovering this request, or check its saved activity. A new generation has not been started."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:235
+msgid "Earlier messages could not be loaded."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:283
+msgid "The request status could not be confirmed. Your original request is saved. Check it again before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:304
+msgid "Earlier request status could not be checked. Check again before starting a generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:307
+msgid "A listing draft was created. Open it to review its current status."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:314
+msgid "Your listing fields changed after this request. Review the earlier result or cancel it to keep your current edits. Do not repeat the generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:324
+#: apps/dashboard/src/listing-form-composer.js:395
+msgid "Your original request is saved. Continue it when you are ready. Checking status does not resend it."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:351
+msgid "Your listing fields changed after this request. Review the earlier result or cancel it to keep your current edits."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:354
+msgid "Here is the suggested image. Review it before adding it."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:354
+msgid "Here are the suggested changes."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:355
+msgid "Your review decision is not confirmed. Check status, then continue the request to retry that decision, or cancel the request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:362
+msgid "This review is no longer available. Update your request to prepare a new preview."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:368
+msgid "More listing details are needed. Please add the missing facts."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:380
+msgid "The clarification could not be loaded. You can add the missing business details or cancel this request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:385
+msgid "The request finished without a verified listing result. Check its status before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:391
+msgid "The request could not finish. Your current form and previous results were retained. Check the AI connection or revise your request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:391
+msgid "The outcome is not confirmed. Check this request before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:396
+msgid "Cancellation is not confirmed yet. Check this request again before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:397
+#: apps/dashboard/src/listing-form-composer.js:599
+#: apps/dashboard/src/listing-form-composer.js:600
+msgid "AI request cancelled."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:413
+msgid "Request cancelled. Your current form has been kept."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:422
+msgid "Your form changed while this request was being prepared. No verified changes were added. Send a new message to use your current fields."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:426
+msgid "Your form was saved or changed while this request was being prepared. Your current text has been kept. Cancel this request before starting a fresh one."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:430
+msgid "The request status is temporarily unavailable. Check this request before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:448
+msgid "Which directory should this listing belong to? Choose the matching directory above so I can use its actual fields."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:469
+msgid "The request status could not be confirmed. Your original request is saved. Check it before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:499
+#: apps/dashboard/src/listing-form-composer.js:544
+msgid "Listing facts changed. Start a fresh request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:500
+msgid "The image selection changed. Start a fresh request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:501
+msgid "You edited a proposed field. Start a fresh request to preserve those changes."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:506
+msgid "The original review decision is not confirmed. Check its status or cancel the request before changing that decision."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:514
+msgid "Review the image preview before accepting it."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:530
+msgid "The original form snapshot is unavailable. Check the saved result before starting another request."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:541
+msgid "The form changed after this request. Your edits were kept. Start a new request using the current fields."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:547
+msgid "The result changes another field."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+msgid "Listing draft created. It has not been published."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+#: apps/dashboard/src/listing-form-composer.js:583
+msgid "The suggested changes were undone."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+#: apps/dashboard/src/listing-form-composer.js:568
+msgid "Your fields already match this result. No changes were needed."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+#: apps/dashboard/src/listing-form-composer.js:583
+msgid "Changes added to your form. Save or Update the listing when ready."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+msgid "The earlier result is ready. Continue the request to add it to your form."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:566
+msgid "The result is ready. Your current edits have been kept. Resolve the field conflict before applying it."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:568
+msgid "Listing draft created. Review it before publishing."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:568
+msgid "Image added to your form. Save or Update when ready."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:568
+msgid "AI changes added. Review your form, then Save or Update when ready."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:584
+msgid "Previous values restored. Review your form before saving."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:584
+msgid "AI changes restored. Review your form before saving."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:605
+msgid "Cancellation could not be confirmed. Check this request before starting another generation."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:635
+msgid "Create a clean illustrative image inspired by these business facts"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:635
+msgid "Create a warm, natural-looking image with no text or logos"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:635
 msgid "Create a listing from these business details: "
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-form-composer.js:635
 msgid "Help me draft a listing. Ask for essential missing facts"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-form-composer.js:635
 msgid "Improve the title and description, keeping the facts"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
+#: apps/dashboard/src/listing-form-composer.js:635
 msgid "Rewrite this listing in a welcoming, professional tone"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:607
-msgid "Make the listing clearer and more concise"
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:615
+#: apps/dashboard/src/listing-form-composer.js:645
 msgid "Generate"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:615
+#: apps/dashboard/src/listing-form-composer.js:645
 msgid "with AI"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:615
+#: apps/dashboard/src/listing-form-composer.js:645
 msgid "Edit"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:616
-#: apps/dashboard/src/listing-form-composer.js:617
+#: apps/dashboard/src/listing-form-composer.js:646
+#: apps/dashboard/src/listing-form-composer.js:647
 #: apps/dashboard/src/pages/BuilderWorkflow.js:730
 #: apps/dashboard/src/pages/BuilderWorkflow.js:741
 msgid "Choose a directory"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:617
+#: apps/dashboard/src/listing-form-composer.js:647
 #: apps/dashboard/src/pages/BuilderWorkflow.js:768
 #: apps/dashboard/src/pages/BuilderWorkflow.js:771
 #: apps/dashboard/src/pages/BuilderWorkflow.js:782
@@ -3414,129 +3899,130 @@ msgstr ""
 msgid "Directory"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:618
+#: apps/dashboard/src/listing-form-composer.js:648
 msgid "Listing conversation"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:620
+#: apps/dashboard/src/listing-form-composer.js:650
 msgid "Describe the illustration you need. Review it before adding it. Generated images may not depict the actual business."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:620
+#: apps/dashboard/src/listing-form-composer.js:650
 msgid "Tell me about the business. I will ask for essential missing details and prepare the supported fields for one listing draft."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:620
-msgid "Tell me what to improve. Supported native field changes will be added to your form with Undo. Save or Update the listing when you are ready."
+#: apps/dashboard/src/listing-form-composer.js:650
+msgid "Tell me about the listing. I will prepare supported fields for your review."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:623
+#: apps/dashboard/src/listing-form-composer.js:650
+msgid "Tell me what to improve. Review the suggestions before adding them to your form."
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:652
+#: apps/dashboard/src/listing-form-composer.js:670
+#: apps/dashboard/src/pages/Overview.js:51
+msgid "Checking…"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:654
 msgid "Current"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:623
+#: apps/dashboard/src/listing-form-composer.js:654
 msgid "Current selected image"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:623
+#: apps/dashboard/src/listing-form-composer.js:654
 msgid "Empty"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:623
+#: apps/dashboard/src/listing-form-composer.js:654
 msgid "Suggested"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:624
+#: apps/dashboard/src/listing-form-composer.js:655
 msgid "Review actions"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:625
+#: apps/dashboard/src/listing-form-composer.js:656
 #: apps/dashboard/src/pages/Appearance.js:134
 msgid "Use image"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:625
+#: apps/dashboard/src/listing-form-composer.js:656
 msgid "Create draft"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:625
+#: apps/dashboard/src/listing-form-composer.js:656
 msgid "Use changes"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:628
-msgid "Adding changes to your form…"
+#: apps/dashboard/src/listing-form-composer.js:661
+msgid "Applied changes"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:630
+#: apps/dashboard/src/listing-form-composer.js:665
 msgid "Start another listing"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:632
+#: apps/dashboard/src/listing-form-composer.js:667
 msgid "Browser storage is unavailable. Keep this page open until the request finishes. Your server activity remains available."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:634
+#: apps/dashboard/src/listing-form-composer.js:669
 msgid "Earlier messages could not be loaded. Your current request is retained."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:635
-#: apps/dashboard/src/pages/Overview.js:41
-msgid "Checking…"
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:637
+#: apps/dashboard/src/listing-form-composer.js:672
 msgid "Checking earlier listing requests…"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:638
+#: apps/dashboard/src/listing-form-composer.js:673
 msgid "Preparing your listing changes…"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:639
+#: apps/dashboard/src/listing-form-composer.js:674
 msgid "This request is unfinished. Continue it when you are ready."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:640
+#: apps/dashboard/src/listing-form-composer.js:675
 msgid "Continue cancellation"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:643
+#: apps/dashboard/src/listing-form-composer.js:678
+msgid "Edit a different field"
+msgstr ""
+
+#: apps/dashboard/src/listing-form-composer.js:680
 msgid "Fields AI can edit"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:644
-msgid "Use their native controls for:"
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:645
+#: apps/dashboard/src/listing-form-composer.js:682
 msgid "Update your request"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:645
+#: apps/dashboard/src/listing-form-composer.js:682
 msgid "Your reply"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:645
+#: apps/dashboard/src/listing-form-composer.js:682
 msgid "Your message"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:645
+#: apps/dashboard/src/listing-form-composer.js:682
 msgid "Describe what you need…"
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:646
-msgid "A new listing draft needs your review."
+#: apps/dashboard/src/listing-form-composer.js:683
+msgid "Creates a draft for your review."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:646
-msgid "Review images before adding them."
+#: apps/dashboard/src/listing-form-composer.js:683
+msgid "Review changes in your form before saving or publishing."
 msgstr ""
 
-#: apps/dashboard/src/listing-form-composer.js:646
-msgid "Review your form, then Save or Update when ready."
-msgstr ""
-
-#: apps/dashboard/src/listing-form-composer.js:646
+#: apps/dashboard/src/listing-form-composer.js:683
 msgid "Send"
 msgstr ""
 
@@ -3691,31 +4177,31 @@ msgstr ""
 msgid "Use the native numeric price format."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:52
+#: apps/dashboard/src/listing-native-pricing.js:54
 msgid "Choose an available native price range."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:53
+#: apps/dashboard/src/listing-native-pricing.js:55
 msgid "The native pricing selection needs its supplied value."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:54
+#: apps/dashboard/src/listing-native-pricing.js:56
 msgid "The native price range option changed."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:55
+#: apps/dashboard/src/listing-native-pricing.js:57
 msgid "The price exceeds its native format or limits."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:57
+#: apps/dashboard/src/listing-native-pricing.js:58
 msgid "Keep inactive native pricing values unchanged."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:61
+#: apps/dashboard/src/listing-native-pricing.js:62
 msgid "The native pricing controls changed. Your edits were kept."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-pricing.js:65
+#: apps/dashboard/src/listing-native-pricing.js:66
 msgid "The native pricing controls did not retain this value."
 msgstr ""
 
@@ -3759,111 +4245,107 @@ msgstr ""
 msgid "The selection changed after AI. Your manual edits have been preserved."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:82
-msgid "Categories"
-msgstr ""
-
-#: apps/dashboard/src/listing-native-terms.js:87
+#: apps/dashboard/src/listing-native-terms.js:92
 msgid "AI request stopped. Checking whether the original request was cancelled."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:95
+#: apps/dashboard/src/listing-native-terms.js:100
 msgid "AI is taking too long. Your selection is unchanged. Please try again."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:98
+#: apps/dashboard/src/listing-native-terms.js:103
 msgid "Choosing relevant terms…"
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:105
-#: apps/dashboard/src/listing-native-terms.js:113
-#: apps/dashboard/src/listing-native-terms.js:179
+#: apps/dashboard/src/listing-native-terms.js:110
+#: apps/dashboard/src/listing-native-terms.js:118
+#: apps/dashboard/src/listing-native-terms.js:184
 msgid "Cancellation is not confirmed yet. Check the original request before starting another suggestion."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:106
+#: apps/dashboard/src/listing-native-terms.js:111
 msgid "The original category or tag request could not be verified."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:122
-#: apps/dashboard/src/listing-native-terms.js:179
+#: apps/dashboard/src/listing-native-terms.js:127
+#: apps/dashboard/src/listing-native-terms.js:184
 msgid "The original AI request already finished. Your current selection was kept."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:122
+#: apps/dashboard/src/listing-native-terms.js:127
 msgid "The original request stopped. Your selection was kept."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:122
-#: apps/dashboard/src/listing-native-terms.js:179
+#: apps/dashboard/src/listing-native-terms.js:127
+#: apps/dashboard/src/listing-native-terms.js:184
 msgid "AI request cancelled. Your selection was kept."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:127
+#: apps/dashboard/src/listing-native-terms.js:132
 msgid "The listing form was closed. Check the original request when you return."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:137
+#: apps/dashboard/src/listing-native-terms.js:142
 msgid "The category or tag result is not verified yet. Check the original request before starting another suggestion."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:139
+#: apps/dashboard/src/listing-native-terms.js:144
 msgid "Listing details changed while AI was working. Your edits have been preserved. The original AI result remains in your activity."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:144
+#: apps/dashboard/src/listing-native-terms.js:149
 #, js-format
 msgid "Created: %s. "
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:144
+#: apps/dashboard/src/listing-native-terms.js:149
 #, js-format
 msgid "Selected: %s. Save or Update to keep this selection."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:145
+#: apps/dashboard/src/listing-native-terms.js:150
 msgid "Undo"
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:147
+#: apps/dashboard/src/listing-native-terms.js:152
 msgid "Previous selection restored. Newly created terms remain available."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:147
+#: apps/dashboard/src/listing-native-terms.js:152
 msgid "Previous selection restored."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:162
+#: apps/dashboard/src/listing-native-terms.js:167
 msgid "Add more business details and try again."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:162
+#: apps/dashboard/src/listing-native-terms.js:167
 msgid "AI could not choose terms. Your selection is unchanged. Please try again."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:164
+#: apps/dashboard/src/listing-native-terms.js:169
 msgid "The outcome needs checking. Check the original request before starting another suggestion."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:165
+#: apps/dashboard/src/listing-native-terms.js:170
 msgid "Listing details changed. Check or cancel the original request before starting another suggestion. Your current selection was kept."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:166
+#: apps/dashboard/src/listing-native-terms.js:171
 msgid "Waiting for the background worker… You can keep editing or cancel."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:166
+#: apps/dashboard/src/listing-native-terms.js:171
 msgid "Choosing relevant terms… You can keep editing or cancel."
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:184
+#: apps/dashboard/src/listing-native-terms.js:189
 #: apps/dashboard/src/pages/BuilderWorkflow.js:720
 msgid "Check original request"
 msgstr ""
 
-#: apps/dashboard/src/listing-native-terms.js:184
 #: apps/dashboard/src/listing-native-terms.js:189
+#: apps/dashboard/src/listing-native-terms.js:194
 msgid "Choose with AI"
 msgstr ""
 
@@ -3936,25 +4418,25 @@ msgstr ""
 msgid "Listing details changed before the original request was confirmed. Restore those details or cancel the saved request. A second suggestion has not been started."
 msgstr ""
 
-#: apps/dashboard/src/listing-thread.js:22
+#: apps/dashboard/src/listing-thread.js:31
 msgid "Here is the suggested image."
 msgstr ""
 
-#: apps/dashboard/src/listing-thread.js:22
+#: apps/dashboard/src/listing-thread.js:31
 msgid "Here is the suggested text."
 msgstr ""
 
-#: apps/dashboard/src/listing-thread.js:22
+#: apps/dashboard/src/listing-thread.js:31
 msgid "This request finished. Review the current listing before making further changes."
 msgstr ""
 
-#: apps/dashboard/src/listing-thread.js:37
+#: apps/dashboard/src/listing-thread.js:46
 msgid "This request did not finish. Review your current listing before trying again."
 msgstr ""
 
 #: apps/dashboard/src/pages/AiAndCredits.js:19
 #: apps/dashboard/src/pages/index.js:11
-#: apps/dashboard/src/pages/Overview.js:40
+#: apps/dashboard/src/pages/Overview.js:50
 msgid "AI & credits"
 msgstr ""
 
@@ -3971,7 +4453,7 @@ msgid "Daily limits and how long records are kept."
 msgstr ""
 
 #: apps/dashboard/src/pages/AiAndCredits.js:25
-#: apps/dashboard/src/pages/License.js:30
+#: apps/dashboard/src/pages/License.js:32
 msgid "License"
 msgstr ""
 
@@ -5015,6 +5497,7 @@ msgid "Checking available layout changes…"
 msgstr ""
 
 #: apps/dashboard/src/pages/BuilderWorkflow.js:746
+#: apps/dashboard/src/pages/License.js:43
 msgid "Check again"
 msgstr ""
 
@@ -5493,237 +5976,214 @@ msgstr ""
 msgid "Prepare publication review"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:26
-msgid "Could not refresh the Directorist AI connection. Your settings are retained."
-msgstr ""
-
-#: apps/dashboard/src/pages/Connections.js:40
+#: apps/dashboard/src/pages/Connections.js:39
 msgid "AI connection settings saved."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:42
+#: apps/dashboard/src/pages/Connections.js:41
 msgid "Could not save AI connections."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:50
+#: apps/dashboard/src/pages/Connections.js:49
 msgid "Use the default for every task"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:52
+#: apps/dashboard/src/pages/Connections.js:51
 msgid "AI connections"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:52
+#: apps/dashboard/src/pages/Connections.js:51
 msgid "Choose a default AI connection. Tasks using the default follow it. Explicit task choices stay unchanged."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:53
+#: apps/dashboard/src/pages/Connections.js:52
 msgid "Loading AI connections…"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:59
+#: apps/dashboard/src/pages/Connections.js:58
 msgid "Task connection choices"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:60
+#: apps/dashboard/src/pages/Connections.js:59
 #, js-format
 msgid "%d task keeps its own connection"
 msgid_plural "%d tasks keep their own connection"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/dashboard/src/pages/Connections.js:60
+#: apps/dashboard/src/pages/Connections.js:59
 msgid "These tasks do not follow the default above. Changes apply after Save."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:60
+#: apps/dashboard/src/pages/Connections.js:59
 msgid "Varies by workflow"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:60
+#: apps/dashboard/src/pages/Connections.js:59
 #, js-format
 msgid "%d task"
 msgid_plural "%d tasks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/dashboard/src/pages/Connections.js:66
+#: apps/dashboard/src/pages/Connections.js:65
 msgid "What your credits cover"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:66
+#: apps/dashboard/src/pages/Connections.js:65
 msgid "AI for every task"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:66
+#: apps/dashboard/src/pages/Connections.js:65
 msgid "Each task uses its saved connection and a model with the capabilities it needs."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:66
+#: apps/dashboard/src/pages/Connections.js:65
 msgid "Use my own AI provider"
-msgstr ""
-
-#: apps/dashboard/src/pages/Connections.js:67
-msgid "Your connected providers are available below."
-msgstr ""
-
-#: apps/dashboard/src/pages/Connections.js:67
-msgid "No provider connected yet"
-msgstr ""
-
-#: apps/dashboard/src/pages/Connections.js:67
-msgid "AI for each task"
-msgstr ""
-
-#: apps/dashboard/src/pages/Connections.js:67
-msgid "Choose a provider and model for each task, or leave them on automatic. Saved task connections are retained."
 msgstr ""
 
 #: apps/dashboard/src/pages/Connections.js:67
 msgid "Switch to credits"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:69
+#: apps/dashboard/src/pages/Connections.js:70
 msgid "Connections by task"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:69
+#: apps/dashboard/src/pages/Connections.js:70
 msgid "tasks keep their own connection"
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:69
+#: apps/dashboard/src/pages/Connections.js:70
 msgid "All six tasks use the choice above."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:70
+#: apps/dashboard/src/pages/Connections.js:71
 msgid "Changing the default keeps these task choices. Provider and model selections stay saved."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:72
+#: apps/dashboard/src/pages/Connections.js:73
 msgid "Connections do not switch automatically when a task is unavailable. Requests already accepted keep their original connection."
 msgstr ""
 
-#: apps/dashboard/src/pages/Connections.js:74
+#: apps/dashboard/src/pages/Connections.js:75
+msgid "Choose a provider and model for these tasks before saving."
+msgstr ""
+
+#: apps/dashboard/src/pages/Connections.js:76
 msgid "Save AI connections"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:30
-msgid "Balance is unavailable. Try refreshing again."
-msgstr ""
-
-#: apps/dashboard/src/pages/Credits.js:40
+#: apps/dashboard/src/pages/Credits.js:29
 msgid "Credits & usage"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:40
+#: apps/dashboard/src/pages/Credits.js:29
 msgid "Buy credits and review usage across your connected sites."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:41
+#: apps/dashboard/src/pages/Credits.js:30
 msgid "Loading credit balance…"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:43
+#: apps/dashboard/src/pages/Credits.js:32
 msgid "Start with your license"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:43
+#: apps/dashboard/src/pages/Credits.js:32
 msgid "Activate your license to connect Directorist AI and view your shared credits."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:43
-#: apps/dashboard/src/pages/Credits.js:46
-#: apps/dashboard/src/pages/Overview.js:40
-msgid "Buy credits"
-msgstr ""
-
-#: apps/dashboard/src/pages/Credits.js:43
-#: apps/dashboard/src/pages/License.js:40
+#: apps/dashboard/src/pages/Credits.js:32
+#: apps/dashboard/src/pages/License.js:42
 msgid "Activate license"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:44
+#: apps/dashboard/src/pages/Credits.js:33
 msgid "Shared Directorist AI credits"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:45
+#: apps/dashboard/src/pages/Credits.js:34
 msgid "Available shared credits"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:45
+#: apps/dashboard/src/pages/Credits.js:34
 msgid "One balance for every connected site."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:47
-#: apps/dashboard/src/pages/Overview.js:34
-msgid "Refreshing…"
-msgstr ""
-
-#: apps/dashboard/src/pages/Credits.js:47
+#: apps/dashboard/src/pages/Credits.js:36
 msgid "Refresh balance"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:49
+#: apps/dashboard/src/pages/Credits.js:38
 msgid "Held for requests"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:49
+#: apps/dashboard/src/pages/Credits.js:38
 msgid "Last refreshed:"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:49
+#: apps/dashboard/src/pages/Credits.js:38
 msgid "Not verified"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:49
+#: apps/dashboard/src/pages/Credits.js:38
 msgid "Stale"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:51
+#: apps/dashboard/src/pages/Credits.js:39
+msgid "Could not refresh the Directorist AI credit balance."
+msgstr ""
+
+#: apps/dashboard/src/pages/Credits.js:39
 msgid "The last confirmed balance is shown. It may have changed."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:52
+#: apps/dashboard/src/pages/Credits.js:40
 msgid "This is the last confirmed balance. Refresh to verify the latest credits."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:53
+#: apps/dashboard/src/pages/Credits.js:40
+msgid "Refresh to verify the latest credits."
+msgstr ""
+
+#: apps/dashboard/src/pages/Credits.js:41
 msgid "Directorist AI is temporarily unavailable. Your credits remain in the shared account."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:54
+#: apps/dashboard/src/pages/Credits.js:44
 msgid "No available credits. Buy credits to use Directorist AI."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:54
+#: apps/dashboard/src/pages/Credits.js:44
 msgid "Fewer than 100 credits remain. Add credits before larger tasks."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:57
+#: apps/dashboard/src/pages/Credits.js:47
 msgid "Usage summary"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:57
+#: apps/dashboard/src/pages/Credits.js:47
 msgid "Review a period by date or task. These filters do not change your current balance."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:58
+#: apps/dashboard/src/pages/Credits.js:48
 msgid "Usage follows your saved task connections. Unsaved choices take effect after Save."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:59
+#: apps/dashboard/src/pages/Credits.js:49
 msgid "Usage connection"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:62
+#: apps/dashboard/src/pages/Credits.js:52
 msgid "Usage from your other AI connection"
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:62
+#: apps/dashboard/src/pages/Credits.js:52
 msgid "Connect Directorist AI to view your credit usage."
 msgstr ""
 
-#: apps/dashboard/src/pages/Credits.js:64
+#: apps/dashboard/src/pages/Credits.js:54
 msgid "Balances are rounded down. Usage figures are rounded. Billing uses exact amounts."
 msgstr ""
 
@@ -5733,7 +6193,7 @@ msgstr ""
 
 #: apps/dashboard/src/pages/FrontendChat.js:26
 #: apps/dashboard/src/pages/index.js:10
-#: apps/dashboard/src/pages/Overview.js:39
+#: apps/dashboard/src/pages/Overview.js:49
 msgid "Chat"
 msgstr ""
 
@@ -5750,72 +6210,72 @@ msgid "Customize more"
 msgstr ""
 
 #: apps/dashboard/src/pages/index.js:12
-#: apps/dashboard/src/pages/Overview.js:41
+#: apps/dashboard/src/pages/Overview.js:51
 msgid "Listings for AI"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:23
+#: apps/dashboard/src/pages/License.js:25
 msgid "License status updated."
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:26
+#: apps/dashboard/src/pages/License.js:28
 msgid "The license could not be updated."
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:30
+#: apps/dashboard/src/pages/License.js:32
 msgid "Activate your license to connect this site to Directorist AI."
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:31
+#: apps/dashboard/src/pages/License.js:33
 msgid "Loading license status…"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:36
+#: apps/dashboard/src/pages/License.js:38
 msgid "Connect this site"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:36
+#: apps/dashboard/src/pages/License.js:38
 msgid "Plugin license"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:37
-#: apps/dashboard/src/pages/Overview.js:38
+#: apps/dashboard/src/pages/License.js:39
+#: apps/dashboard/src/pages/Overview.js:48
 msgid "Status"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:37
+#: apps/dashboard/src/pages/License.js:39
 msgid "Expires"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:37
+#: apps/dashboard/src/pages/License.js:39
 msgid "Last checked"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:37
+#: apps/dashboard/src/pages/License.js:39
 msgid "Not checked"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:38
+#: apps/dashboard/src/pages/License.js:40
 msgid "Purchased credits remain available on this previously linked site."
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:39
+#: apps/dashboard/src/pages/License.js:41
 msgid "License key"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:39
+#: apps/dashboard/src/pages/License.js:41
 msgid "Your stored key is kept private. Enter a key to replace it."
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:40
+#: apps/dashboard/src/pages/License.js:42
 msgid "Activate"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:41
+#: apps/dashboard/src/pages/License.js:43
 msgid "Check license"
 msgstr ""
 
-#: apps/dashboard/src/pages/License.js:41
+#: apps/dashboard/src/pages/License.js:43
 msgid "Deactivate this site"
 msgstr ""
 
@@ -5946,12 +6406,12 @@ msgid "Loading site controls…"
 msgstr ""
 
 #: apps/dashboard/src/pages/Operations.js:56
-#: apps/dashboard/src/pages/Overview.js:43
+#: apps/dashboard/src/pages/Overview.js:54
 msgid "Pause all AI"
 msgstr ""
 
 #: apps/dashboard/src/pages/Operations.js:56
-#: apps/dashboard/src/pages/Overview.js:43
+#: apps/dashboard/src/pages/Overview.js:54
 msgid "Stops new AI requests and approved changes. Requests already sent may finish. Existing content stays available."
 msgstr ""
 
@@ -5960,7 +6420,7 @@ msgid "Show chat on my site"
 msgstr ""
 
 #: apps/dashboard/src/pages/Operations.js:58
-#: apps/dashboard/src/pages/Overview.js:36
+#: apps/dashboard/src/pages/Overview.js:46
 msgid "Adds the Ask AI button to public pages."
 msgstr ""
 
@@ -6009,193 +6469,209 @@ msgstr ""
 msgid "Concise"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:68
+#: apps/dashboard/src/pages/Operations.js:67
+msgid "Answer simple listing questions instantly"
+msgstr ""
+
+#: apps/dashboard/src/pages/Operations.js:67
+msgid "When a visitor asks for one listing's address, phone, email, website, price, hours or rating, reply straight from your published listing data without waiting for AI. Turn off to always use AI for the wording."
+msgstr ""
+
+#: apps/dashboard/src/pages/Operations.js:69
 msgid "Create a Directorist directory before enabling visitor chat."
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:70
+#: apps/dashboard/src/pages/Operations.js:71
 msgid "AI uses available credits by default. Turn on a custom limit only when you want to restrict usage. Each new request or image add-on counts as a task. Repairs stay within that task. Existing custom limits are retained."
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:74
+#: apps/dashboard/src/pages/Operations.js:75
 msgid "Advanced processing limits"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:74
+#: apps/dashboard/src/pages/Operations.js:75
 msgid "No administrator cap by default. Restrict processing only when needed."
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:76
+#: apps/dashboard/src/pages/Operations.js:77
 msgid "One task can use several model requests. With no custom cap, processing continues while credits or connected provider capacity are available. Input uses a conservative reservation which adjusts to reported usage. Provider context and response capacity, native validation and checks against repeated work remain automatic."
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:77
+#: apps/dashboard/src/pages/Operations.js:78
 msgid "Today’s processing use, including reservations:"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:77
+#: apps/dashboard/src/pages/Operations.js:78
 msgid "model requests"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:77
+#: apps/dashboard/src/pages/Operations.js:78
 msgid "input capacity"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:82
+#: apps/dashboard/src/pages/Operations.js:83
 msgid "Save availability"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:82
+#: apps/dashboard/src/pages/Operations.js:83
 msgid "Save chat setup"
 msgstr ""
 
-#: apps/dashboard/src/pages/Operations.js:82
+#: apps/dashboard/src/pages/Operations.js:83
 msgid "Save usage settings"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:14
+#: apps/dashboard/src/pages/Overview.js:16
 msgid "Could not refresh the connection. Try again."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:23
+#: apps/dashboard/src/pages/Overview.js:33
 msgid "Complete"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:25
+#: apps/dashboard/src/pages/Overview.js:35
 msgid "Your visitor chat is ready"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:25
+#: apps/dashboard/src/pages/Overview.js:35
 msgid "Set up Directorist AI"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:25
+#: apps/dashboard/src/pages/Overview.js:35
 msgid "New AI requests are paused. Your saved content stays available."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:25
+#: apps/dashboard/src/pages/Overview.js:35
 msgid "Your chat is available on public pages."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:25
+#: apps/dashboard/src/pages/Overview.js:35
 msgid "Connect AI, then let visitors start asking."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:26
+#: apps/dashboard/src/pages/Overview.js:36
 msgid "Loading setup status…"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:26
+#: apps/dashboard/src/pages/Overview.js:36
 msgid "Loading chat status…"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:30
+#: apps/dashboard/src/pages/Overview.js:40
 msgid "Setup steps"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "Active on this site."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "Expired. Purchased credits remain available on this linked site."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "This site is linked to your credits."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "Your provider works independently. Activate a license to connect Directorist AI credits."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:31
+#: apps/dashboard/src/pages/Overview.js:41
 msgid "Connects this site to Directorist AI."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:32
+#: apps/dashboard/src/pages/Overview.js:42
 msgid "Choose how AI runs"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:32
+#: apps/dashboard/src/pages/Overview.js:42
+msgid "Set up your AI provider below."
+msgstr ""
+
+#: apps/dashboard/src/pages/Overview.js:42
 msgid "Using Directorist AI credits."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:32
+#: apps/dashboard/src/pages/Overview.js:42
 msgid "Using your own AI provider."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:33
+#: apps/dashboard/src/pages/Overview.js:43
 msgid "Save AI choice"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:33
+#: apps/dashboard/src/pages/Overview.js:43
 msgid "Review connections by task"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:36
+#: apps/dashboard/src/pages/Overview.js:46
 msgid "Turn on the chat"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:36
+#: apps/dashboard/src/pages/Overview.js:46
 msgid "Showing on your public pages."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:36
+#: apps/dashboard/src/pages/Overview.js:46
 msgid "Turn on chat"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:36
+#: apps/dashboard/src/pages/Overview.js:46
 msgid "Customize first"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:39
+#: apps/dashboard/src/pages/Overview.js:49
 msgid "Paused"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:39
-#: apps/dashboard/src/pages/Overview.js:41
+#: apps/dashboard/src/pages/Overview.js:49
+#: apps/dashboard/src/pages/Overview.js:51
 msgid "On"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:39
+#: apps/dashboard/src/pages/Overview.js:49
 msgid "Needs connection"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:39
-#: apps/dashboard/src/pages/Overview.js:41
+#: apps/dashboard/src/pages/Overview.js:49
+#: apps/dashboard/src/pages/Overview.js:51
 msgid "Off"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:39
+#: apps/dashboard/src/pages/Overview.js:49
 msgid "Customize"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:40
+#: apps/dashboard/src/pages/Overview.js:50
 msgid "Credits left"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:41
+#: apps/dashboard/src/pages/Overview.js:50
+msgid "Choose credit pack"
+msgstr ""
+
+#: apps/dashboard/src/pages/Overview.js:51
 msgid "Status unavailable"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:41
+#: apps/dashboard/src/pages/Overview.js:51
 msgid "Set up"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:44
+#: apps/dashboard/src/pages/Overview.js:55
 msgid "Start using AI"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:44
+#: apps/dashboard/src/pages/Overview.js:55
 msgid "The tools for writing listings and building pages live in their own screens."
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:44
+#: apps/dashboard/src/pages/Overview.js:55
 msgid "Open listings"
 msgstr ""
 
-#: apps/dashboard/src/pages/Overview.js:44
+#: apps/dashboard/src/pages/Overview.js:55
 msgid "Open pages"
 msgstr ""
 
@@ -6618,11 +7094,11 @@ msgstr ""
 msgid "Open the native listing editor"
 msgstr ""
 
-#: apps/dashboard/src/settings-form.js:21
+#: apps/dashboard/src/settings-form.js:22
 msgid "Changes saved."
 msgstr ""
 
-#: apps/dashboard/src/settings-form.js:22
+#: apps/dashboard/src/settings-form.js:23
 msgid "Could not save your changes."
 msgstr ""
 

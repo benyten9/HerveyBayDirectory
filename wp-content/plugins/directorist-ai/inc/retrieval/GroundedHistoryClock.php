@@ -218,14 +218,14 @@ final class GroundedHistoryClock {
 		}
 		$registry = array_values( array_filter( $gateway->describe( $context ), static fn( array $operation ): bool => in_array( $operation['id'], array( 'listing.catalog', 'listing.search', 'listing.compare', 'conversation.respond' ), true ) ) );
 		$code     = array();
-		foreach ( array( self::class, GroundedResponseService::class, GroundedMessageProvenance::class, ListingComparisonService::class, DirectoristInspector::class, ListingQueryCatalog::class, \DirectoristAIPro\Domain\ListingQueryService::class, \DirectoristAIPro\Chat\Workflows\PublicListingFacts::class ) as $reader ) {
+		foreach ( array( self::class, GroundedResponseService::class, GroundedMessageProvenance::class, ListingComparisonService::class, DirectoristInspector::class, ListingQueryCatalog::class, \DirectoristAIPro\Domain\ListingQueryService::class, \DirectoristAIPro\Chat\Workflows\PublicListingFacts::class, \DirectoristAIPro\Readiness\DisclosurePolicy::class, \DirectoristAIPro\Readiness\SingleTemplateReader::class ) as $reader ) {
 			$path = ( new \ReflectionClass( $reader ) )->getFileName();
 			if ( ! is_string( $path ) || ! is_file( $path ) ) {
 				throw new ContractException( 'unsupported_dependency', 'Historical native reader source is unavailable.' );
 			}
 			$code[] = hash_file( 'sha256', $path );
 		}
-		$functions = array( 'directorist_get_listing_form_fields', 'directorist_get_listing_form_groups', 'directorist_get_listing_directory', 'directorist_get_listing_preview_image', 'directorist_get_listing_gallery_images', 'directorist_business_hours_status_times', 'directorist_is_business_hour_enabled_for_listing' );
+		$functions = array( 'directorist_get_listing_form_fields', 'directorist_get_listing_form_groups', 'directorist_single_listings_contents', 'directorist_single_listing_header', 'directorist_get_listing_directory', 'directorist_get_listing_preview_image', 'directorist_get_listing_gallery_images', 'directorist_business_hours_status_times', 'directorist_is_business_hour_enabled_for_listing' );
 		// Bind a namespace-local native reader too, if an integration supplies one.
 		$functions[] = 'DirectoristAIPro\\Chat\\Workflows\\directorist_business_hours_status_times';
 		foreach ( $functions as $function ) {

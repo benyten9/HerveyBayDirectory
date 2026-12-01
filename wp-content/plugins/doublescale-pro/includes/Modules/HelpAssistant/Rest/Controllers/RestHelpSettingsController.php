@@ -120,7 +120,7 @@ class RestHelpSettingsController extends RestController {
 	 */
 	public function update_item( $request ) {
 		$body    = (array) $request->get_json_params();
-		$allowed = array_intersect_key( $body, array_flip( array( 'enabled', 'name', 'fallback', 'welcome', 'quick_replies', 'faq', 'instructions', 'avatar', 'subtitle', 'theme', 'channels', 'widget', 'limits', 'live_chat', 'site_pages', 'handoff', 'handoff_mailbox', 'retention_days' ) ) );
+		$allowed = array_intersect_key( $body, array_flip( array( 'enabled', 'name', 'fallback', 'welcome', 'quick_replies', 'faq', 'instructions', 'avatar', 'subtitle', 'theme', 'channels', 'widget', 'limits', 'live_chat', 'site_pages', 'handoff', 'handoff_mailbox', 'retention_days', 'allowed_links' ) ) );
 
 		// The assistant is turned on only once AI works: connected in
 		// Settings → AI and not refused by the provider. Turning it off, and

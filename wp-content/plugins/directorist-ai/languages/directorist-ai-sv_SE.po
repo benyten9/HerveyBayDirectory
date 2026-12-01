@@ -1,0 +1,95 @@
+# Directorist AI translation (sv_SE). Machine-assisted draft pending native-speaker review.
+msgid ""
+msgstr ""
+"Project-Id-Version: Directorist AI\n"
+"Language: sv_SE\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "The address of %1$s is %2$s."
+msgstr "Adressen till %1$s är %2$s."
+
+msgid "The phone number of %1$s is %2$s."
+msgstr "Telefonnumret till %1$s är %2$s."
+
+msgid "The email address of %1$s is %2$s."
+msgstr "E-postadressen till %1$s är %2$s."
+
+msgid "The website of %s is shown in its listing details."
+msgstr "Webbplatsen för %s visas i listningens uppgifter."
+
+msgid "The price of %1$s is %2$s."
+msgstr "Priset för %1$s är %2$s."
+
+msgid "%s is open now."
+msgstr "%s har öppet just nu."
+
+msgid "%s is closed now."
+msgstr "%s har stängt just nu."
+
+msgid "%s is always open."
+msgstr "%s har alltid öppet."
+
+msgid "The published opening hours of %s are shown in its listing details."
+msgstr "Öppettiderna för %s visas i listningens uppgifter."
+
+msgid "The description of %s is shown in its listing details."
+msgstr "Beskrivningen av %s visas i listningens uppgifter."
+
+msgid "The average rating of %1$s is %2$s."
+msgstr "Genomsnittsbetyget för %1$s är %2$s."
+
+msgid "No address is published for %s."
+msgstr "Ingen adress har publicerats för %s."
+
+msgid "No phone number is published for %s."
+msgstr "Inget telefonnummer har publicerats för %s."
+
+msgid "No email address is published for %s."
+msgstr "Ingen e-postadress har publicerats för %s."
+
+msgid "No website is published for %s."
+msgstr "Ingen webbplats har publicerats för %s."
+
+msgid "No price is published for %s."
+msgstr "Inget pris har publicerats för %s."
+
+msgid "No opening hours are published for %s."
+msgstr "Inga öppettider har publicerats för %s."
+
+msgid "No rating is published for %s."
+msgstr "Inget betyg har publicerats för %s."
+
+msgid "No review count is published for %s."
+msgstr "Inget antal recensioner har publicerats för %s."
+
+msgid "No description is published for %s."
+msgstr "Ingen beskrivning har publicerats för %s."
+
+msgid "Did you mean one of these?"
+msgstr "Menade du något av dessa?"
+
+msgid "Try asking something like:"
+msgstr "Du kan till exempel fråga:"
+
+msgid "Show me %s"
+msgstr "Visa mig %s"
+
+msgid "Find %s near me"
+msgstr "Hitta %s nära mig"
+
+msgid "Which %1$s list a %2$s?"
+msgstr "Vilka %1$s anger %2$s?"
+
+msgid "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained."
+msgstr "Prova att formulera om, t.ex. ”Gör rubriken på listningskortet större” eller ”Visa priset på varje listningskort”. Din layout och konversation har sparats."
+
+msgid "Ready for a new request"
+msgstr "Redo för en ny förfrågan"
+
+msgid "%1$s has %2$s review."
+msgid_plural "%1$s has %2$s reviews."
+msgstr[0] "%1$s har %2$s recension."
+msgstr[1] "%1$s har %2$s recensioner."

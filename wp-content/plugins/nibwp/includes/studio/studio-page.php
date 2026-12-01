@@ -512,6 +512,7 @@ function nibwp_studio_render(): void
         'home' => esc_url_raw(home_url('/')),
         'admin' => esc_url_raw(admin_url()),
         'connect' => esc_url_raw(admin_url('admin.php?page=nibwp-connect')),
+        'history' => esc_url_raw(admin_url('admin.php?page=nibwp-history')),
         'approval' => function_exists('nibwp_visual_approval_required') ? nibwp_visual_approval_required() : true,
         'siteName' => html_entity_decode((string) get_bloginfo('name'), ENT_QUOTES),
         'brand' => function_exists('nibwp_branding_display_name') ? nibwp_branding_display_name() : 'NibWP',
@@ -699,6 +700,16 @@ function nibwp_studio_render(): void
             </div>
 
             <div class="nst-history" id="nst-history" role="tabpanel" aria-labelledby="nst-tab-history" hidden>
+                <section class="nst-hsec">
+                    <div class="nst-hsec__row">
+                        <h2 class="nst-hsec__h"><?php esc_html_e('Changes by AI', 'nibwp'); ?></h2>
+                        <div class="nst-seg" role="group" aria-label="<?php esc_attr_e('Show changes for', 'nibwp'); ?>">
+                            <button type="button" class="nst-seg__b" data-chscope="page" aria-pressed="true"><?php esc_html_e('This page', 'nibwp'); ?></button>
+                            <button type="button" class="nst-seg__b" data-chscope="site" aria-pressed="false"><?php esc_html_e('Whole site', 'nibwp'); ?></button>
+                        </div>
+                    </div>
+                    <div id="nst-changes"></div>
+                </section>
                 <section class="nst-hsec">
                     <h2 class="nst-hsec__h"><?php esc_html_e('Versions of this page', 'nibwp'); ?></h2>
                     <div id="nst-versions"></div>

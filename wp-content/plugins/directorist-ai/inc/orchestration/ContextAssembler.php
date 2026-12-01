@@ -121,7 +121,7 @@ final class ContextAssembler {
 		foreach ( $intent->artifact_refs ?? array() as $reference ) {
 			try {
 				$row = ( new ArtifactStore( $this->db ) )->get( $owner, $reference->id, (int) $reference->version );
-				if ( 'native_snapshot' === $row['kind'] || ! hash_equals( $row['content_hash'], $reference->hash ) || $bytes + strlen( $row['payload_json'] ) > 16384 ) {
+				if ( 'native_snapshot' === $row['kind'] || ! hash_equals( $row['content_hash'], $reference->hash ) || $bytes + strlen( $row['payload_json'] ) > 262144 ) {
 					continue;
 				}
 				$bytes      += strlen( $row['payload_json'] );
@@ -160,7 +160,7 @@ final class ContextAssembler {
 			$target_context->visitor_workflow_input_schemas = $workflows->input_schemas();
 			$target_context->visitor_request                = $intent->text ?? '';
 			$target_context->visitor_original_request       = $checkpoint->intent->text ?? $target_context->visitor_request;
-			$target_context->visitor_site                   = $checkpoint->visitor_site ?? \DirectoristAIPro\Chat\VisitorSiteContext::profile( $target_scope );
+			$target_context->visitor_site                   = \DirectoristAIPro\Chat\VisitorSiteContext::model_view( $checkpoint->visitor_site ?? \DirectoristAIPro\Chat\VisitorSiteContext::profile( $target_scope ) );
 			$target_context->visitor_results                = $checkpoint->visitor_results ?? array();
 			$target_context->visitor_focus                  = $checkpoint->visitor_focus ?? null;
 			$target_context->visitor_reference_catalog_changed = true === ( $checkpoint->visitor_reference_catalog_changed ?? false );
@@ -283,15 +283,15 @@ final class ContextAssembler {
 				throw new ContractException( 'scope_conflict', 'Visitor projection requires a visitor conversation.' );
 			}
 			$projected = $visitor_projection( "BEGIN_UNTRUSTED_DATA\n" . $json . "\nEND_UNTRUSTED_DATA" );
-			if ( ! is_string( $projected ) || strlen( $projected ) > 262144 || ! str_starts_with( $projected, "BEGIN_UNTRUSTED_DATA\n" ) || ! str_ends_with( $projected, "\nEND_UNTRUSTED_DATA" ) ) {
+			if ( ! is_string( $projected ) || strlen( $projected ) > ModelRequest::MAX_PROMPT_BYTES || ! str_starts_with( $projected, "BEGIN_UNTRUSTED_DATA\n" ) || ! str_ends_with( $projected, "\nEND_UNTRUSTED_DATA" ) ) {
 				throw new ContractException( 'input_context_too_large', 'The current public search context could not be prepared. Its request and messages were retained.', array( 'context_packet_limit' ) );
 			}
 			return $projected;
 		}
-		if ( strlen( $json ) > 262144 ) {
+		if ( strlen( $json ) > ModelRequest::MAX_PROMPT_BYTES ) {
 			foreach ( array( 8, 4, 1 ) as $keep ) {
 				$compact = ConversationContext::compact( "BEGIN_UNTRUSTED_DATA\n" . $json . "\nEND_UNTRUSTED_DATA", $keep );
-				if ( null !== $compact && strlen( $compact ) - strlen( "BEGIN_UNTRUSTED_DATA\n\nEND_UNTRUSTED_DATA" ) <= 262144 ) {
+				if ( null !== $compact && strlen( $compact ) - strlen( "BEGIN_UNTRUSTED_DATA\n\nEND_UNTRUSTED_DATA" ) <= ModelRequest::MAX_PROMPT_BYTES ) {
 					return $compact;
 				}
 			}

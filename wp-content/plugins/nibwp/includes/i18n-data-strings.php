@@ -51,8 +51,12 @@ __('Accordion, tabs and navbar built from Mosaic\'s own default structure', 'nib
 __('Adding a contact or lead-capture form to a site.', 'nibwp');
 /* translators: Workflow when to use: woocommerce-product */
 __('Adding or optimizing a WooCommerce product.', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('All Divi 5 modules, including WooCommerce and third-party modules registered with Divi', 'nibwp');
 /* translators: Workflow when to use: safe-changes */
 __('Any change to a live, client, or production site.', 'nibwp');
+/* translators: Skill description: divi-pro */
+__('Ask for a page, a section, a header or a whole site and get native Divi 5: real modules, real settings, responsive, on your global colors, variables and presets. Paste HTML, share a URL or drop a screenshot and it is rebuilt as editable Divi, not a code block. Change any existing layout one setting at a time without rebuilding it. Loops and dynamic data (posts, products, custom fields) included. Manage Theme Builder templates and where they apply, the Divi Library, presets, global colors and variables, theme options, and Divi’s export files. Convert Divi 4 pages to Divi 5. Audit a page or the whole site and fix what is safe. Every module and setting is checked against the Divi on your site, every build is rendered by Divi before it is saved, and every change can be undone from History.', 'nibwp');
 /* translators: Workflow summary: build-page-from-bricksed-library */
 __('Assemble a Bricks page section by section from stored Bricksed components, with per-page content; build and save anything the library is missing so the next page can reuse it.', 'nibwp');
 /* translators: Workflow summary: build-page-from-etchedy-library */
@@ -61,6 +65,8 @@ __('Assemble a page section by section from stored Etchedy components, with per-
 __('Assets sideloaded to your Media Library (2× images, inline SVG icons)', 'nibwp');
 /* translators: Skill feature: voxel-pro */
 __('Assign as a post type\'s main card, a named alternate card, single, archive, header, footer, or a site-wide style kit', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Audit a page or the whole site; safe fixes applied for you', 'nibwp');
 /* translators: Skill feature: breakdance-pro */
 __('Audit any existing Breakdance page against the same rules', 'nibwp');
 /* translators: Skill feature: acss-pro */
@@ -127,12 +133,16 @@ __('Build a sales page for a Tutor LMS course bound to the live course record �
 __('Build a section in Bricks, save it into a Bricksed folder — straight off the page, with its global classes and Bricks components — rename it, move it, and place it on any page as native Bricks elements with its component properties overridden. Every save is checked twice: once for how it is built — ACSS tokens, BEM, native elements — and once for whether it will still work on a different site.', 'nibwp');
 /* translators: Workflow title: automation-setup */
 __('Build an automation (trigger → action)', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Build anything by prompt: pages, sections, Library items, Theme Builder headers, bodies and footers', 'nibwp');
 /* translators: Skill feature: voxel-pro */
 __('Build every Voxel template kind — preview card, single post, archive, term, header, footer, search page, style kit', 'nibwp');
 /* translators: Workflow title: build-from-screenshot */
 __('Build from a screenshot / image', 'nibwp');
 /* translators: Skill description: voxel-pro */
 __('Build the templates a Voxel site is made of. The agent composes an Elementor document using Voxel\'s own widgets — search form, post feed, map, gallery, work hours, review stats, actions — binds it to real listing data with @tags() dynamic tags, and this skill validates every piece before it is written: widget names against the live registry, filter and field keys against the site\'s own configuration, and every dynamic tag rendered against a real post so a typo can never ship as literal text on the page. Search forms, feeds and maps are wired together automatically, because that wiring lives in post meta and is positional — hand-written paths break the moment anything moves. Assign the result as a post type\'s main card, a named alternate, a single or archive layout, a header, or a site-wide style kit.', 'nibwp');
+/* translators: Skill tagline: divi-pro */
+__('Build, edit and manage anything in Divi 5 by asking: pages, Theme Builder, Library, loops, dynamic data, presets and the design system', 'nibwp');
 /* translators: Workflow when to use: page-build-standard */
 __('Building any page or section with the site’s page builder.', 'nibwp');
 /* translators: Skill feature: figma-pro */
@@ -239,6 +249,8 @@ __('Derive a design direction from the site you already have — palette, type s
 __('Design a Voxel preview card', 'nibwp');
 /* translators: Skill tagline: voxel-pro */
 __('Design and build Voxel templates — preview cards, single posts, archives, search pages, headers and style kits', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Design system aware: global colors, global variables, fonts and presets used and managed', 'nibwp');
 /* translators: Skill feature: breakdance-pro */
 __('Design-library parts listed so new sections match what is already approved', 'nibwp');
 /* translators: Workflow summary: page-build-standard */
@@ -249,6 +261,8 @@ __('Detected forms plugin: fields, validation, spam protection, admin + autoresp
 __('Detects repeated components and builds ONE reusable component with dynamic data — never duplicated markup', 'nibwp');
 /* translators: Skill feature: design-skills */
 __('Direction derived from THIS site — ACSS variables, theme.json, logo colors — not from a template', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Divi 4 → Divi 5 conversion with Divi’s own converter', 'nibwp');
 /* translators: Skill feature: woocommerce-pro */
 __('Downloadable files, download limits and expiry', 'nibwp');
 /* translators: Skill feature: paper-pro */
@@ -265,6 +279,8 @@ __('Duplicate any component to a new name or folder without touching the origina
 __('Dynamic data tags ({post_title}, {acf:field}, etc.) when CPT context', 'nibwp');
 /* translators: Skill feature: kadence-pro */
 __('Dynamic kadence/posts suggested instead of 3+ repeated static cards', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Edit existing layouts surgically: one setting, one text, move, duplicate, delete, find and replace, restyle every button at once', 'nibwp');
 /* translators: Skill feature: breakdance-pro */
 __('Element validation against YOUR registry — not a static list that goes stale', 'nibwp');
 /* translators: Skill feature: bricks-pro */
@@ -281,12 +297,16 @@ __('Establishes a design-token system first: Figma Variables → ACSS var(--toke
 __('Every @tags() dynamic tag rendered against a real listing before the template is saved — no tag ships as literal text', 'nibwp');
 /* translators: Skill feature: kadence-pro */
 __('Every block gets a unique uniqueID (Kadence keys its generated CSS off it)', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Every change one click from Undo in History', 'nibwp');
 /* translators: Skill feature: mosaic-pro */
 __('Every element type, child, data key, state, breakpoint and style value checked before it is written', 'nibwp');
 /* translators: Skill feature: woocommerce-pro */
 __('Every figure says whether it came from WooCommerce analytics tables or from the order book, and cross-checks the two on request', 'nibwp');
 /* translators: Skill feature: paper-pro */
 __('Every handed-over node validated against the NDO contract before a page exists — a bad tree names the node, not the symptom', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Every module and setting checked against the live Divi registry; every build rendered by Divi before saving', 'nibwp');
 /* translators: Skill feature: woocommerce-pro */
 __('Every notification email — subject, heading, recipient, extra content — and a report of the ones switched off', 'nibwp');
 /* translators: Skill feature: voxel-pro */
@@ -335,6 +355,8 @@ __('Give the agent a topic, an outline, a transcript, a PDF, or a URL and it pla
 __('Global classes (Bricks-native) — BEM-prefixed, brand-scoped', 'nibwp');
 /* translators: Skill feature: woocommerce-pro */
 __('Global product attributes and their terms — the prerequisite for real variable products', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('HTML, URL, screenshot, Figma or Paper design → native, editable Divi 5 modules', 'nibwp');
 /* translators: Skill feature: mosaic-pro */
 __('HTML, a URL, a screenshot or a plain brief becomes a real Mosaic page', 'nibwp');
 /* translators: Skill feature: builderius-pro */
@@ -363,6 +385,8 @@ __('Literal colors and sizes matched against variables you already defined', 'ni
 __('Literal colours and type sizes matched against the tokens this site already defines, by value', 'nibwp');
 /* translators: Skill feature: etchwp-pro */
 __('Loop support for dynamic lists, cards, and repeating content', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Loops and dynamic data: post grids, product lists, custom fields, the current post', 'nibwp');
 /* translators: Skill feature: etchedy-pro */
 __('Loops, conditions and custom-field bindings preserved and declared', 'nibwp');
 /* translators: Workflow summary: automation-setup */
@@ -473,6 +497,8 @@ __('Pre-launch checklist', 'nibwp');
 __('Pre-publish SEO gate (pass/fail) before content goes live', 'nibwp');
 /* translators: Skill feature: etchwp-pro */
 __('Preserves interactions like hover states, animations, and accordions', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Presets from a styled module in one step, applied to every similar module', 'nibwp');
 /* translators: Workflow when to use: build-page-from-bricksed-library */
 __('Producing Bricks pages that must look like one site from the components the client already has.', 'nibwp');
 /* translators: Workflow when to use: build-page-from-etchedy-library */
@@ -661,6 +687,8 @@ __('The agent reads the canvas locally with Paper\'s own MCP tools — no creden
 __('The anti-generic list: centred hero, three cards, purple gradient, uniform padding, full-width text — each refused with the reason why', 'nibwp');
 /* translators: Skill feature: woocommerce-pro */
 __('The whole picture for one customer — orders, lifetime value, average order, addresses, notes', 'nibwp');
+/* translators: Skill feature: divi-pro */
+__('Theme Builder templates and conditions; the Divi Library; theme options; Divi export/import files', 'nibwp');
 /* translators: Skill feature: tutorlms-minisite */
 __('Theme-neutral, self-contained output (no page builder required)', 'nibwp');
 /* translators: Workflow when to use: organise-etchedy-library */

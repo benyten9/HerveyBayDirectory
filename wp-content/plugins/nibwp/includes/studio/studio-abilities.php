@@ -186,6 +186,9 @@ function nibwp_studio_listen(array $input = [])
                 $close_held();
                 delete_user_meta($uid, 'nibwp_studio_halt');
                 update_user_meta($uid, 'nibwp_studio_active', $item['id']);
+                if (function_exists('nibwp_history_connection')) {
+                    update_user_meta($uid, 'nibwp_studio_active_session', nibwp_history_connection()['session_key']);
+                }
             } else {
                 nibwp_studio_set_state($item['id'], 'done');
             }

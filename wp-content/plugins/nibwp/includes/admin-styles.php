@@ -70,7 +70,7 @@ add_action('admin_enqueue_scripts', static function (string $hook): void {
         'nibwp-skills'    => 'admin-skills',
         'nibwp-workflows' => 'admin-workflows',
         'nibwp-jobs'      => 'admin-jobs',
-        'nibwp-audit-log' => 'admin-audit',
+        'nibwp-history'   => 'admin-history',
         'nibwp-sandbox'   => 'admin-sandbox',
         'nibwp-settings'  => 'admin-settings',
         'nibwp-figma'     => 'admin-figma',
@@ -254,7 +254,7 @@ function nibwp_admin_menu_groups(): array
     return [
         '' => ['nibwp-dashboard', 'nibwp-connect', 'nibwp-visual'],
         'Build' => ['nibwp-integrations', 'nibwp', 'nibwp-skills', 'nibwp-workflows', 'nibwp-jobs', 'nibwp-figma', 'nibwp-paper'],
-        'Data' => ['nibwp-memory', 'nibwp-audit-log', 'nibwp-sandbox'],
+        'Data' => ['nibwp-memory', 'nibwp-history', 'nibwp-sandbox'],
         'Check' => ['nibwp-status', 'nibwp-how-to'],
         'Manage' => ['nibwp-user-access', 'nibwp-license', 'nibwp-settings'],
     ];

@@ -99,6 +99,7 @@
                     var err = new Error((data && data.message) || sprintf(__('The site answered with error %s.', 'nibwp'), res.status));
                     err.status = res.status;
                     err.code = data && data.code;
+                    err.data = data && data.data;
                     throw err;
                 }
                 return data;
@@ -912,8 +913,11 @@
         } else if (d.type === 'undone') {
             n.classList.add('is-restore');
             mark = icon('undo', 12);
-            /* translators: %d: pages put back */
-            text = sprintf(_n('You undid a job: %d page put back.', 'You undid a job: %d pages put back.', d.pages || 1, 'nibwp'), d.pages || 1);
+            text = d.changes
+                /* translators: %d: changes put back */
+                ? sprintf(_n('You undid a job: %d change put back.', 'You undid a job: %d changes put back.', d.changes, 'nibwp'), d.changes)
+                /* translators: %d: pages put back */
+                : sprintf(_n('You undid a job: %d page put back.', 'You undid a job: %d pages put back.', d.pages || 1, 'nibwp'), d.pages || 1);
         } else {
             return null;
         }
@@ -994,12 +998,18 @@
             acts = b('run', 'play', __('Run', 'nibwp')) + b('remove', 'x', __('Remove', 'nibwp'), 'is-danger');
         } else {
             var saves = jobSaves(it);
+            var changes = (taskChanges[it.id] || {}).changes || 0;
+            var undoBtn = '<button type="button" class="nst-btn nst-btn--ghost nst-job__undo" data-job="undo" data-tip="' + esc(__('Put back everything this job changed', 'nibwp')) + '">' + icon('undo', 13) + esc(__('Undo', 'nibwp')) + '</button>';
             if (it.undone) {
                 meta = __('Undone', 'nibwp');
+            } else if (changes) {
+                /* translators: %d: things the job changed */
+                meta = ago(it.at) + ' · ' + sprintf(_n('%d change', '%d changes', changes, 'nibwp'), changes);
+                acts = undoBtn;
             } else if (saves) {
                 /* translators: %d: pages the job saved */
                 meta = ago(it.at) + ' · ' + sprintf(_n('%d page saved', '%d pages saved', saves, 'nibwp'), saves);
-                acts = '<button type="button" class="nst-btn nst-btn--ghost nst-job__undo" data-job="undo">' + icon('undo', 13) + esc(__('Undo', 'nibwp')) + '</button>';
+                acts = undoBtn;
             }
         }
         return '<li class="nst-job is-' + kind + (it.undone ? ' is-undone' : '') + '" data-job-id="' + it.id + '"' + (kind === 'next' ? ' draggable="true"' : '') + '>' +
@@ -1008,9 +1018,37 @@
             '<span class="nst-job__acts">' + acts + '</span></li>';
     }
 
+    // How many things each finished job changed, from History: one call for
+    // the done list, kept until the list shows a job it has not asked about.
+    var taskChanges = {};
+    var taskAsking = false;
+    var taskFailedAt = 0;
+    function loadTaskChanges(done) {
+        var want = done.filter(function (it) { return !taskChanges[it.id]; }).map(function (it) { return it.id; });
+        if (!want.length || taskAsking || Date.now() - taskFailedAt < 60000) { return; }
+        taskAsking = true;
+        api('task-changes?ids=' + want.join(',')).then(function (r) {
+            want.forEach(function (id) { taskChanges[id] = (r && r[id]) || { changes: 0 }; });
+            taskAsking = false;
+            renderJobs();
+        }, function () { taskAsking = false; taskFailedAt = Date.now(); });
+    }
+
+    function reviewInHistory(text, ids) {
+        return confirmBox({
+            title: __('Review this undo in History', 'nibwp'),
+            text: text,
+            ok: __('Open History', 'nibwp'),
+            icon: 'undo'
+        }).then(function (yes) {
+            if (yes) { window.open(boot.history + '&tab=undo&ids=' + (ids || []).join(','), '_blank', 'noopener'); }
+        });
+    }
+
     function renderJobs() {
         if (!jobsPop) { return; }
         var j = jobsOf();
+        loadTaskChanges(j.done);
         var open = j.running.length + j.next.length + j.paused.length;
         $('nst-jobs-n').textContent = String(open);
         jobsBtn.classList.toggle('has-jobs', open > 0);
@@ -1074,7 +1112,72 @@
     });
     window.addEventListener('resize', function () { if (!jobsPop.hidden) { placeJobs(); } });
 
-    function jobAct(id, act) {
+    // A finished job's Undo: History puts back everything it changed (pages,
+    // settings, files, deletions) with no AI involved. Anything changed again
+    // since, or an undo that deletes, is reviewed in History instead.
+    function undoJob(id, btn) {
+        var it = state.items[id];
+        var title = it ? jobTitle(it) : '';
+        btn.disabled = true;
+        api('job', { method: 'POST', body: { id: id, act: 'undo', dry: 1 } }).then(function (r) {
+            btn.disabled = false;
+            if (r.mode === 'history') {
+                var p = r.plan || {};
+                /* translators: %d: changes that cannot be undone */
+                var cantText = p.cant ? sprintf(_n('%d change can’t be undone from here. History shows why.', '%d changes can’t be undone from here. History shows why.', p.cant, 'nibwp'), p.cant) : '';
+                if (!p.ready && !p.conflicts) {
+                    if (p.cant) { return reviewInHistory(cantText, r.ids); }
+                    toast(__('Already back to how it was.', 'nibwp'), 'ok');
+                    return;
+                }
+                if (p.conflicts || p.destructive) {
+                    return reviewInHistory(p.conflicts
+                        ? __('Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.', 'nibwp')
+                        : __('Undoing this deletes something the AI created. History asks you to confirm that first.', 'nibwp'), r.ids);
+                }
+                return confirmBox({
+                    title: __('Undo this job?', 'nibwp'),
+                    /* translators: 1: the job, 2: how many changes */
+                    text: sprintf(_n('“%1$s” made %2$d change. It goes back to how it was before the job, and the undo is kept in History.', '“%1$s” made %2$d changes. They go back to how they were before the job, and the undo is kept in History.', p.ready, 'nibwp'), title, p.ready) + (cantText ? ' ' + cantText : ''),
+                    ok: __('Undo the job', 'nibwp'),
+                    cancel: __('Keep it', 'nibwp'),
+                    icon: 'undo'
+                }).then(function (yes) {
+                    if (!yes) { return; }
+                    jobAct(id, 'undo', true).then(function (res) {
+                        if (res && res.review) { return reviewInHistory(res.review, res.ids); }
+                        if (!res) { return; }
+                        var ev = (res.items || []).filter(function (x) { return x && x.data && x.data.type === 'undone'; })[0];
+                        var n = ev ? (ev.data.changes || 0) : p.ready;
+                        /* translators: %d: changes put back */
+                        toast(sprintf(_n('Undone: %d change put back.', 'Undone: %d changes put back.', n, 'nibwp'), n), 'ok');
+                        freshPage();
+                        if (activeTab === 'history') { loadVersions(); }
+                    });
+                });
+            }
+            if (r.mode === 'pages') {
+                var n = r.pages || jobSaves(it || {});
+                return confirmBox({
+                    title: __('Undo this job?', 'nibwp'),
+                    /* translators: 1: the job, 2: how many pages */
+                    text: sprintf(_n('“%1$s” saved %2$d page. It goes back to how it was before the job. Settings or files the job changed stay as they are.', '“%1$s” saved %2$d pages. They go back to how they were before the job. Settings or files the job changed stay as they are.', n, 'nibwp'), title, n),
+                    ok: __('Undo the job', 'nibwp'),
+                    cancel: __('Keep it', 'nibwp'),
+                    icon: 'undo'
+                }).then(function (yes) {
+                    if (!yes) { return; }
+                    jobAct(id, 'undo').then(function (res) {
+                        /* translators: %d: pages put back */
+                        if (res) { toast(sprintf(_n('Undone: %d page put back.', 'Undone: %d pages put back.', (res.items || []).length - 1, 'nibwp'), Math.max(1, (res.items || []).length - 1)), 'ok'); freshPage(); }
+                    });
+                });
+            }
+            toast(__('This job changed nothing, so there is nothing to undo.', 'nibwp'), 'ok');
+        }, function (err) { btn.disabled = false; failed(err); });
+    }
+
+    function jobAct(id, act, reviewable) {
         return api('job', { method: 'POST', body: { id: id, act: act } }).then(function (r) {
             var it = state.items[id];
             if (it && r.job) {
@@ -1087,7 +1190,12 @@
             syncWorking();
             schedule(200);
             return r;
-        }, function (err) { failed(err); renderJobs(); });
+        }, function (err) {
+            renderJobs();
+            // Changed since the check, or only partly put back: History has the details.
+            if (reviewable && err.data && err.data.ids) { return { review: err.message, ids: err.data.ids }; }
+            failed(err);
+        });
     }
 
     jobsPop.addEventListener('click', function (e) {
@@ -1103,22 +1211,7 @@
         var id = +li.dataset.jobId;
         var act = b.dataset.job;
         if (act === 'undo') {
-            var it = state.items[id];
-            var n = it ? jobSaves(it) : 0;
-            confirmBox({
-                title: __('Undo this job?', 'nibwp'),
-                /* translators: 1: the job, 2: how many pages */
-                text: sprintf(_n('“%1$s” saved %2$d page. It goes back to how it was before the job. Settings or files the job changed stay as they are.', '“%1$s” saved %2$d pages. They go back to how they were before the job. Settings or files the job changed stay as they are.', n, 'nibwp'), it ? jobTitle(it) : '', n),
-                ok: __('Undo the job', 'nibwp'),
-                cancel: __('Keep it', 'nibwp'),
-                icon: 'undo'
-            }).then(function (yes) {
-                if (!yes) { return; }
-                jobAct(id, 'undo').then(function (r) {
-                    /* translators: %d: pages put back */
-                    if (r) { toast(sprintf(_n('Undone: %d page put back.', 'Undone: %d pages put back.', (r.items || []).length - 1, 'nibwp'), Math.max(1, (r.items || []).length - 1)), 'ok'); freshPage(); }
-                });
-            });
+            undoJob(id, b);
             return;
         }
         b.disabled = true;
@@ -4988,7 +5081,94 @@
 
     /* History: versions of the page on screen, and earlier threads. */
 
+    /* History: what AI tools changed on this page (or the whole site), each
+     * with Undo. A clean undo runs here after a confirm; anything changed again
+     * since, or an undo that deletes, is reviewed in History instead. */
+
+    var changesScope = 'page';
+
+    function loadChanges() {
+        var box = $('nst-changes');
+        if (!box) { return; }
+        var pid = +state.page.postId || 0;
+        var scope = changesScope === 'page' ? 'page' : 'site';
+        document.querySelectorAll('[data-chscope]').forEach(function (b) {
+            b.setAttribute('aria-pressed', String(b.dataset.chscope === scope));
+        });
+        if (scope === 'page' && !pid) {
+            box.innerHTML = '<p class="nst-hint">' + esc(__('Open a page or post to see what AI changed on it.', 'nibwp')) + '</p>';
+            return;
+        }
+        api('changes?scope=' + scope + (pid ? '&post_id=' + pid : '') + '&limit=12').then(function (r) {
+            if (scope !== changesScope || (scope === 'page' && pid !== (+state.page.postId || 0))) { return; }
+            var sets = r.sets || [];
+            if (!sets.length) {
+                box.innerHTML = '<p class="nst-hint">' + esc(scope === 'page' ? __('No AI changes on this page yet.', 'nibwp') : __('No AI changes yet.', 'nibwp')) + '</p>';
+                return;
+            }
+            box.innerHTML = '<ul class="nst-changes">' + sets.map(function (s) {
+                var meta = [s.connection, ago(s.at)].filter(Boolean).join(' · ');
+                var act = s.undo_state === 'undone'
+                    ? '<span class="nst-change__done">' + esc(__('Undone', 'nibwp')) + '</span>'
+                    : (s.can_undo ? '<button type="button" class="nst-act" data-undo-set="' + s.id + '" title="' + esc(__('Put this back to how it was before the AI', 'nibwp')) + '">' + esc(__('Undo', 'nibwp')) + '</button>' : '');
+                return '<li class="nst-change' + (s.undo_state === 'undone' ? ' is-undone' : '') + '">' +
+                    '<span class="nst-change__main"><strong>' + esc(s.summary) + '</strong><span>' + esc(meta) + '</span>' +
+                    (s.note ? '<em>' + esc(s.note) + '</em>' : '') + '</span>' +
+                    '<span class="nst-change__acts">' + act + '</span></li>';
+            }).join('') + '</ul>' +
+                '<a class="nst-changes__all" href="' + esc(boot.history) + '" target="_blank" rel="noopener">' + esc(__('Open History', 'nibwp')) + '</a>';
+        }).catch(function (err) {
+            box.innerHTML = '<p class="nst-hint">' + esc(err.message) + '</p>';
+        });
+    }
+
+    function undoSet(btn) {
+        var id = +btn.dataset.undoSet;
+        btn.disabled = true;
+        return api('undo', { method: 'POST', body: { ids: [id], dry_run: true } }).then(function (plan) {
+            btn.disabled = false;
+            if (!plan.ready && !plan.conflicts) {
+                toast(__('Already back to how it was.', 'nibwp'), 'ok');
+                loadChanges();
+                return;
+            }
+            if (plan.conflicts || plan.destructive) {
+                return confirmBox({
+                    title: __('Review this undo in History', 'nibwp'),
+                    text: plan.conflicts
+                        ? __('Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.', 'nibwp')
+                        : __('Undoing this deletes something the AI created. History asks you to confirm that first.', 'nibwp'),
+                    ok: __('Open History', 'nibwp'),
+                    icon: 'retry'
+                }).then(function (yes) {
+                    if (yes) { window.open(boot.history + '&tab=undo&ids=' + id, '_blank', 'noopener'); }
+                });
+            }
+            return confirmBox({
+                title: __('Undo this AI change?', 'nibwp'),
+                text: sprintf(_n('%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.', '%d changes go back to how they were before the AI. The undo is kept in History, so you can undo it too.', plan.ready, 'nibwp'), plan.ready),
+                ok: __('Undo', 'nibwp')
+            }).then(function (yes) {
+                if (!yes) { return; }
+                btn.disabled = true;
+                return api('undo', { method: 'POST', body: { ids: [id] } }).then(function (r) {
+                    toast(sprintf(_n('Undone: %d change put back.', 'Undone: %d changes put back.', r.restored, 'nibwp'), r.restored), 'ok');
+                    freshPage();
+                    loadVersions();
+                }, function (err) { btn.disabled = false; failed(err); });
+            });
+        }, function (err) { btn.disabled = false; failed(err); });
+    }
+
+    document.querySelectorAll('[data-chscope]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            changesScope = b.dataset.chscope;
+            loadChanges();
+        });
+    });
+
     function loadVersions() {
+        loadChanges();
         var box = $('nst-versions');
         var pid = state.page.postId;
         if (!pid || state.page.admin && !/post\.php/.test(state.page.path || '')) {
@@ -5053,6 +5233,8 @@
         }
         var rs = e.target.closest('[data-restore]');
         if (rs) { askRestore(rs); return; }
+        var us = e.target.closest('[data-undo-set]');
+        if (us) { undoSet(us); return; }
         var th = e.target.closest('[data-thread]');
         if (th && !th.classList.contains('is-current')) {
             openThread(+th.dataset.thread);

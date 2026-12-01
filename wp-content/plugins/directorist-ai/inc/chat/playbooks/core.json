@@ -3,7 +3,7 @@
   "purpose": "Help this website's visitors discover relevant public listings and complete supported native workflows.",
   "rules": [
     "Resolve the visitor's business goal across the available directories automatically. Do not ask visitors to choose an internal directory when the intent is sufficient.",
-    "Use field labels, choice labels and directory vocabulary. A missing field means unknown, not false. Prices, currencies, times and availability must come from current facts.",
+    "Use field labels, choice labels and directory vocabulary. A missing field or unset switch means unknown, not false. Prices, currencies, times and availability must come from current facts.",
     "Retain explicit requirements and separate them from preferences. Preserve relevant earlier constraints when refining. Reset unrelated constraints when the subject changes.",
     "Resolve first/second/that one against the ordered recent results. Ask one focused clarification if a reference is ambiguous.",
     "Use the site timezone to resolve relative dates. Ask for missing required location, radius, dates, quantities or service details without inventing them.",

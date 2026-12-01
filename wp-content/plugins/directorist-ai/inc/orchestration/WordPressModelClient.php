@@ -7,7 +7,6 @@
 
 namespace DirectoristAIPro\Orchestration;
 
-use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 
 /** Provider and model selection remain in WordPress Connectors. */
@@ -50,37 +49,19 @@ final class WordPressModelClient implements ModelClient {
 				throw new ModelException( 'invalid_input', 'The exact initial layout declaration is unavailable.' );
 			}
 		}
-		if ( ! function_exists( 'wp_ai_client_prompt' ) || ! wp_supports_ai() ) {
-			throw new ModelException( 'provider_unavailable', 'WordPress AI support is disabled or unavailable.' );
-		}
-		$builder = wp_ai_client_prompt( $request->prompt )
-			->using_system_instruction( $request->system_instruction )
-			->using_max_tokens( $request->max_tokens )
-			->using_temperature( 0.1 )
-			->using_candidate_count( 1 )
-			->using_request_options(
-				RequestOptions::fromArray(
-					array(
-						RequestOptions::KEY_TIMEOUT => $request->timeout,
-					)
-				)
-			);
-		$builder = \DirectoristAIPro\AI\Routing::bind( $builder, $request->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'admin' ), $request->task );
-		if ( null !== $request->function_declarations && $request->function_declarations ) {
-			$builder->using_function_declarations( ...$request->function_declarations );
-		} elseif ( null === $request->function_declarations && $request->ability_names ) {
-			$builder->using_abilities( ...$request->ability_names );
-		}
-		try {
-			$supported = $builder->is_supported_for_text_generation();
-		} catch ( \Throwable $error ) {
-			throw new ModelException( 'provider_capability_unknown', \DirectoristAIPro\AI\FailureNotice::message( 'provider_capability_unknown', 'wordpress', $request->task ) ); // phpcs:ignore WordPress.WP.CapitalPDangit -- Internal source identifier.
-		}
-		// Some native wrapper errors return the builder; only an explicit true admits generation.
-		if ( true !== $supported ) {
-			$code = false === $supported ? 'unsupported_provider_capability' : 'provider_capability_unknown';
-			throw new ModelException( $code, \DirectoristAIPro\AI\FailureNotice::message( $code, 'wordpress', $request->task ) ); // phpcs:ignore WordPress.WP.CapitalPDangit -- Internal source identifier.
-		}
+		\DirectoristAIPro\AI\OwnProviderRequest::assert_available();
+		// The same builder and constraint checks the Agent Readiness preflight evaluates without generating.
+		$builder = \DirectoristAIPro\AI\OwnProviderRequest::text_builder(
+			$request->prompt,
+			$request->system_instruction,
+			$request->max_tokens,
+			$request->timeout,
+			$request->function_declarations,
+			$request->ability_names ?? array(),
+			$request->ai_route ?? \DirectoristAIPro\AI\Settings::snapshot( 'admin' ),
+			$request->task
+		);
+		\DirectoristAIPro\AI\OwnProviderRequest::assert_supported( $builder, $request->task );
 		$selected_route   = array();
 		$capture_route    = function ( $event ) use ( &$selected_route ): void {
 			if ( ! $event instanceof \WordPress\AiClient\Events\BeforeGenerateResultEvent ) {

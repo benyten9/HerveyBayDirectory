@@ -12,14 +12,42 @@ use DirectoristAIPro\Validation\ContractException;
 
 /** Provider selection and credentials remain owned by WordPress. */
 final class ModelRequest {
-	/** Complete trusted policies still pass the independent serialized input budget. */
-	public const MAX_SYSTEM_BYTES = 24576;
+	/**
+	 * Structural sanity ceilings only. The real input bound is the verified model
+	 * context through ProviderInputBudget, which counts the system instruction,
+	 * prompt and tool declarations together. These constants merely reject absurd
+	 * or corrupt values before any measurement.
+	 */
+	public const MAX_SYSTEM_BYTES  = 8388608;
+	public const MAX_PROMPT_BYTES  = 8388608;
+	public const MAX_INPUT_UNITS   = 8388608;
+	public const MAX_OUTPUT_TOKENS = 1048576;
+	/** Structural ceiling for any model reply; the enforced limit is output_byte_limit() from the capacity grant. */
+	public const MAX_OUTPUT_BYTES = 8388608;
+	/** Reply byte floor, the former fixed bound, kept for capacity revision 1 and unknown capacity. */
+	public const MIN_OUTPUT_BYTES = 65536;
+	/** Structural ceiling for a managed request body; the enforced bound is the service-advertised max_request_bytes. */
+	public const MAX_SUBMISSION_BYTES = 16777216;
+	/** Managed request body bound when the service advertises none. */
+	public const DEFAULT_REQUEST_BYTES = 1000000;
+	/** A checkpoint embeds that body as a JSON string, so it needs escaping headroom. */
+	public const MAX_CHECKPOINT_BYTES = 33554432;
 	/**
 	 * Captured administrator policy, independent of model-provided content.
 	 *
 	 * @var array|null
 	 */
 	public ?array $ai_route = null;
+
+	/**
+	 * Reply bytes (text or tool-call arguments) allowed for a granted output capacity.
+	 *
+	 * @param int $max_tokens Output tokens granted for the request.
+	 * @return int Bytes, at least the former 64 KiB, scaling at 8 bytes per token.
+	 */
+	public static function output_byte_limit( int $max_tokens ): int {
+		return min( self::MAX_OUTPUT_BYTES, max( self::MIN_OUTPUT_BYTES, 8 * $max_tokens ) );
+	}
 	/**
 	 * Durable managed provider attempt identity.
 	 *
@@ -152,6 +180,8 @@ final class ModelRequest {
 	 * @var float
 	 */
 	public float $timeout;
+	/** Longest synchronous provider call: it must end inside the worker's 300-second PHP allowance, with preparation and validation around it. */
+	public const MAX_TIMEOUT_SECONDS = 240;
 	/** Conservative serialized-input admission, independently bounded from output. */
 	public int $input_limit = 64000;
 	public bool $context_capacity_verified = false;
@@ -169,11 +199,11 @@ final class ModelRequest {
 	public function __construct( string $prompt, string $system_instruction, array $ability_names, int $max_tokens, float $timeout ) {
 		$bounds = array_filter(
 			array(
-				'model_prompt_bound'        => '' === trim( $prompt ) || strlen( $prompt ) > 262144,
+				'model_prompt_bound'        => '' === trim( $prompt ) || strlen( $prompt ) > self::MAX_PROMPT_BYTES,
 				'model_instruction_bound'   => '' === trim( $system_instruction ) || strlen( $system_instruction ) > self::MAX_SYSTEM_BYTES,
 				'model_ability_count_bound' => count( $ability_names ) > 32,
-				'model_output_bound'        => $max_tokens < 1 || $max_tokens > 16384,
-				'model_timeout_bound'       => $timeout < 1 || $timeout > 60,
+				'model_output_bound'        => $max_tokens < 1 || $max_tokens > self::MAX_OUTPUT_TOKENS,
+				'model_timeout_bound'       => $timeout < 1 || $timeout > self::MAX_TIMEOUT_SECONDS,
 			)
 		);
 		if ( $bounds ) {

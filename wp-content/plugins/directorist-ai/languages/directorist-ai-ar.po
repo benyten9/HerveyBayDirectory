@@ -1,0 +1,99 @@
+# Directorist AI translation (ar). Machine-assisted draft pending native-speaker review.
+msgid ""
+msgstr ""
+"Project-Id-Version: Directorist AI\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+msgid "The address of %1$s is %2$s."
+msgstr "عنوان %1$s هو %2$s."
+
+msgid "The phone number of %1$s is %2$s."
+msgstr "رقم هاتف %1$s هو %2$s."
+
+msgid "The email address of %1$s is %2$s."
+msgstr "البريد الإلكتروني لـ%1$s هو %2$s."
+
+msgid "The website of %s is shown in its listing details."
+msgstr "يظهر موقع %s الإلكتروني ضمن تفاصيل إدراجه."
+
+msgid "The price of %1$s is %2$s."
+msgstr "سعر %1$s هو %2$s."
+
+msgid "%s is open now."
+msgstr "%s مفتوح الآن."
+
+msgid "%s is closed now."
+msgstr "%s مغلق الآن."
+
+msgid "%s is always open."
+msgstr "%s مفتوح دائمًا."
+
+msgid "The published opening hours of %s are shown in its listing details."
+msgstr "تظهر ساعات العمل المنشورة لـ%s ضمن تفاصيل إدراجه."
+
+msgid "The description of %s is shown in its listing details."
+msgstr "يظهر وصف %s ضمن تفاصيل إدراجه."
+
+msgid "The average rating of %1$s is %2$s."
+msgstr "متوسط تقييم %1$s هو %2$s."
+
+msgid "No address is published for %s."
+msgstr "لم يتم نشر عنوان لـ%s."
+
+msgid "No phone number is published for %s."
+msgstr "لم يتم نشر رقم هاتف لـ%s."
+
+msgid "No email address is published for %s."
+msgstr "لم يتم نشر بريد إلكتروني لـ%s."
+
+msgid "No website is published for %s."
+msgstr "لم يتم نشر موقع إلكتروني لـ%s."
+
+msgid "No price is published for %s."
+msgstr "لم يتم نشر سعر لـ%s."
+
+msgid "No opening hours are published for %s."
+msgstr "لم يتم نشر ساعات عمل لـ%s."
+
+msgid "No rating is published for %s."
+msgstr "لم يتم نشر تقييم لـ%s."
+
+msgid "No review count is published for %s."
+msgstr "لم يتم نشر عدد التقييمات لـ%s."
+
+msgid "No description is published for %s."
+msgstr "لم يتم نشر وصف لـ%s."
+
+msgid "Did you mean one of these?"
+msgstr "هل تقصد أحد هذه الخيارات؟"
+
+msgid "Try asking something like:"
+msgstr "يمكنك مثلًا أن تسأل:"
+
+msgid "Show me %s"
+msgstr "اعرض لي %s"
+
+msgid "Find %s near me"
+msgstr "ابحث عن %s بالقرب مني"
+
+msgid "Which %1$s list a %2$s?"
+msgstr "أيّ %1$s تذكر %2$s؟"
+
+msgid "Try rephrasing, e.g. “Make the listing card title larger” or “Show the price on each listing card”. Your layout and conversation are retained."
+msgstr "جرّب إعادة الصياغة، مثل «اجعل عنوان بطاقة الإدراج أكبر» أو «اعرض السعر على كل بطاقة إدراج». تم الاحتفاظ بتصميمك ومحادثتك."
+
+msgid "Ready for a new request"
+msgstr "جاهز لطلب جديد"
+
+msgid "%1$s has %2$s review."
+msgid_plural "%1$s has %2$s reviews."
+msgstr[0] "%1$s لديه %2$s تقييم."
+msgstr[1] "%1$s لديه %2$s تقييم."
+msgstr[2] "%1$s لديه %2$s تقييمان."
+msgstr[3] "%1$s لديه %2$s تقييمات."
+msgstr[4] "%1$s لديه %2$s تقييمًا."
+msgstr[5] "%1$s لديه %2$s تقييم."

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "missing-fact",
+  "skill_version": 1,
+  "applies": {
+    "tasks": [
+      "search",
+      "compare",
+      "knowledge"
+    ],
+    "signal": "unknown_fact"
+  },
+  "rules": [
+    "A fact valued {\"state\":\"unknown\"} is not listed by that listing. Say so with the listing title, in the reply language: en not listed; sv inte angiven; ar غير مدرج في القائمة.",
+    "Never answer No/Nej/لا or write doesn't have, no X, unavailable, could not verify or not available for it. Never guess the value.",
+    "Open with the not-listed statement, then related known facts, then at most one next step."
+  ],
+  "examples": [
+    {
+      "reply": {
+        "message": "Opening hours are not listed for Harbor Guesthouse. Its phone is 555-0142.",
+        "used_facts": [
+          "f2",
+          "f3"
+        ],
+        "listing_ids": [
+          101
+        ]
+      }
+    },
+    {
+      "reply": {
+        "message": "Telefonnummer är inte angivet för Lantern Guesthouse.",
+        "used_facts": [
+          "f4"
+        ],
+        "listing_ids": [
+          102
+        ]
+      }
+    },
+    {
+      "reply": {
+        "message": "السعر غير مدرج في القائمة لمقهى Terminal Coffee.",
+        "used_facts": [
+          "f5"
+        ],
+        "listing_ids": [
+          103
+        ]
+      }
+    }
+  ]
+}

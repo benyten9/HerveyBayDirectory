@@ -157,6 +157,10 @@
             "Images": [
                 "Afbeeldingen"
             ],
+            "%d change": [
+                "%d wijziging",
+                "%d wijzigingen"
+            ],
             "%1$d of %2$d": [
                 "%1$d van %2$d"
             ],
@@ -1168,6 +1172,62 @@
             ],
             "No questions asked": [
                 "Zonder vragen"
+            ],
+            "Open History": [
+                "Geschiedenis openen"
+            ],
+            "Undone: %d change put back.": [
+                "Ongedaan gemaakt: %d wijziging teruggezet.",
+                "Ongedaan gemaakt: %d wijzigingen teruggezet."
+            ],
+            "Open a page or post to see what AI changed on it.": [
+                "Open een pagina of bericht om te zien wat AI erop heeft gewijzigd."
+            ],
+            "No AI changes on this page yet.": [
+                "Nog geen AI-wijzigingen op deze pagina."
+            ],
+            "No AI changes yet.": [
+                "Nog geen AI-wijzigingen."
+            ],
+            "Put this back to how it was before the AI": [
+                "Zet dit terug zoals het voor de AI was"
+            ],
+            "Already back to how it was.": [
+                "Al terug zoals het was."
+            ],
+            "Review this undo in History": [
+                "Bekijk dit ongedaan maken in de geschiedenis"
+            ],
+            "Part of this was changed again after the AI changed it. History shows each item, so you choose what to keep.": [
+                "Een deel is opnieuw gewijzigd na de AI. De geschiedenis toont elk item, zodat je kiest wat je houdt."
+            ],
+            "Undoing this deletes something the AI created. History asks you to confirm that first.": [
+                "Dit ongedaan maken verwijdert iets wat de AI heeft gemaakt. De geschiedenis vraagt eerst om bevestiging."
+            ],
+            "Undo this AI change?": [
+                "Deze AI-wijziging ongedaan maken?"
+            ],
+            "%d change goes back to how it was before the AI. The undo is kept in History, so you can undo it too.": [
+                "%d wijziging gaat terug naar hoe het was voor de AI. Het ongedaan maken blijft in de geschiedenis, dus je kunt het ook terugdraaien.",
+                "%d wijzigingen gaan terug naar hoe ze waren voor de AI. Het ongedaan maken blijft in de geschiedenis, dus je kunt het ook terugdraaien."
+            ],
+            "You undid a job: %d change put back.": [
+                "Je hebt een taak ongedaan gemaakt: %d wijziging teruggezet.",
+                "Je hebt een taak ongedaan gemaakt: %d wijzigingen teruggezet."
+            ],
+            "Put back everything this job changed": [
+                "Alles terugzetten wat deze taak heeft gewijzigd"
+            ],
+            "\u201c%1$s\u201d made %2$d change. It goes back to how it was before the job, and the undo is kept in History.": [
+                "\u201c%1$s\u201d deed %2$d wijziging. Die gaat terug naar hoe het was voor de taak, en het ongedaan maken blijft in de geschiedenis.",
+                "\u201c%1$s\u201d deed %2$d wijzigingen. Die gaan terug naar hoe het was voor de taak, en het ongedaan maken blijft in de geschiedenis."
+            ],
+            "This job changed nothing, so there is nothing to undo.": [
+                "Deze taak heeft niets gewijzigd, dus er valt niets ongedaan te maken."
+            ],
+            "%d change can\u2019t be undone from here. History shows why.": [
+                "%d wijziging kan hier niet ongedaan worden gemaakt. De geschiedenis laat zien waarom.",
+                "%d wijzigingen kunnen hier niet ongedaan worden gemaakt. De geschiedenis laat zien waarom."
             ]
         }
     }

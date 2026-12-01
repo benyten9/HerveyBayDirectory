@@ -131,7 +131,7 @@ final class NativeFacts {
 				if ( ! hash_equals( $snapshot['directory']->schema_hash, $facts->schema_hash ) ) {
 					return null;
 				}
-				$native     = directorist_get_listing_form_fields(
+				$native = directorist_get_listing_form_fields(
 					$directory,
 					array(
 						'source'           => 'directorist_ai',
@@ -139,14 +139,19 @@ final class NativeFacts {
 						'listing_owner_id' => (int) $post->post_author,
 					)
 				);
-				$data       = array(
+				$data   = array(
 					'listing_id'        => $id,
 					'listing_owner_id'  => (int) $post->post_author,
 					'directory_type_id' => $directory,
 				);
-				$layout     = directorist_single_listings_contents( $directory, $data );
-				$header     = directorist_single_listing_header( $directory, $data );
-				$placements = DisclosurePolicy::placements( $native, $layout, $header );
+				$layout = directorist_single_listings_contents( $directory, $data );
+				$header = directorist_single_listing_header( $directory, $data );
+				// The same placements chat uses: scope() adds the header-only contacts and the map block's address, phone and
+				// price to the general-section and header base. Those additions are gated below by the shared per-listing
+				// decision (map visibility, plan, conditions), exactly as chat releases them.
+				$base       = DisclosurePolicy::placements( $native, $layout, $header );
+				$scope      = DisclosurePolicy::scope( $directory, $native, $data, is_array( $snapshot['disclosure']['scope'] ?? null ) ? (bool) $snapshot['disclosure']['scope']['restricted'] : null );
+				$placements = $scope['placements'];
 				$values     = array();
 				foreach ( $facts->listings[0]->fields as $fact ) {
 					$values[ $fact->field_id ] = $fact;
@@ -157,10 +162,30 @@ final class NativeFacts {
 				}
 				$allowed = array();
 				$posted  = array();
+				// A checklist whose typed public value is unconfirmed may still be read raw, but only when the shared disclosure
+				// decision (placement, plan, conditions) released it; the inspector's withholding is never re-derived here.
+				$withheld  = null;
+				$selection = static function ( string $logical, array $field ) use ( $id, $snapshot, &$withheld ): bool {
+					if ( ! metadata_exists( 'post', $id, '_' . sanitize_key( (string) ( $field['field_key'] ?? '' ) ) ) || ! is_array( $snapshot['disclosure']['scope'] ?? null ) ) {
+						return false;
+					}
+					$withheld = $withheld ?? DisclosurePolicy::withheld( $id, $snapshot['disclosure']['scope'], $snapshot['disclosure']['native'], $snapshot['disclosure']['source_keys'] );
+					return ! isset( $withheld[ $logical ] );
+				};
+				$gate      = static function ( string $logical, $key ) use ( $id, $snapshot, $base, &$withheld ): string {
+					if ( isset( $base[ $key ] ) ) {
+						return '';
+					}
+					if ( ! is_array( $snapshot['disclosure']['scope'] ?? null ) ) {
+						return 'current_public_visibility_required';
+					}
+					$withheld = $withheld ?? DisclosurePolicy::withheld( $id, $snapshot['disclosure']['scope'], $snapshot['disclosure']['native'], $snapshot['disclosure']['source_keys'] );
+					return $withheld[ $logical ] ?? '';
+				};
 				foreach ( $snapshot['sources'] as $logical => $source ) {
 					$key    = $source['source_key'];
 					$field  = $native[ $key ] ?? null;
-					$reason = ! is_array( $field ) || ! self::source_matches( $field, $source ) ? 'current_public_visibility_required' : ( ! in_array( $field['widget_name'] ?? '', DisclosurePolicy::WIDGETS, true ) ? 'unsupported_public_adapter' : ( in_array( $logical, Settings::excluded( $directory ), true ) ? 'excluded_by_policy' : ( ! isset( $placements[ $key ] ) ? 'absent_from_public_layout' : ( ! isset( $values[ $logical ] ) || ! $values[ $logical ]->known ? 'current_public_value_unavailable' : ( ! $this->plan( $id, $field['widget_name'] ) ? 'plan_permission_unverified' : '' ) ) ) ) );
+					$reason = ! is_array( $field ) || ! self::source_matches( $field, $source ) ? 'current_public_visibility_required' : ( ! in_array( $field['widget_name'] ?? '', DisclosurePolicy::WIDGETS, true ) ? 'unsupported_public_adapter' : ( in_array( $logical, Settings::excluded( $directory ), true ) ? 'excluded_by_policy' : ( ! isset( $placements[ $key ] ) ? 'absent_from_public_layout' : ( '' !== $gate( $logical, $key ) ? $gate( $logical, $key ) : ( ! isset( $values[ $logical ] ) || ! ( $values[ $logical ]->known || ( 'checkbox' === ( $field['widget_name'] ?? '' ) && $selection( $logical, $field ) ) ) ? 'current_public_value_unavailable' : ( ! DisclosurePolicy::plan_allows( $id, $field['widget_name'] ) ? 'plan_permission_unverified' : '' ) ) ) ) ) );
 					if ( '' !== $reason ) {
 						if ( null !== $diagnostics ) {
 							$diagnostics[ $logical ] = $reason; }
@@ -178,31 +203,18 @@ final class NativeFacts {
 						'value'      => $value,
 						'source_key' => $key,
 					);
-					$this->posted( $posted, (string) $key, $field, $value );
+					DisclosurePolicy::posted( $posted, (string) $key, $field, $value );
 				}
 				// Remove hidden dependencies as well as their dependent facts; cycles cannot add visibility.
-				$condition_rounds = count( $allowed );
-				for ( $round = 0; $round <= $condition_rounds; ++$round ) {
-					$changed = false;
-					foreach ( $allowed as $logical => $item ) {
-						$visible = DisclosurePolicy::visible( $item['field'], $posted );
-						foreach ( $item['placement'] as $placement ) {
-								$visible = $visible && DisclosurePolicy::visible( $placement, $posted );
-						}
-						if ( ! $visible ) {
-							if ( null !== $diagnostics ) {
-								$diagnostics[ $logical ] = 'native_condition_not_public'; }
-							unset( $allowed[ $logical ] );
-							$changed = true;
-						}
-					}
-					if ( ! $changed ) {
-						break;
-					}
-					$posted = array();
-					foreach ( $allowed as $item ) {
-						$this->posted( $posted, (string) $item['source_key'], $item['field'], $item['value'] );
-					}
+				$resolved = DisclosurePolicy::resolve( $allowed );
+				foreach ( array_keys( $resolved['removed'] ) as $logical ) {
+					if ( null !== $diagnostics ) {
+						$diagnostics[ $logical ] = 'native_condition_not_public'; }
+				}
+				$allowed = $resolved['allowed'];
+				$posted  = array();
+				foreach ( $allowed as $item ) {
+					DisclosurePolicy::posted( $posted, (string) $item['source_key'], $item['field'], $item['value'] );
 				}
 				if ( ! isset( $allowed['title'] ) || '' === Markdown::plain( (string) $allowed['title']['value'] ) ) {
 					return null;
@@ -256,48 +268,6 @@ final class NativeFacts {
 			}
 		}
 		return true;
-	}
-
-	private function plan( int $id, string $widget ): bool {
-		if ( ! function_exists( 'is_fee_manager_active' ) ) {
-			return false;
-		}
-		if ( ! is_fee_manager_active() || in_array( $widget, array( 'title', 'description', 'category', 'location', 'tag' ), true ) ) {
-			return true;
-		}
-		// Only this installed native permission contract is verified. Other fee-gated widgets are withheld.
-		$flags = array( 'pricing' => 'is_plan_allowed_price' );
-		$flag  = $flags[ $widget ] ?? '';
-		$plan  = (int) get_post_meta( $id, '_fm_plans', true );
-		return $plan > 0 && $flag && function_exists( $flag ) && (bool) $flag( $plan );
-	}
-
-	private function posted( array &$posted, string $key, array $field, $value ): void {
-		$widget             = $field['widget_name'];
-		$storage            = (string) ( $field['field_key'] ?? $key );
-		$posted[ $key ]     = $value;
-		$posted[ $storage ] = $value;
-		if ( in_array( $widget, array( 'title', 'description', 'excerpt', 'category', 'location', 'tag', 'pricing', 'map', 'phone', 'phone2', 'email', 'website', 'address', 'zip', 'fax' ), true ) ) {
-			$posted[ $widget ] = $value;
-		}
-		$posted['custom_field'][ $storage ] = $value;
-		$taxonomies                         = array(
-			'category' => ATBDP_CATEGORY,
-			'location' => ATBDP_LOCATION,
-			'tag'      => ATBDP_TAGS,
-		);
-		if ( isset( $taxonomies[ $widget ] ) ) {
-			$ids = array_map( static fn( $term ): int => (int) $term->id, is_array( $value ) ? $value : array() );
-			$posted['tax_input'][ $taxonomies[ $widget ] ] = $ids;
-			$posted[ $key ]                                = $ids;
-			$posted[ $storage ]                            = $ids;
-			$posted[ $widget ]                             = $ids;
-			$posted[ array(
-				'category' => 'categories',
-				'location' => 'locations',
-				'tag'      => 'tags',
-			)[ $widget ] ]                                 = $ids;
-		}
 	}
 
 	private function display_value( int $id, array $item ) {

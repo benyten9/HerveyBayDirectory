@@ -12,6 +12,7 @@ use DirectoristAIPro\Compatibility\PluginIdentity;
 /** Maintains the closed server-owned boundary. */
 final class LicenseConnection {
 	private const OPTION = 'directorist_ai_pro_edd_license';
+	private const LOCK   = 'directorist_ai_pro_edd_license_lock';
 	public static function status(): array {
 		$s = get_option( self::OPTION, array() );
 		return array(
@@ -95,6 +96,32 @@ final class LicenseConnection {
 	public static function action( string $action, array $input = array() ): array {
 		if ( ! in_array( $action, array( 'activate_license', 'check_license', 'deactivate_license', 'get_version' ), true ) ) {
 			throw new ModelException( 'invalid_input', 'Choose a native EDD license action.' ); }
+		if ( 'get_version' === $action ) {
+			return self::run( $action, $input );
+		}
+		self::lock();
+		try {
+			return self::run( $action, $input );
+		} finally {
+			delete_option( self::LOCK );
+		}
+	}
+
+	/**
+	 * Serialize license-changing operations so a stale result cannot overwrite a newer one.
+	 *
+	 * @throws ModelException Another license operation is running.
+	 */
+	private static function lock(): void {
+		$now = time();
+		if ( ! add_option( self::LOCK, $now + 90, '', false ) ) {
+			if ( (int) get_option( self::LOCK, 0 ) > $now || ! delete_option( self::LOCK ) || ! add_option( self::LOCK, $now + 90, '', false ) ) {
+				throw new ModelException( 'license_busy', 'Another license update is in progress. Please try again in a moment.' );
+			}
+		}
+	}
+
+	private static function run( string $action, array $input ): array {
 		$s   = get_option( self::OPTION, array() );
 		$old = $s;
 		if ( ! ProductConfiguration::configured() ) {
@@ -102,6 +129,13 @@ final class LicenseConnection {
 		}
 		if ( array_diff( array_keys( $input ), array( 'license_key' ) ) || ( 'activate_license' !== $action && $input ) ) {
 			throw new ModelException( 'invalid_input', 'Only the license key is required. Product and account details are handled automatically.' );
+		}
+		if ( 'activate_license' === $action && ! array_key_exists( 'license_key', $input ) && ! empty( $s['secret'] ) ) {
+			// Retry activation with the stored key; a check cannot create a connection. Never send it to a different store or product.
+			if ( ! is_string( $s['store_url'] ?? null ) || rtrim( $s['store_url'], '/' ) !== ProductConfiguration::store_url() || (int) ( $s['item_id'] ?? 0 ) !== ProductConfiguration::item_id() ) {
+				throw new ModelException( 'license_unavailable', 'Your license connection needs to be updated. Your existing account is retained. Enter a license from the current store to reconnect.' );
+			}
+			$input['license_key'] = ManagedService::unseal( $s['secret'] );
 		}
 		if ( 'activate_license' === $action ) {
 			if ( ! is_string( $input['license_key'] ?? null ) || strlen( $input['license_key'] ) < 8 || strlen( $input['license_key'] ) > 256 || preg_match( '/[\x00-\x1f]/', $input['license_key'] ) ) {
@@ -200,14 +234,34 @@ final class LicenseConnection {
 		$next['managed_status']  = 'pending';
 		$next['managed_message'] = 'Your license is verified. The credit account connection is awaiting confirmation. Check again to retry.';
 		$replacing               = ! empty( $old['secret'] ) && ! hash_equals( ManagedService::unseal( $old['secret'] ), $key );
-		if ( $replacing || 'deactivate_license' === $action || ! $data['site_active'] || in_array( $data['license'], array( 'disabled', 'invalid', 'revoked', 'refunded' ), true ) ) {
-			ManagedService::forget();
-		}
-		$managed = $data['managed'];
-		if ( 'connected' === ( $managed['status'] ?? '' ) && $data['site_active'] && in_array( $data['license'], array( 'valid', 'expired' ), true ) ) {
+		$managed                 = $data['managed'];
+		$token                   = is_string( $managed['site_token'] ?? null ) ? $managed['site_token'] : '';
+		// A supplied token always goes through connect(); only a response without one confirms the stored binding.
+		$tokenless = '' === $token;
+		$eligible  = 'connected' === ( $managed['status'] ?? '' ) && $data['site_active'] && in_array( $data['license'], array( 'valid', 'expired' ), true );
+		$endpoint  = '';
+		$bound     = false;
+		if ( $eligible ) {
 			try {
 				$endpoint = ManagedService::endpoint( (string) ( $managed['service_url'] ?? '' ) );
 				if ( ! ProductConfiguration::service_url() || ProductConfiguration::service_url() !== $endpoint || ! is_string( $managed['account_id'] ?? null ) || ! is_string( $managed['site_id'] ?? null ) ) {
+					throw new ModelException( 'invalid_output', 'The returned account connection does not match this product.' );
+				}
+				$bound = $tokenless && ManagedService::is_bound_to( $endpoint, $managed['account_id'], $managed['site_id'] );
+			} catch ( ModelException $error ) {
+				$endpoint = '';
+			}
+		}
+		// A verified replacement for the same endpoint, account and site keeps its credential.
+		if ( ( $replacing && ! $bound ) || 'deactivate_license' === $action || ! $data['site_active'] || in_array( $data['license'], array( 'disabled', 'invalid', 'revoked', 'refunded' ), true ) ) {
+			ManagedService::forget();
+		}
+		if ( $eligible && $tokenless ) {
+			$next['managed_status']  = $bound ? 'connected' : 'pending';
+			$next['managed_message'] = $bound ? 'This site uses the same credit pool as your other connected sites.' : 'Your license is verified, but this site needs to reconnect to your credit account. Activate the license again to reconnect.';
+		} elseif ( $eligible ) {
+			try {
+				if ( '' === $endpoint ) {
 					throw new ModelException( 'invalid_output', 'The returned account connection does not match this product.' );
 				}
 				$account_url  = isset( $data['account_url'] ) ? ProductConfiguration::store_destination( (string) $data['account_url'] ) : '';
@@ -215,7 +269,7 @@ final class LicenseConnection {
 				ManagedService::connect(
 					array(
 						'endpoint'        => $endpoint,
-						'site_token'      => $managed['site_token'] ?? '',
+						'site_token'      => $token,
 						'account_url'     => $account_url,
 						'buy_credits_url' => $purchase_url,
 					),

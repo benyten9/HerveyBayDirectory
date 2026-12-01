@@ -205,7 +205,7 @@ final class BuilderDraftTransport {
 	 * @throws \UnexpectedValueException Output exceeds its existing bound.
 	 */
 	public static function managed_arguments( string $raw, ?object $schema = null, bool $direct_only = false ): object {
-		if ( strlen( $raw ) > 65536 ) {
+		if ( strlen( $raw ) > ModelRequest::MAX_OUTPUT_BYTES ) {
 			throw new \UnexpectedValueException( 'Invalid bounded direct function arguments.' );
 		}
 		if ( $direct_only ) {
@@ -218,7 +218,7 @@ final class BuilderDraftTransport {
 			$outer = json_decode( $raw );
 			if ( $outer instanceof \stdClass && property_exists( $outer, 'input_json' ) ) {
 				// Parse the original outer bytes strictly; never let decoding erase duplicates.
-				$outer = ( new JsonDecoder( 65536, 32 ) )->decode( $raw );
+				$outer = ( new JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 ) )->decode( $raw );
 				if ( array_keys( get_object_vars( $outer ) ) !== array( 'input_json' ) || ! is_string( $outer->input_json ) || '' === trim( $outer->input_json ) ) {
 					throw new \UnexpectedValueException( 'Invalid declared legacy argument branch.' );
 				}
@@ -260,7 +260,7 @@ final class BuilderDraftTransport {
 		if ( ! $value instanceof \stdClass ) {
 			throw new \UnexpectedValueException( 'Expected direct function object.' );
 		}
-		( new JsonDecoder( 65536, 32 ) )->check( $value );
+		( new JsonDecoder( ModelRequest::MAX_OUTPUT_BYTES, 32 ) )->check( $value );
 		return self::managed_arguments( self::json( $value ), $schema, $direct_only );
 	}
 
@@ -276,7 +276,7 @@ final class BuilderDraftTransport {
 				'input_json' => (object) array(
 					'type'        => 'string',
 					'minLength'   => 1,
-					'maxLength'   => 65536,
+					'maxLength'   => ModelRequest::MAX_OUTPUT_BYTES,
 					'pattern'     => '\\S',
 					'description' => 'Exact native operation JSON. The native decoder rejects malformed JSON, duplicate members and invalid operation input. No extra envelope members.',
 				),
