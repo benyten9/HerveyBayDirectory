@@ -8,7 +8,7 @@
  *                 → this plugin fires outgoing webhook to CRM → CRM applies tag /
  *                 moves contact to new workflow.
  *
- * Version:      1.0.55
+ * Version:      1.0.56
  * Requires PHP: 7.4
  * Author:       HBL
  * License:      GPL-2.0+
@@ -162,7 +162,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-define( 'HBL_CRM_BRIDGE_VERSION',     '1.0.55' );
+define( 'HBL_CRM_BRIDGE_VERSION',     '1.0.56' );
 define( 'HBL_CRM_BRIDGE_OPTION_KEY',  'hbl_crm_bridge_settings' );
 define( 'HBL_CRM_BRIDGE_REST_NS',     'hbl-crm/v1' );
 define( 'HBL_CRM_BRIDGE_REST_ROUTE',  '/action' );
@@ -214,6 +214,10 @@ function hbl_crm_bridge_boot(): void {
 
 	// ── Paid plan started (Silver / Gold auto-approved after payment) ──────────
 	add_action( 'hbl_listing_auto_approved', 'hbl_crm_bridge_on_subscription_started', 10, 3 );
+
+	// ── Tag-driven date fields and the Former Silver tag ──────────────────────
+	add_action( 'doublescale_contact_tag_apply', 'hbl_crm_bridge_on_tags_applied_dates', 10, 2 );
+	add_action( 'hbl_listing_downgraded_to_bronze', 'hbl_crm_bridge_on_downgraded_to_bronze', 10, 3 );
 
 	// ── Claim declined ────────────────────────────────────────────────────────
 	// directorist-claim-listing has no "declined" action, so watch the claim
@@ -339,6 +343,8 @@ function hbl_crm_bridge_on_stripe_webhook_received( string $type, $data ): void 
 
 	if ( 'invoice.payment_failed' === $type ) {
 		hbl_crm_bridge_handle_invoice_payment_failed( $data['object'] );
+	} elseif ( 'invoice.paid' === $type || 'invoice.payment_succeeded' === $type ) {
+		hbl_crm_bridge_handle_invoice_paid( $data['object'] );
 	} elseif ( 'customer.subscription.deleted' === $type ) {
 		hbl_crm_bridge_stash_cancellation_reason( $data['object'] );
 	}
@@ -485,6 +491,7 @@ function hbl_crm_bridge_on_package_updated( $new_package, $old_package, ?string 
 
 	hbl_crm_bridge_dispatch( $event, $listing_id );
 	hbl_crm_bridge_doublescale_sync( $event, $listing_id );
+	hbl_crm_bridge_clear_payment_failed( $listing_id, 'ended' );
 
 	$contact = hbl_crm_bridge_get_contact_for_listing( $listing_id );
 	if ( ! $contact ) {
@@ -704,6 +711,8 @@ function hbl_crm_bridge_on_subscription_started( int $listing_id, $plan_id = 0, 
 
 	hbl_crm_bridge_dispatch( 'subscription_started', $listing_id );
 	hbl_crm_bridge_doublescale_sync( 'subscription_started', $listing_id );
+	hbl_crm_bridge_clear_payment_failed( $listing_id, 'started' );
+	hbl_crm_bridge_maybe_tag_founding( $listing_id, $plan_id, (string) $plan_tier );
 
 	if ( get_post_meta( $listing_id, '_hbl_crmb_lapsed', true ) ) {
 		delete_post_meta( $listing_id, '_hbl_crmb_lapsed' );
@@ -733,6 +742,190 @@ function hbl_crm_bridge_on_claim_status_meta( $meta_id, $post_id, $meta_key, $me
 
 	hbl_crm_bridge_dispatch( 'claim_declined', $listing_id );
 	hbl_crm_bridge_doublescale_sync( 'claim_declined', $listing_id, $claimer_id );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PAYMENT RECOVERED, FOUNDING / BETA / COMPLIMENTARY DATES, FORMER SILVER (1.0.56)
+//
+//   - invoice.paid                   → remove "Silver: Payment Failed" so the dunning
+//                                      workflow stops, and clear the retry fields.
+//   - Lapsed / cancelled / new plan  → remove "Silver: Payment Failed" as well.
+//   - Silver plan at the founding price → add "Silver: Founding".
+//   - Tag "Silver: Founding" / "Silver: Beta" / "Silver: Complimentary" applied →
+//     write founding-lock-end-date (+2 years), beta-end-date (+6 months) or
+//     complimentary-end-date (+12 months), unless the field already has a value.
+//   - hbl_listing_downgraded_to_bronze (60 days after expiry) → "Bronze: Former Silver".
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The listing's author when that is a real (non-administrator) account, else 0,
+ * so a team-added listing resolves through its own business email instead.
+ */
+function hbl_crm_bridge_owner_user_id( int $listing_id ): int {
+	$author = get_userdata( (int) get_post_field( 'post_author', $listing_id ) );
+	return ( $author && ! user_can( $author, 'manage_options' ) ) ? (int) $author->ID : 0;
+}
+
+/**
+ * True when the contact currently carries the named tag.
+ *
+ * @param \DoubleScale\Modules\Contacts\Models\ContactModel $contact
+ */
+function hbl_crm_bridge_contact_has_tag( $contact, string $tag_name ): bool {
+	try {
+		return in_array( $tag_name, $contact->tags()->pluck( 'name' )->all(), true );
+	} catch ( \Throwable $e ) {
+		return false;
+	}
+}
+
+/**
+ * Listing ID behind a Stripe subscription ID (0 when it cannot be resolved).
+ */
+function hbl_crm_bridge_listing_id_from_subscription( string $subscription_id ): int {
+	if ( ! $subscription_id || ! function_exists( 'directorist_user_package_repository' ) ) {
+		return 0;
+	}
+	try {
+		$package = directorist_user_package_repository()->get_by_subscription_id( $subscription_id );
+		if ( ! $package || empty( $package->last_order_id ) ) {
+			return 0;
+		}
+		return hbl_crm_bridge_listing_id_from_order( (int) $package->last_order_id );
+	} catch ( \Throwable $e ) {
+		return 0;
+	}
+}
+
+/**
+ * A Stripe invoice was paid. If the owner was in the failed-payment (dunning)
+ * state, this is the retry that worked: remove the tag so the emails stop.
+ *
+ * @param array $invoice Raw Stripe invoice object from the webhook payload.
+ */
+function hbl_crm_bridge_handle_invoice_paid( array $invoice ): void {
+	$subscription_id = (string) ( $invoice['subscription'] ?? ( $invoice['parent']['subscription_details']['subscription'] ?? '' ) );
+	$listing_id      = hbl_crm_bridge_listing_id_from_subscription( $subscription_id );
+	if ( $listing_id ) {
+		hbl_crm_bridge_clear_payment_failed( $listing_id, 'recovered' );
+	}
+}
+
+/**
+ * Removes "Silver: Payment Failed" (and, when the payment recovered, clears the
+ * retry fields). No-op when the contact does not have the tag.
+ *
+ * @param string $why recovered | ended | started
+ */
+function hbl_crm_bridge_clear_payment_failed( int $listing_id, string $why ): void {
+	$contact = hbl_crm_bridge_get_contact_for_listing( $listing_id, hbl_crm_bridge_owner_user_id( $listing_id ) );
+	if ( ! $contact || ! hbl_crm_bridge_contact_has_tag( $contact, 'Silver: Payment Failed' ) ) {
+		return;
+	}
+	try {
+		hbl_crm_bridge_doublescale_switch_workflow_tags( $contact, 'Silver: Payment Failed', '' );
+		if ( 'recovered' === $why ) {
+			hbl_crm_bridge_set_custom_field( $contact, 'subscription-status', 'Active' );
+			hbl_crm_bridge_set_custom_field( $contact, 'payment-failed-attempts', '' );
+			hbl_crm_bridge_set_custom_field( $contact, 'payment-retry-date', '' );
+			hbl_crm_bridge_log_activity( $contact, 'Renewal payment recovered', 'A payment retry succeeded. The failed-payment tag was removed.' );
+		}
+		hbl_crm_bridge_update_listing_automation_tags( $listing_id, $contact );
+	} catch ( \Throwable $e ) {
+		error_log( '[HBL CRM Bridge] Could not clear Payment Failed for listing ' . $listing_id . ': ' . $e->getMessage() );
+	}
+}
+
+/**
+ * A Silver plan was just paid: if it is the founding-price plan, tag the owner
+ * "Silver: Founding". The lock end date is written by the tag-applied hook.
+ *
+ * The founding plan is the recurring Silver plan priced at $180 or less. Use the
+ * filter hbl_crm_bridge_is_founding_plan to change the rule (for example to match
+ * a plan ID once the $240 plan exists).
+ *
+ * @param mixed $plan_id
+ */
+function hbl_crm_bridge_maybe_tag_founding( int $listing_id, $plan_id, string $plan_tier ): void {
+	$title = $plan_id ? strtolower( (string) get_the_title( (int) $plan_id ) ) : '';
+	$price = $plan_id ? (float) get_post_meta( (int) $plan_id, 'fm_price', true ) : 0.0;
+	$is_silver  = false !== strpos( $title, 'silver' ) || 'silver' === strtolower( $plan_tier );
+	$is_founding = $is_silver && $price > 0 && $price <= 180;
+	$is_founding = (bool) apply_filters( 'hbl_crm_bridge_is_founding_plan', $is_founding, $listing_id, $plan_id );
+	if ( ! $is_founding ) {
+		return;
+	}
+	$contact = hbl_crm_bridge_get_contact_for_listing( $listing_id, hbl_crm_bridge_owner_user_id( $listing_id ) );
+	if ( ! $contact ) {
+		return;
+	}
+	try {
+		$tag = \DoubleScale\Modules\Contacts\Models\TagModel::getOrCreate( 'Silver: Founding' );
+		if ( $tag ) {
+			$contact->add_tags( [ $tag->id ] );
+		}
+	} catch ( \Throwable $e ) {
+		error_log( '[HBL CRM Bridge] Could not tag Silver: Founding for listing ' . $listing_id . ': ' . $e->getMessage() );
+	}
+}
+
+/**
+ * When Silver: Founding / Beta / Complimentary is applied, write the matching
+ * end date (only if the field is still empty, so a hand-set date is kept).
+ *
+ * @param \DoubleScale\Modules\Contacts\Models\ContactModel $contact
+ * @param array                                             $tag_ids Tag IDs just added.
+ */
+function hbl_crm_bridge_on_tags_applied_dates( $contact, $tag_ids = [] ): void {
+	if ( ! $contact || empty( $tag_ids ) || ! class_exists( \DoubleScale\Pro\Modules\CustomFields\Models\CustomFieldModel::class ) ) {
+		return;
+	}
+	$rules = [
+		'Silver: Founding'      => [ 'founding-lock-end-date', '+2 years' ],
+		'Silver: Beta'          => [ 'beta-end-date', '+6 months' ],
+		'Silver: Complimentary' => [ 'complimentary-end-date', '+12 months' ],
+	];
+	try {
+		$names = \DoubleScale\Modules\Contacts\Models\TagModel::whereIn( 'id', array_map( 'intval', (array) $tag_ids ) )->pluck( 'name' )->all();
+		foreach ( $rules as $name => $rule ) {
+			if ( ! in_array( $name, $names, true ) ) {
+				continue;
+			}
+			$field_id = \DoubleScale\Pro\Modules\CustomFields\Models\CustomFieldModel::get_id( $rule[0] );
+			if ( ! $field_id || (string) $contact->get_custom_field( $field_id ) !== '' ) {
+				continue;
+			}
+			hbl_crm_bridge_set_custom_field( $contact, $rule[0], wp_date( 'j F Y', strtotime( $rule[1] ) ) );
+		}
+	} catch ( \Throwable $e ) {
+		// Non-fatal: a missing date must never break tagging.
+	}
+}
+
+/**
+ * The expiry plugin moved an expired Silver/Gold listing to Bronze (60 days after
+ * expiry). Mark the owner "Bronze: Former Silver": they get B-Refresh only, and
+ * never Bronze: Claimed again (which would restart the claimed series).
+ *
+ * @param int $listing_id
+ */
+function hbl_crm_bridge_on_downgraded_to_bronze( $listing_id = 0, $original_plan_id = 0, $bronze_plan_id = 0 ): void {
+	$listing_id = (int) $listing_id;
+	if ( ! $listing_id ) {
+		return;
+	}
+	$contact = hbl_crm_bridge_get_contact_for_listing( $listing_id, hbl_crm_bridge_owner_user_id( $listing_id ) );
+	if ( ! $contact ) {
+		return;
+	}
+	try {
+		$tag = \DoubleScale\Modules\Contacts\Models\TagModel::getOrCreate( 'Bronze: Former Silver' );
+		if ( $tag ) {
+			$contact->add_tags( [ $tag->id ] );
+		}
+	} catch ( \Throwable $e ) {
+		error_log( '[HBL CRM Bridge] Could not tag Former Silver for listing ' . $listing_id . ': ' . $e->getMessage() );
+	}
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -908,9 +1101,49 @@ function hbl_crm_bridge_doublescale_sync( string $event, int $listing_id, int $u
 
 	$debug = ! empty( $settings['doublescale_debug_log'] );
 
-	$post  = get_post( $listing_id );
-	// Use the explicitly supplied user ID (e.g. the claimer), falling back to the listing's post_author.
-	$owner = get_userdata( $user_id ?: ( $post ? (int) $post->post_author : 0 ) );
+	// An event that is not ticked in the settings must not touch the CRM either.
+	// (Before 1.0.56 only the outgoing webhook honoured this, so a tag mapped to
+	// an unticked event such as Listing Published was still applied.)
+	if ( ! empty( $settings['enabled_events'] ) && ! in_array( $event, $settings['enabled_events'], true ) ) {
+		return;
+	}
+
+	$post = get_post( $listing_id );
+
+	// Listing Published / Inserted: tell a listing the team added (author is an
+	// administrator) from one the business owner submitted themselves.
+	//  - Team-added: the contact is the business email in the listing (_email),
+	//    never the administrator who created it. No email on the listing = skipped.
+	//  - Self-submitted: the owner is the author, so they are Bronze: Claimed.
+	//    Nothing is sent at the draft stage (Inserted); the tag follows on Published.
+	$self_submitted = false;
+	$team_contact   = null;
+	if ( $post && ! $user_id && in_array( $event, [ 'listing_published', 'listing_inserted' ], true ) ) {
+		$author         = get_userdata( (int) $post->post_author );
+		$self_submitted = $author && ! user_can( $author, 'manage_options' );
+		if ( $self_submitted && 'listing_inserted' === $event ) {
+			if ( $debug ) {
+				hbl_crm_bridge_ds_log( sprintf( '[%s #%d] Skipped — self-submitted draft, tagged when published.', $event, $listing_id ) );
+			}
+			return;
+		}
+		if ( ! $self_submitted ) {
+			$team_contact = hbl_crm_bridge_resolve_listing_contact( $listing_id );
+			if ( ! $team_contact ) {
+				if ( $debug ) {
+					hbl_crm_bridge_ds_log( sprintf( '[%s #%d] Skipped — team-added listing has no business email.', $event, $listing_id ) );
+				}
+				return;
+			}
+		}
+	}
+
+	if ( $team_contact ) {
+		$owner = (object) [ 'user_email' => $team_contact['email'], 'first_name' => '', 'last_name' => '' ];
+	} else {
+		// Use the explicitly supplied user ID (e.g. the claimer), falling back to the listing's post_author.
+		$owner = get_userdata( $user_id ?: ( $post ? (int) $post->post_author : 0 ) );
+	}
 
 	if ( ! $owner || ! is_email( $owner->user_email ) ) {
 		if ( $debug ) {
@@ -976,6 +1209,9 @@ function hbl_crm_bridge_doublescale_sync( string $event, int $listing_id, int $u
 
 		// Apply the per-event tag, if one is configured.
 		$tag_name = trim( $settings['doublescale_tags'][ $event ] ?? '' );
+		if ( $self_submitted && 'listing_published' === $event ) {
+			$tag_name = (string) apply_filters( 'hbl_crm_bridge_self_submitted_tag', 'Bronze: Claimed', $listing_id );
+		}
 		if ( $tag_name ) {
 			$tag = \DoubleScale\Modules\Contacts\Models\TagModel::getOrCreate( $tag_name );
 			if ( $tag ) {
@@ -1226,6 +1462,10 @@ function hbl_crm_bridge_field_definitions(): array {
 		'payment-retry-date'       => [ 'name' => 'Payment Retry Date', 'type' => 'text' ],
 		'cancellation-reason'      => [ 'name' => 'Cancellation Reason', 'type' => 'text' ],
 		'subscription-ended-date'  => [ 'name' => 'Subscription Ended Date', 'type' => 'text' ],
+		// Date fields for the founding / beta / complimentary workflows (written when the tag is applied).
+		'founding-lock-end-date'   => [ 'name' => 'Founding Lock End Date', 'type' => 'text' ],
+		'beta-end-date'            => [ 'name' => 'Beta End Date', 'type' => 'text' ],
+		'complimentary-end-date'   => [ 'name' => 'Complimentary End Date', 'type' => 'text' ],
 	];
 }
 
