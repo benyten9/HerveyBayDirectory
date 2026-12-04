@@ -18,11 +18,14 @@ class Purge
 	//host/CF already sent on this request (before redirect). flush() skips or diffs them
 	private static $edge_done = false;
 	private static $edge_urls = array();
+	//Cloudflare accepted a purge on this request. the warmer waits for an edge miss only then
+	private static $edge_purged = false;
 	//manual clear_url() target — flush() fires clear_url_after after disk delete (not for content-edit purges)
 	private static $cleared_url = '';
 
 	//content edits purge the changed url and the archives that list it.
-	//active theme switch is the one site-chrome case we clear everything for (menus/widgets/updates stay manual)
+	//full clear for an active theme switch, and for Elementor deleting external CSS files.
+	//menus, widgets, and other updates stay manual
 	public static function init()
 	{
 		add_action('pre_post_update', array(__CLASS__, 'remember'));
@@ -35,6 +38,7 @@ class Purge
 		add_action('transition_comment_status', array(__CLASS__, 'on_comment_status'), 10, 3);
 		add_action('edit_comment', array(__CLASS__, 'on_comment_edit'));
 		add_action('switch_theme', array(__CLASS__, 'clear'));
+		add_action('elementor/core/files/clear_cache', array(__CLASS__, 'on_elementor_clear_cache'));
 		add_action('perfmatters_cache_expire', array(__CLASS__, 'expire'));
 		add_action('init', array(__CLASS__, 'schedule_expire'), 30);
 
@@ -295,13 +299,12 @@ class Purge
 		}
 	}
 
-	//manual clear from the settings screen or the admin bar
+	//admin-post fallback for a full clear. the settings toolbar uses ajax_clear()
 	public static function handle_clear()
 	{
 		self::authorize_admin_post('perfmatters_cache_clear');
 
 		self::clear();
-		set_transient('perfmatters_cache_cleared', 1, MINUTE_IN_SECONDS);
 
 		self::redirect_after_admin_post();
 	}
@@ -358,7 +361,7 @@ class Purge
 		));
 	}
 
-	//toast / admin notice after a full clear — match what this request could actually wipe
+	//toast after a full clear — match what this request could actually wipe
 	//$warmer_started null = detect from warmer state after flush (toggle on with an empty queue must not claim a start)
 	public static function cleared_message($warmer_started = null)
 	{
@@ -389,7 +392,7 @@ class Purge
 	//delete one url and warm it again. other cached pages stay
 	public static function clear_url($url)
 	{
-		if(Warmer::is_request() || self::$full) {
+		if(Warmer::is_fetch() || self::$full) {
 			return false;
 		}
 
@@ -411,7 +414,11 @@ class Purge
 
 		//host + CF once on this response (before admin redirect). flush() diffs filter-added urls
 		HostPurge::clear_urls($urls);
-		Cloudflare::purge_urls($urls);
+
+		if(Cloudflare::purge_urls($urls)) {
+			self::$edge_purged = true;
+		}
+
 		self::$edge_urls = array_merge(self::$edge_urls, $urls);
 		self::$cleared_url = $url;
 		self::partial($urls, $urls, array(), array());
@@ -419,10 +426,32 @@ class Purge
 		return true;
 	}
 
+	//Elementor deletes uploads/elementor/css before this fires. cached HTML still links to those files when the print method is external.
+	//internal CSS lives in the HTML, so a file clear leaves the page cache valid.
+	public static function on_elementor_clear_cache()
+	{
+		if(get_option('elementor_css_print_method') === 'internal') {
+			return;
+		}
+
+		self::clear();
+	}
+
+	//this request already queued a full clear. flush() starts the warmer on shutdown.
+	public static function full_pending()
+	{
+		return self::$full;
+	}
+
 	public static function clear()
 	{
 		//this request is building a page for the queue. clearing here would restart it forever
-		if(Warmer::is_request()) {
+		if(Warmer::is_fetch()) {
+			return;
+		}
+
+		//page-config write and the settings save both clear for one mobile or cookie change
+		if(self::$full) {
 			return;
 		}
 
@@ -433,7 +462,9 @@ class Purge
 		//host purge headers must be sent on this response, so the host clear cannot wait for shutdown
 		HostPurge::clear();
 		//CF once here too — flush() will not call them again
-		Cloudflare::purge_everything();
+		if(Cloudflare::purge_everything()) {
+			self::$edge_purged = true;
+		}
 		self::$edge_done = true;
 		self::schedule();
 	}
@@ -441,7 +472,7 @@ class Purge
 	//run once, after every save_post and set_object_terms in this request have been seen
 	public static function flush()
 	{
-		if(Warmer::is_request()) {
+		if(Warmer::is_fetch()) {
 			return;
 		}
 
@@ -452,6 +483,7 @@ class Purge
 		$forget = self::$forget;
 		$edge_done = self::$edge_done;
 		$edge_urls = self::$edge_urls;
+		$edge_purged = self::$edge_purged;
 		$cleared_url = self::$cleared_url;
 		self::$scheduled = false;
 		self::$full = false;
@@ -461,6 +493,7 @@ class Purge
 		self::$forget = array();
 		self::$edge_done = false;
 		self::$edge_urls = array();
+		self::$edge_purged = false;
 		self::$cleared_url = '';
 
 		if($full) {
@@ -468,7 +501,10 @@ class Purge
 
 			if(!$edge_done) {
 				HostPurge::clear();
-				Cloudflare::purge_everything();
+
+				if(Cloudflare::purge_everything()) {
+					$edge_purged = true;
+				}
 			}
 
 			do_action('perfmatters_cache_clear_after');
@@ -478,7 +514,7 @@ class Purge
 				Queue::mark_pending();
 			}
 
-			Warmer::start();
+			Warmer::start(null, array(), array(), $edge_purged);
 			return;
 		}
 
@@ -509,7 +545,10 @@ class Purge
 
 		if(!empty($pending)) {
 			HostPurge::clear_urls($pending);
-			Cloudflare::purge_urls($pending);
+
+			if(Cloudflare::purge_urls($pending)) {
+				$edge_purged = true;
+			}
 		}
 
 		if($batch) {
@@ -519,7 +558,7 @@ class Purge
 			do_action('perfmatters_cache_clear_url_after', $cleared_url);
 		}
 
-		Warmer::start(array_merge($warm, $added), $forget, $extra);
+		Warmer::start(array_merge($warm, $added), $forget, $extra, $edge_purged);
 	}
 
 	//home, the post, its terms, author, and post type archive. dates are warmed but kept off the progress total
@@ -616,7 +655,7 @@ class Purge
 
 	private static function partial($delete, $warm, $extra, $forget)
 	{
-		if(Warmer::is_request() || self::$full) {
+		if(Warmer::is_fetch() || self::$full) {
 			return;
 		}
 

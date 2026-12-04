@@ -211,11 +211,23 @@ class CLI {
 		}
 
 		//unpack and update
-		$settings = (array) json_decode(file_get_contents($args[0]), true);
-		if(isset($settings['perfmatters_options'])) {
+		$settings = json_decode(file_get_contents($args[0]), true);
+
+		if(json_last_error() !== JSON_ERROR_NONE || !is_array($settings)) {
+			WP_CLI::error(__('Invalid JSON file.', 'perfmatters'));
+		}
+
+		$has_options = isset($settings['perfmatters_options']) && is_array($settings['perfmatters_options']);
+		$has_tools = isset($settings['perfmatters_tools']) && is_array($settings['perfmatters_tools']);
+
+		if(!$has_options && !$has_tools) {
+			WP_CLI::error(__('Please use a valid Perfmatters settings file.', 'perfmatters'));
+		}
+
+		if($has_options) {
 			update_option('perfmatters_options', perfmatters_sanitize_options($settings['perfmatters_options']));
 		}
-		if(isset($settings['perfmatters_tools'])) {
+		if($has_tools) {
 			update_option('perfmatters_tools', $settings['perfmatters_tools']);
 		}
 

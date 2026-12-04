@@ -46,6 +46,11 @@ class Storage
 			Cloudflare::send_edge_headers($bless);
 		}
 
+		//disk HIT sends this from the drop-in. the miss is the response a host cache stores.
+		if($bless) {
+			Config::send_vary_header();
+		}
+
 		return $html;
 	}
 
@@ -60,11 +65,15 @@ class Storage
 		self::bust_disk_stats();
 	}
 
-	//remove the site page/ tree and drop-in bootstrap files
-	public static function delete_all()
+	//remove the site page/ tree. shared runtime stays while another multisite still serves pages.
+	public static function delete_all($shared = true)
 	{
 		self::delete_tree(Config::cache_dir());
-		self::delete_bootstrap_files();
+
+		if($shared || !Config::other_sites_page_enabled()) {
+			self::delete_bootstrap_files();
+		}
+
 		self::bust_disk_stats();
 	}
 
@@ -198,7 +207,10 @@ class Storage
 			return '';
 		}
 
-		if(strtolower($host) !== Config::site_host()) {
+		$host = strtolower($host);
+		$home = Config::home_path();
+
+		if($host !== Config::site_host()) {
 			return '';
 		}
 
@@ -206,15 +218,16 @@ class Storage
 			$path = '/';
 		}
 
-		return perfmatters_cache_strip_home_path($path, Config::home_path());
+		return perfmatters_cache_strip_home_path($path, $home);
 	}
 
-	//page-config.php + runtime.php live beside host folders, not inside page/
+	//this site's page-config + shared runtime
 	private static function delete_bootstrap_files()
 	{
 		$bootstrap = Config::bootstrap_dir();
 		$files = array(
-			$bootstrap . '/page-config.php',
+			Config::config_file(),
+			$bootstrap . '/page-config.php', // deprecated: pre-2.7.2 shared location
 			$bootstrap . '/runtime.php'
 		);
 
@@ -253,7 +266,7 @@ class Storage
 		self::bust_disk_stats();
 	}
 
-	//disk write gate — active drop-in already implies disk_enabled (no host / multisite)
+	//disk write gate — active drop-in already implies disk_enabled
 	private static function can_store($html, $config = null)
 	{
 		if(!Dropin::is_active()) {

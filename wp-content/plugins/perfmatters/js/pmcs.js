@@ -48,7 +48,10 @@ jQuery(function($) {
   	});
 
   	//load method change
-	$("#pmcs-method").on('change', pmcsUpdateLoadBehavior);
+	//do not pass the handler directly: jQuery sends the event object as the first argument
+	$("#pmcs-method").on('change', function() {
+		pmcsUpdateLoadBehavior();
+	});
 
 	//location change
 	$("#pmcs-location").on('change', pmcsUpdateVisibleFields);
@@ -124,9 +127,10 @@ jQuery(function($) {
 	}
 
 	//update load behavior options for selected code type
-	function pmcsUpdateLoadBehavior(pmcsCodeType = null) {
+	function pmcsUpdateLoadBehavior(pmcsCodeType) {
 
-		if(!pmcsCodeType) {
+		//only a code type string is valid; ignore event objects and other non-strings
+		if(typeof pmcsCodeType !== 'string' || !pmcsCodeType) {
 			pmcsCodeType = $("#pmcs-snippet").attr("data-code-type");
 		}
 

@@ -2,7 +2,7 @@
 # This file is distributed under the same license as the DoubleScale plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: DoubleScale 1.11.1\n"
+"Project-Id-Version: DoubleScale 1.11.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/doublescale/\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18572,6 +18572,9 @@ msgstr ""
 msgid "No contract types yet"
 msgstr ""
 
+msgid "No country found."
+msgstr ""
+
 msgid "No courses have been registered for this contact yet. Course activity will appear here once enrollment begins."
 msgstr ""
 
@@ -24249,6 +24252,9 @@ msgstr ""
 msgid "Search contract type…"
 msgstr ""
 
+msgid "Search country or code…"
+msgstr ""
+
 msgid "Search Events"
 msgstr ""
 
@@ -26311,6 +26317,18 @@ msgid "Sort by"
 msgstr ""
 
 msgid "Sort by field. activity_date sorts by the actual event time."
+msgstr ""
+
+msgid "Sort by when a message was opened or clicked"
+msgstr ""
+
+msgid "Sort by when it was clicked"
+msgstr ""
+
+msgid "Sort by when it was opened"
+msgstr ""
+
+msgid "Sort direction"
 msgstr ""
 
 msgid "Sort direction."
@@ -30504,6 +30522,9 @@ msgid "Unsubscribed from list: %s"
 msgstr ""
 
 msgid "Unsubscribed from some lists. Only subscribed lists receive emails."
+msgstr ""
+
+msgid "Unsubscribed from this campaign %s"
 msgstr ""
 
 msgid "Unsubscribe form u2192 remove tags"

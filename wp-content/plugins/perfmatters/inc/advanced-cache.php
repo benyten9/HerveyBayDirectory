@@ -7,6 +7,11 @@ if(!defined('ABSPATH') || !defined('WPINC')) {
 	exit;
 }
 
+//wp-config / MU define — filters are not available this early
+if(defined('PERFMATTERS_DISABLE_CACHE') && PERFMATTERS_DISABLE_CACHE) {
+	return;
+}
+
 //warmer loopback is http://127.0.0.1 (Host + this header). Without HTTPS on, is_ssl() is false and
 //set_url_scheme rewrites enqueued assets to http:// in the HTML we store.
 if(isset($_GET['perfmatters_warmer']) && isset($_SERVER['HTTP_X_PERFMATTERS_WARMER_HTTPS']) && (string) $_SERVER['HTTP_X_PERFMATTERS_WARMER_HTTPS'] === '1') {
@@ -67,25 +72,25 @@ if(!$perfmatters_cache_force) {
 
 unset($perfmatters_cache_force);
 
-//bootstrap lives next to host folders (same parent as minify/css). HTML is under {host}/page/.
+//bootstrap lives next to host folders (same parent as minify/css). HTML + page-config are under {host}/.
 //Dropin replaces the default path with Config::bootstrap_dir() (honors perfmatters_cache_path).
 $perfmatters_cache_bootstrap = WP_CONTENT_DIR . '/cache/perfmatters'; // PERFMATTERS_CACHE_BOOTSTRAP
-$config_file = $perfmatters_cache_bootstrap . '/page-config.php';
 $runtime_file = $perfmatters_cache_bootstrap . '/runtime.php';
 
-if(!is_file($config_file) || !is_file($runtime_file)) {
-	return;
-}
-
-$config = include $config_file;
-
-if(!is_array($config) || empty($config['page'])) {
+if(!is_file($runtime_file)) {
 	return;
 }
 
 require_once $runtime_file;
 
-if(!function_exists('perfmatters_cache_should_serve') || !function_exists('perfmatters_cache_response_file')) {
+if(!function_exists('perfmatters_cache_load_config') || !function_exists('perfmatters_cache_should_serve') || !function_exists('perfmatters_cache_response_file')) {
+	return;
+}
+
+//per-site page-config under {host}{/path}/
+$config = perfmatters_cache_load_config($perfmatters_cache_bootstrap);
+
+if(!is_array($config) || empty($config['page'])) {
 	return;
 }
 

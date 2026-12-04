@@ -13,6 +13,10 @@ class Config
 		add_action('update_option_perfmatters_options', array(__CLASS__, 'options_updated'), 10, 2);
 		//drop-in / htaccess read trailing_slash from page-config — refresh when permalinks change
 		add_action('permalink_structure_changed', array(__CLASS__, 'permalink_structure_changed'));
+		//a new subdirectory site has no page-config yet. the root file must stop matching its path.
+		add_action('wp_insert_site', array(__CLASS__, 'site_inserted'));
+		add_action('wp_update_site', array(__CLASS__, 'site_updated'), 10, 2);
+		add_action('wp_delete_site', array(__CLASS__, 'site_deleted'));
 	}
 
 	//Settings → Permalinks: rewrite page-config + slash redirect rules when disk cache is on
@@ -123,7 +127,26 @@ class Config
 		return 'max-age=' . (int) $ttl . ', must-revalidate';
 	}
 
-	//shared root next to host folders: page-config.php + runtime.php for the drop-in
+	//same value advanced-cache.php sends on a disk HIT. the first render is what a shared cache stores.
+	public static function vary_header()
+	{
+		if(!empty(\Perfmatters\Config::$options['cache']['page_mobile'])) {
+			return 'Accept-Encoding, User-Agent, Sec-CH-UA-Mobile';
+		}
+
+		return 'Accept-Encoding';
+	}
+
+	public static function send_vary_header()
+	{
+		if(headers_sent()) {
+			return;
+		}
+
+		header('Vary: ' . self::vary_header(), true);
+	}
+
+	//shared root next to host folders: runtime.php for the drop-in (page-config lives per site)
 	//parent of every PERFMATTERS_CACHE_DIR site folder (wp-content/cache/perfmatters)
 	public static function bootstrap_dir()
 	{
@@ -136,25 +159,23 @@ class Config
 		return rtrim(WP_CONTENT_DIR . '/' . $path . '/perfmatters', '/\\');
 	}
 
-	//same host+path segment PERFMATTERS_CACHE_DIR uses (get_site_url). may contain slashes (/blog)
-	public static function site_cache_segment()
+	//host(+path) folder that holds page-config, page/, minify/, css/, …
+	public static function site_dir()
 	{
-		$parsed = wp_parse_url(get_site_url());
-		$host = (isset($parsed['host']) ? $parsed['host'] : '') . (isset($parsed['path']) ? $parsed['path'] : '');
-
-		return is_string($host) ? $host : '';
+		return dirname(self::cache_dir());
 	}
 
 	//html files only — sibling of minify/css/fonts
 	public static function cache_dir()
 	{
-		//prefer the main plugin constant when plugins have loaded (subdir-safe: constant already includes host+path)
-		if(defined('PERFMATTERS_CACHE_DIR')) {
+		//the constant is the site that booted this request. switch_to_blog (Apply Defaults)
+		//must follow the current site or the subsite's config lands in the first site's folder.
+		if(defined('PERFMATTERS_CACHE_DIR') && !(function_exists('ms_is_switched') && ms_is_switched())) {
 			$dir = rtrim(PERFMATTERS_CACHE_DIR, '/\\') . '/page';
 		}
 		else {
-			$segment = self::site_cache_segment();
-			$dir = self::bootstrap_dir() . ($segment !== '' ? '/' . $segment : '') . '/page';
+			$folder = \Perfmatters\Config::cache_folder();
+			$dir = self::bootstrap_dir() . ($folder !== '' ? '/' . $folder : '') . '/page';
 		}
 
 		return rtrim((string) apply_filters('perfmatters_cache_dir', $dir), '/\\');
@@ -462,6 +483,8 @@ class Config
 			'cache_dir' => self::cache_dir(),
 			'host' => self::site_host(),
 			'home_path' => self::home_path(),
+			//other sites on this host. empty home_path would otherwise match every URL.
+			'exclude_paths' => self::exclude_paths(),
 			//null = plain permalinks (skip slash gate); bool = pretty permalink slash policy
 			'trailing_slash' => self::uses_trailing_slash(),
 			'excluded' => self::excluded_paths($options),
@@ -474,10 +497,384 @@ class Config
 		);
 	}
 
-	//drop-in bootstrap file (outside the per-site page/ html tree)
+	//subdirectory sites on this host. a root config's empty home_path matches every URL without this list.
+	public static function exclude_paths()
+	{
+		if(!is_multisite() || self::home_path() !== '') {
+			return array();
+		}
+
+		return self::paths_for_host(self::site_host());
+	}
+
+	//host + path segment used for the cache folder (forgemedia.dev/site2, or sub.forgemedia.dev)
+	private static function site_segment($site)
+	{
+		if(!($site instanceof \WP_Site)) {
+			return '';
+		}
+
+		$path = isset($site->path) ? untrailingslashit((string) $site->path) : '';
+
+		if($path === '/') {
+			$path = '';
+		}
+
+		$domain = self::normalize_host(isset($site->domain) ? $site->domain : '');
+
+		if($domain === '') {
+			return '';
+		}
+
+		return $domain . $path;
+	}
+
+	//drop the site's page-config and HTML. leaves sibling sites under the same host.
+	private static function forget_site_config($site)
+	{
+		$segment = self::site_segment($site);
+
+		if($segment === '') {
+			return;
+		}
+
+		$base = self::bootstrap_dir() . '/' . $segment;
+		$file = $base . '/page-config.php';
+
+		if(is_file($file)) {
+			@unlink($file);
+		}
+
+		self::delete_path($base . '/page');
+
+		if(is_dir($base) && self::directory_is_empty($base)) {
+			@rmdir($base);
+		}
+	}
+
+	//domain or path edit: keep the HTML by moving page/ and rewriting host, home path, and cache dir
+	private static function move_site_config($from, $to, $site)
+	{
+		$bootstrap = self::bootstrap_dir();
+		$old_base = $bootstrap . '/' . $from;
+		$new_base = $bootstrap . '/' . $to;
+		$old_file = $old_base . '/page-config.php';
+
+		if(!is_file($old_file)) {
+			self::ensure_disabled_config($site);
+			return;
+		}
+
+		if((!is_dir($new_base) && !wp_mkdir_p($new_base))) {
+			return;
+		}
+
+		$loaded = self::read_file_array($old_file);
+		$path = isset($site->path) ? untrailingslashit((string) $site->path) : '';
+
+		if($path === '/') {
+			$path = '';
+		}
+
+		$old_page = $old_base . '/page';
+		$new_page = $new_base . '/page';
+
+		if(is_dir($old_page) && !file_exists($new_page)) {
+			@rename($old_page, $new_page);
+		}
+
+		if(!is_dir($new_page)) {
+			wp_mkdir_p($new_page);
+		}
+
+		$loaded['host'] = self::normalize_host(isset($site->domain) ? $site->domain : '');
+		$loaded['home_path'] = $path;
+		$loaded['cache_dir'] = $new_page;
+		$contents = "<?php\nif(!defined('ABSPATH')) {\n\texit;\n}\n\nreturn " . var_export($loaded, true) . ";\n";
+		self::put($new_base . '/page-config.php', $contents);
+
+		if($old_file !== $new_base . '/page-config.php' && is_file($old_file)) {
+			@unlink($old_file);
+		}
+
+		if(is_dir($old_base) && self::directory_is_empty($old_base)) {
+			@rmdir($old_base);
+		}
+	}
+
+	private static function directory_is_empty($dir)
+	{
+		if(!is_dir($dir)) {
+			return false;
+		}
+
+		$items = scandir($dir);
+
+		return is_array($items) && count($items) <= 2;
+	}
+
+	private static function delete_path($path)
+	{
+		if(is_link($path) || is_file($path)) {
+			@unlink($path);
+			return;
+		}
+
+		if(!is_dir($path)) {
+			return;
+		}
+
+		$items = scandir($path);
+
+		if(!is_array($items)) {
+			return;
+		}
+
+		foreach($items as $item) {
+			if($item === '.' || $item === '..') {
+				continue;
+			}
+
+			self::delete_path($path . '/' . $item);
+		}
+
+		@rmdir($path);
+	}
+
+	//a site that has never saved cache still owns its path, so the root config cannot serve it
+	public static function ensure_disabled_config($site)
+	{
+		if(!($site instanceof \WP_Site)) {
+			return;
+		}
+
+		$segment = self::site_segment($site);
+
+		if($segment === '') {
+			return;
+		}
+
+		$path = isset($site->path) ? untrailingslashit((string) $site->path) : '';
+
+		if($path === '/') {
+			$path = '';
+		}
+
+		$domain = self::normalize_host(isset($site->domain) ? $site->domain : '');
+		$file = self::bootstrap_dir() . '/' . $segment . '/page-config.php';
+
+		if(is_file($file)) {
+			return;
+		}
+
+		$dir = self::bootstrap_dir() . '/' . $segment . '/page';
+
+		if((!is_dir(dirname($file)) && !wp_mkdir_p(dirname($file))) || (!is_dir($dir) && !wp_mkdir_p($dir))) {
+			return;
+		}
+
+		$data = array(
+			'page' => false,
+			'host' => $domain,
+			'home_path' => $path,
+			'cache_dir' => $dir,
+			'exclude_paths' => array()
+		);
+		$contents = "<?php\nif(!defined('ABSPATH')) {\n\texit;\n}\n\nreturn " . var_export($data, true) . ";\n";
+		self::put($file, $contents);
+	}
+
+	//rewrite exclude_paths on root page-configs for these hosts. no-op when the list is already current.
+	public static function refresh_exclude_paths($domains = null)
+	{
+		if(!is_multisite()) {
+			return;
+		}
+
+		$bootstrap = self::bootstrap_dir();
+
+		if(!is_dir($bootstrap)) {
+			return;
+		}
+
+		if(!is_array($domains)) {
+			$domains = array();
+		}
+
+		foreach($domains as $domain) {
+			$domain = strtolower((string) $domain);
+
+			if($domain === '' || strpos($domain, '/') !== false || strpos($domain, '\\') !== false) {
+				continue;
+			}
+
+			$file = $bootstrap . '/' . $domain . '/page-config.php';
+
+			if(!is_file($file)) {
+				continue;
+			}
+
+			$loaded = self::read_file_array($file);
+
+			if(!$loaded) {
+				continue;
+			}
+
+			$home = isset($loaded['home_path']) ? (string) $loaded['home_path'] : '';
+
+			if($home !== '' && $home !== '/') {
+				continue;
+			}
+
+			$paths = self::paths_for_host($domain);
+			$current = (isset($loaded['exclude_paths']) && is_array($loaded['exclude_paths'])) ? array_values($loaded['exclude_paths']) : array();
+
+			if($current === $paths) {
+				continue;
+			}
+
+			$loaded['exclude_paths'] = $paths;
+			$contents = "<?php\nif(!defined('ABSPATH')) {\n\texit;\n}\n\nreturn " . var_export($loaded, true) . ";\n";
+			self::put($file, $contents);
+		}
+	}
+
+	public static function site_inserted($new_site)
+	{
+		$domain = ($new_site instanceof \WP_Site) ? $new_site->domain : '';
+		self::refresh_exclude_paths(array($domain));
+		self::ensure_disabled_config($new_site);
+	}
+
+	public static function site_updated($new_site, $old_site)
+	{
+		$domains = array();
+
+		if($new_site instanceof \WP_Site) {
+			$domains[] = $new_site->domain;
+		}
+
+		if($old_site instanceof \WP_Site) {
+			$domains[] = $old_site->domain;
+		}
+
+		if($new_site instanceof \WP_Site && $old_site instanceof \WP_Site) {
+			$from = self::site_segment($old_site);
+			$to = self::site_segment($new_site);
+
+			if($from !== '' && $from !== $to) {
+				self::move_site_config($from, $to, $new_site);
+			}
+		}
+
+		self::refresh_exclude_paths($domains);
+	}
+
+	public static function site_deleted($old_site)
+	{
+		$domain = ($old_site instanceof \WP_Site) ? $old_site->domain : '';
+		//the path belongs to the main site again. a leftover config would force a miss forever.
+		self::forget_site_config($old_site);
+		self::refresh_exclude_paths(array($domain));
+	}
+
+	private static function normalize_host($host)
+	{
+		$host = strtolower(preg_replace('/:\d+$/', '', trim((string) $host, " \t.")));
+
+		if($host === '' || strpos($host, '/') !== false || strpos($host, '\\') !== false || strpos($host, '..') !== false) {
+			return '';
+		}
+
+		return $host;
+	}
+
+	//paths of other sites on $host, longest-stable order. skips the root site.
+	private static function paths_for_host($host)
+	{
+		$host = strtolower((string) $host);
+		$paths = array();
+
+		if($host === '' || !function_exists('get_sites')) {
+			return $paths;
+		}
+
+		foreach(get_sites(array('number' => 0, 'deleted' => 0, 'domain' => $host)) as $site) {
+			$path = isset($site->path) ? untrailingslashit((string) $site->path) : '';
+
+			if($path === '' || $path === '/') {
+				continue;
+			}
+
+			$paths[] = $path;
+		}
+
+		$paths = array_values(array_unique($paths));
+		sort($paths);
+
+		return $paths;
+	}
+
+	//per-site drop-in config (beside page/, minify/, css/ under the host+path segment)
 	public static function config_file()
 	{
-		return self::bootstrap_dir() . '/page-config.php';
+		return self::site_dir() . '/page-config.php';
+	}
+
+	//true when some other site's page-config still has page cache on. save/uninstall only, not the request path.
+	public static function other_sites_page_enabled()
+	{
+		if(!is_multisite()) {
+			return false;
+		}
+
+		return self::page_config_enabled_under(self::bootstrap_dir(), wp_normalize_path(self::config_file()));
+	}
+
+	//walk host/path folders. skip page/, minify/, css/, and fonts/ so a large cache is not scanned.
+	private static function page_config_enabled_under($dir, $except)
+	{
+		if(!is_dir($dir)) {
+			return false;
+		}
+
+		$items = scandir($dir);
+
+		if(!is_array($items)) {
+			return false;
+		}
+
+		foreach($items as $item) {
+			if($item === '.' || $item === '..') {
+				continue;
+			}
+
+			$path = $dir . '/' . $item;
+
+			if(is_dir($path)) {
+				if($item === 'page' || $item === 'minify' || $item === 'css' || $item === 'fonts') {
+					continue;
+				}
+
+				if(self::page_config_enabled_under($path, $except)) {
+					return true;
+				}
+
+				continue;
+			}
+
+			if($item !== 'page-config.php' || wp_normalize_path($path) === $except) {
+				continue;
+			}
+
+			$loaded = include $path;
+
+			if(is_array($loaded) && !empty($loaded['page'])) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	//true when on-disk page-config differs from live to_file_array() (filter/settings bake drift)
@@ -497,9 +894,10 @@ class Config
 	public static function write($options = null)
 	{
 		$bootstrap = self::bootstrap_dir();
+		$site = self::site_dir();
 		$dir = self::cache_dir();
 
-		if((!is_dir($bootstrap) && !wp_mkdir_p($bootstrap)) || (!is_dir($dir) && !wp_mkdir_p($dir))) {
+		if((!is_dir($bootstrap) && !wp_mkdir_p($bootstrap)) || (!is_dir($site) && !wp_mkdir_p($site)) || (!is_dir($dir) && !wp_mkdir_p($dir))) {
 			return false;
 		}
 
@@ -521,7 +919,11 @@ class Config
 
 		$contents = "<?php\nif(!defined('ABSPATH')) {\n\texit;\n}\n\nreturn " . var_export($next, true) . ";\n";
 
-		return self::put($file, $contents);
+		if(!self::put($file, $contents)) {
+			return false;
+		}
+
+		return true;
 	}
 
 	//write a disabled config so a leftover drop-in does not serve files
@@ -584,7 +986,7 @@ class Config
 			$input['warmer_sources'] = array();
 		}
 
-		//host / multisite / foreign drop-in — disk cannot run; clear disk fields on save
+		//host cache or a foreign drop-in — disk cannot run; clear disk fields on save
 		if(!\Perfmatters\Cache::disk_available()) {
 			unset($input['page'], $input['page_mobile'], $input['page_ttl'], $input['query_strings']);
 		}
@@ -606,8 +1008,9 @@ class Config
 		if(!$page_on) {
 			if($page_was_on) {
 				Purge::unschedule_expire();
-				Dropin::uninstall();
-				Storage::delete_all();
+				//false = this site only. another site's page-config keeps the shared drop-in.
+				Dropin::uninstall(false);
+				Storage::delete_all(false);
 
 				if(empty($value['warmer'])) {
 					Warmer::cancel();
@@ -616,7 +1019,7 @@ class Config
 			}
 		}
 		elseif(!\Perfmatters\Cache::disk_enabled($value)) {
-			//host page cache or multisite soft-lock — never install the drop-in
+			//host page cache or another plugin's drop-in — never install ours
 			\Perfmatters\Cache::stand_aside();
 		}
 		else {
@@ -624,8 +1027,9 @@ class Config
 
 			if(is_wp_error($result)) {
 				add_settings_error('perfmatters_cache', $result->get_error_code(), $result->get_error_message(), 'error');
-				self::sync_warmer($old, $value);
+				//rules before the warm, so the first fetch is not racing a rule delete
 				Cloudflare::after_settings_save($old, $value);
+				self::sync_warmer($old, $value);
 				return;
 			}
 
@@ -641,10 +1045,9 @@ class Config
 			}
 		}
 
-		self::sync_warmer($old, $value);
-
-		//edge rules sync after disk/warmer so a failed drop-in still updates Cloudflare status
+		//rules before the warm. Purge::clear() above starts its own warm on shutdown, also after this.
 		Cloudflare::after_settings_save($old, $value);
+		self::sync_warmer($old, $value);
 	}
 
 	//schedule and start/stop the crawler after any settings save
@@ -665,7 +1068,8 @@ class Config
 		$sources_changed = ($old['warmer_sources'] ?? array()) !== ($value['warmer_sources'] ?? array());
 		$mobile_changed = (!empty($old['page_mobile']) !== !empty($value['page_mobile']));
 
-		if(empty($old['warmer']) || $sources_changed || $mobile_changed) {
+		//mobile (and any other rule change) already called Purge::clear(), which starts one warm on shutdown
+		if((empty($old['warmer']) || $sources_changed || $mobile_changed) && !Purge::full_pending()) {
 			Warmer::start();
 		}
 	}

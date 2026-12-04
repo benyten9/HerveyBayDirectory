@@ -42,11 +42,6 @@ class PMCS
     //init
     public static function init()
     {
-        //check for disable constant
-        if(\Perfmatters\Config::$code_disabled) {
-            return;
-        }
-
         //guard against unwanted static asset requests
         if(isset($_SERVER['REQUEST_URI'])) {
             $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);

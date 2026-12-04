@@ -1016,59 +1016,62 @@ function perfmatters_settings() {
         )
     );
 
-    //assets code section
-    add_settings_section('assets_code', '', '__return_false', 'perfmatters_options');
+    //assets code (hidden when PERFMATTERS_DISABLE_CODE / perfmatters_code filter)
+    if(!Perfmatters\Config::$code_disabled) {
 
-    //header code
-    add_settings_field(
-        'header_code', 
-        perfmatters_title(__('Add Header Code', 'perfmatters'), 'assets-header_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
-        'perfmatters_print_input', 
-        'perfmatters_options', 
-        'assets_code', 
-        array(
-            'id' => 'header_code',
-            'section' => 'assets',
-            'input' => 'textarea',
-            'textareatype' => 'codemirror',
-            'tooltip' => __('Code added here will be printed in the head section on every page of your website.', 'perfmatters')
-        )
-    );
+        add_settings_section('assets_code', '', '__return_false', 'perfmatters_options');
 
-    //body code
-    if(function_exists('wp_body_open') && version_compare(get_bloginfo('version'), '5.2' , '>=')) {
-
+        //header code
         add_settings_field(
-            'body_code', 
-            perfmatters_title(__('Add Body Code', 'perfmatters'), 'assets-body_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
+            'header_code', 
+            perfmatters_title(__('Add Header Code', 'perfmatters'), 'assets-header_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
             'perfmatters_print_input', 
             'perfmatters_options', 
             'assets_code', 
             array(
-                'id' => 'body_code',
+                'id' => 'header_code',
                 'section' => 'assets',
                 'input' => 'textarea',
                 'textareatype' => 'codemirror',
-                'tooltip' => __('Code added here will be printed below the opening body tag on every page of your website.', 'perfmatters')
+                'tooltip' => __('Code added here will be printed in the head section on every page of your website.', 'perfmatters')
+            )
+        );
+
+        //body code
+        if(function_exists('wp_body_open') && version_compare(get_bloginfo('version'), '5.2' , '>=')) {
+
+            add_settings_field(
+                'body_code', 
+                perfmatters_title(__('Add Body Code', 'perfmatters'), 'assets-body_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
+                'perfmatters_print_input', 
+                'perfmatters_options', 
+                'assets_code', 
+                array(
+                    'id' => 'body_code',
+                    'section' => 'assets',
+                    'input' => 'textarea',
+                    'textareatype' => 'codemirror',
+                    'tooltip' => __('Code added here will be printed below the opening body tag on every page of your website.', 'perfmatters')
+                )
+            );
+        }
+
+        //footer code
+        add_settings_field(
+            'footer_code', 
+            perfmatters_title(__('Add Footer Code', 'perfmatters'), 'assets-footer_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
+            'perfmatters_print_input', 
+            'perfmatters_options', 
+            'assets_code', 
+            array(
+                'id' => 'footer_code',
+                'section' => 'assets',
+                'input' => 'textarea',
+                'textareatype' => 'codemirror',
+                'tooltip' => __('Code added here will be printed above the closing body tag on every page of your website.', 'perfmatters')
             )
         );
     }
-
-    //footer code
-    add_settings_field(
-        'footer_code', 
-        perfmatters_title(__('Add Footer Code', 'perfmatters'), 'assets-footer_code', 'https://perfmatters.io/docs/wordpress-add-code-to-header-footer/'), 
-        'perfmatters_print_input', 
-        'perfmatters_options', 
-        'assets_code', 
-        array(
-            'id' => 'footer_code',
-            'section' => 'assets',
-            'input' => 'textarea',
-            'textareatype' => 'codemirror',
-            'tooltip' => __('Code added here will be printed above the closing body tag on every page of your website.', 'perfmatters')
-        )
-    );
 
     /* preload section
     /**********************************************************/
@@ -1850,289 +1853,293 @@ function perfmatters_settings() {
         )
     );
 
-    //page cache
-    add_settings_section('cache_page', __('Page Cache', 'perfmatters'), '__return_false', 'perfmatters_options');
+    //page cache (hidden when PERFMATTERS_DISABLE_CACHE / perfmatters_cache filter)
+    if(!Perfmatters\Config::$cache_disabled) {
 
-    if(Perfmatters\Cache::disk_available()) {
+        add_settings_section('cache_page', __('Page Cache', 'perfmatters'), '__return_false', 'perfmatters_options');
 
-        //enable page cache
+        if(Perfmatters\Cache::disk_available()) {
+
+            //enable page cache
+            add_settings_field(
+                'page',
+                perfmatters_title(__('Enable Page Cache', 'perfmatters'), 'cache-page', 'https://perfmatters.io/docs/page-cache/#enable'),
+                'perfmatters_print_input',
+                'perfmatters_options',
+                'cache_page',
+                array(
+                    'section' => 'cache',
+                    'id' => 'page',
+                    'class' => 'perfmatters-input-controller',
+                    'tooltip' => __('Cache public pages as static HTML and serve them to visitors.', 'perfmatters')
+                )
+            );
+
+            //cache expires
+            add_settings_field(
+                'page_ttl',
+                perfmatters_title(__('Cache Expires', 'perfmatters'), 'cache-page_ttl', 'https://perfmatters.io/docs/page-cache/#expires'),
+                'perfmatters_print_input',
+                'perfmatters_options',
+                'cache_page',
+                array(
+                    'section' => 'cache',
+                    'id' => 'page_ttl',
+                    'input' => 'select',
+                    'options' => Perfmatters\Cache\Config::cache_ttl_choices(),
+                    'class' => 'cache-page ' . (empty($perfmatters_options['cache']['page']) ? ' hidden' : ''),
+                    'tooltip' => __('Choose how long cached HTML is kept before it is deleted.', 'perfmatters')
+                )
+            );
+
+            //separate mobile cache
+            add_settings_field(
+                'page_mobile',
+                perfmatters_title(__('Separate Mobile', 'perfmatters'), 'cache-page_mobile', 'https://perfmatters.io/docs/page-cache/#mobile'),
+                'perfmatters_print_input',
+                'perfmatters_options',
+                'cache_page',
+                array(
+                    'section' => 'cache',
+                    'id' => 'page_mobile',
+                    'class' => 'cache-page ' . (empty($perfmatters_options['cache']['page']) ? ' hidden' : ''),
+                    'tooltip' => __('Store a separate HTML file for mobile visitors. Most responsive themes can leave this off.', 'perfmatters')
+                )
+            );
+        }
+        else {
+
+            //placeholder row — real Enable field stays off the form while disk cannot run
+            add_settings_field(
+                'page_disabled',
+                perfmatters_title(__('Page Cache Disabled', 'perfmatters'), 'cache-page-disabled', 'https://perfmatters.io/docs/page-cache/#enable'),
+                array('Perfmatters\Cache', 'print_page_disabled_field'),
+                'perfmatters_options',
+                'cache_page',
+                array(
+                    'class' => 'perfmatters-cache-page-disabled-row'
+                )
+            );
+        }
+
+        //cache warmer
+        add_settings_section('cache_warmer', __('Warmer', 'perfmatters'), '__return_false', 'perfmatters_options');
+        
+        //cache warmer
         add_settings_field(
-            'page',
-            perfmatters_title(__('Enable Page Cache', 'perfmatters'), 'cache-page', 'https://perfmatters.io/docs/page-cache/#enable'),
+            'warmer',
+            perfmatters_title(__('Cache Warmer', 'perfmatters'), 'cache-warmer', 'https://perfmatters.io/docs/warm-cache/#enable'),
             'perfmatters_print_input',
             'perfmatters_options',
-            'cache_page',
+            'cache_warmer',
             array(
                 'section' => 'cache',
-                'id' => 'page',
+                'id' => 'warmer',
                 'class' => 'perfmatters-input-controller',
-                'tooltip' => __('Cache public pages as static HTML and serve them to visitors.', 'perfmatters')
+                'tooltip' => __('Request public pages ahead of visitors so the next visit is served from cache. Works with Perfmatters page cache, host page cache, or a CDN (Cloudflare).', 'perfmatters')
             )
         );
 
-        //cache expires
+        //warmer schedule
         add_settings_field(
-            'page_ttl',
-            perfmatters_title(__('Cache Expires', 'perfmatters'), 'cache-page_ttl', 'https://perfmatters.io/docs/page-cache/#expires'),
+            'warmer_schedule',
+            perfmatters_title(__('Schedule', 'perfmatters'), 'cache-warmer_schedule', 'https://perfmatters.io/docs/warm-cache/#schedule'),
             'perfmatters_print_input',
             'perfmatters_options',
-            'cache_page',
+            'cache_warmer',
             array(
                 'section' => 'cache',
-                'id' => 'page_ttl',
+                'id' => 'warmer_schedule',
                 'input' => 'select',
-                'options' => Perfmatters\Cache\Config::cache_ttl_choices(),
-                'class' => 'cache-page ' . (empty($perfmatters_options['cache']['page']) ? ' hidden' : ''),
-                'tooltip' => __('Choose how long cached HTML is kept before it is deleted.', 'perfmatters')
+                'options' => array(
+                    '' => __('None', 'perfmatters') . ' (' . __('Default', 'perfmatters') . ')',
+                    'hourly' => __('Hourly', 'perfmatters'),
+                    'twicedaily' => __('Twice Daily', 'perfmatters'),
+                    'daily' => __('Daily', 'perfmatters'),
+                    'weekly' => __('Weekly', 'perfmatters')
+                ),
+                'class' => 'cache-warmer ' . (empty($perfmatters_options['cache']['warmer']) ? ' hidden' : ''),
+                'tooltip' => __('Choose how often the warmer runs a full crawl.', 'perfmatters')
             )
         );
 
-        //separate mobile cache
+        //warmer sources
         add_settings_field(
-            'page_mobile',
-            perfmatters_title(__('Separate Mobile', 'perfmatters'), 'cache-page_mobile', 'https://perfmatters.io/docs/page-cache/#mobile'),
-            'perfmatters_print_input',
+            'warmer_sources',
+            perfmatters_title(__('Sources', 'perfmatters'), 'cache-warmer_sources', 'https://perfmatters.io/docs/warm-cache/#sources'),
+            'perfmatters_print_warmer_sources',
             'perfmatters_options',
-            'cache_page',
+            'cache_warmer',
+            array(
+                'class' => 'cache-warmer ' . (empty($perfmatters_options['cache']['warmer']) ? ' hidden' : ''),
+                'tooltip' => __('Choose which content the warmer requests.', 'perfmatters')
+            )
+        );
+
+        //cloudflare
+        add_settings_section('cache_cloudflare', __('Cloudflare', 'perfmatters'), '__return_false', 'perfmatters_options');
+
+        //cloudflare edge cache (HTML + static Cache Rules)
+        add_settings_field(
+            'cloudflare',
+            perfmatters_title(__('Cloudflare Edge Cache', 'perfmatters'), 'cache-cloudflare', 'https://perfmatters.io/docs/cloudflare-edge-cache/#enable'),
+            'perfmatters_print_cloudflare',
+            'perfmatters_options',
+            'cache_cloudflare',
             array(
                 'section' => 'cache',
-                'id' => 'page_mobile',
-                'class' => 'cache-page ' . (empty($perfmatters_options['cache']['page']) ? ' hidden' : ''),
-                'tooltip' => __('Store a separate HTML file for mobile visitors. Most responsive themes can leave this off.', 'perfmatters')
+                'id' => 'cloudflare',
+                'class' => 'perfmatters-input-controller',
+                'tooltip' => __('Cache HTML and static assets at Cloudflare edge.', 'perfmatters')
             )
         );
-    }
-    else {
 
-        //placeholder row — real Enable field stays off the form while disk cannot run
+        //cloudflare api token
         add_settings_field(
-            'page_disabled',
-            perfmatters_title(__('Page Cache Disabled', 'perfmatters'), 'cache-page-disabled', 'https://perfmatters.io/docs/page-cache/#enable'),
-            array('Perfmatters\Cache', 'print_page_disabled_field'),
+            'cf_api_token',
+            perfmatters_title(__('API Token', 'perfmatters'), 'cache-cf_api_token', 'https://perfmatters.io/docs/cloudflare-edge-cache/#api-token'),
+            'perfmatters_print_cf_api_token',
             'perfmatters_options',
-            'cache_page',
+            'cache_cloudflare',
             array(
-                'class' => 'perfmatters-cache-page-disabled-row'
+                'section' => 'cache',
+                'id' => 'cf_api_token',
+                'class' => 'cache-cloudflare ' . (empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : ''),
+                'tooltip' => __('Enter a Cloudflare API token for this zone.', 'perfmatters')
             )
         );
-    }
 
-    //cache warmer
-    add_settings_section('cache_warmer', __('Warmer', 'perfmatters'), '__return_false', 'perfmatters_options');
-    
-    //cache warmer
-    add_settings_field(
-        'warmer',
-        perfmatters_title(__('Cache Warmer', 'perfmatters'), 'cache-warmer', 'https://perfmatters.io/docs/warm-cache/#enable'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_warmer',
-        array(
-            'section' => 'cache',
-            'id' => 'warmer',
-            'class' => 'perfmatters-input-controller',
-            'tooltip' => __('Request public pages ahead of visitors so the next visit is served from cache. Works with Perfmatters page cache, host page cache, or a CDN (Cloudflare).', 'perfmatters')
-        )
-    );
+        //Zone ID source. Manual Zone ID reveals cache-cf_zone_id via the standard select controller.
+        $cf_zone_manual = isset($perfmatters_options['cache']['cf_zone_mode']) && $perfmatters_options['cache']['cf_zone_mode'] === 'manual';
+        $cf_zone_hidden = empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : '';
 
-    //warmer schedule
-    add_settings_field(
-        'warmer_schedule',
-        perfmatters_title(__('Schedule', 'perfmatters'), 'cache-warmer_schedule', 'https://perfmatters.io/docs/warm-cache/#schedule'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_warmer',
-        array(
-            'section' => 'cache',
-            'id' => 'warmer_schedule',
-            'input' => 'select',
-            'options' => array(
-                '' => __('None', 'perfmatters') . ' (' . __('Default', 'perfmatters') . ')',
-                'hourly' => __('Hourly', 'perfmatters'),
-                'twicedaily' => __('Twice Daily', 'perfmatters'),
-                'daily' => __('Daily', 'perfmatters'),
-                'weekly' => __('Weekly', 'perfmatters')
-            ),
-            'class' => 'cache-warmer ' . (empty($perfmatters_options['cache']['warmer']) ? ' hidden' : ''),
-            'tooltip' => __('Choose how often the warmer runs a full crawl.', 'perfmatters')
-        )
-    );
-
-    //warmer sources
-    add_settings_field(
-        'warmer_sources',
-        perfmatters_title(__('Sources', 'perfmatters'), 'cache-warmer_sources', 'https://perfmatters.io/docs/warm-cache/#sources'),
-        'perfmatters_print_warmer_sources',
-        'perfmatters_options',
-        'cache_warmer',
-        array(
-            'class' => 'cache-warmer ' . (empty($perfmatters_options['cache']['warmer']) ? ' hidden' : ''),
-            'tooltip' => __('Choose which content the warmer requests.', 'perfmatters')
-        )
-    );
-
-    //cloudflare
-    add_settings_section('cache_cloudflare', __('Cloudflare', 'perfmatters'), '__return_false', 'perfmatters_options');
-
-    //cloudflare edge cache (HTML + static Cache Rules)
-    add_settings_field(
-        'cloudflare',
-        perfmatters_title(__('Cloudflare Edge Cache', 'perfmatters'), 'cache-cloudflare', 'https://perfmatters.io/docs/cloudflare-edge-cache/#enable'),
-        'perfmatters_print_cloudflare',
-        'perfmatters_options',
-        'cache_cloudflare',
-        array(
-            'section' => 'cache',
-            'id' => 'cloudflare',
-            'class' => 'perfmatters-input-controller',
-            'tooltip' => __('Cache HTML and static assets at Cloudflare edge.', 'perfmatters')
-        )
-    );
-
-    //cloudflare api token
-    add_settings_field(
-        'cf_api_token',
-        perfmatters_title(__('API Token', 'perfmatters'), 'cache-cf_api_token', 'https://perfmatters.io/docs/cloudflare-edge-cache/#api-token'),
-        'perfmatters_print_cf_api_token',
-        'perfmatters_options',
-        'cache_cloudflare',
-        array(
-            'section' => 'cache',
-            'id' => 'cf_api_token',
-            'class' => 'cache-cloudflare ' . (empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : ''),
-            'tooltip' => __('Enter a Cloudflare API token for this zone.', 'perfmatters')
-        )
-    );
-
-    //Zone ID source. Manual Zone ID reveals cache-cf_zone_id via the standard select controller.
-    $cf_zone_manual = isset($perfmatters_options['cache']['cf_zone_mode']) && $perfmatters_options['cache']['cf_zone_mode'] === 'manual';
-    $cf_zone_hidden = empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : '';
-
-    add_settings_field(
-        'cf_zone_mode',
-        perfmatters_title(__('Zone', 'perfmatters'), 'cache-cf_zone_mode', 'https://perfmatters.io/docs/cloudflare-edge-cache/#zone-id'),
-        'perfmatters_print_cf_zone_mode',
-        'perfmatters_options',
-        'cache_cloudflare',
-        array(
-            'section' => 'cache',
-            'id' => 'cf_zone_mode',
-            'input' => 'select',
-            'options' => array(
-                '' => __('Auto', 'perfmatters'),
-                'manual' => __('Manual Zone ID', 'perfmatters')
-            ),
-            'class' => 'perfmatters-input-controller cache-cloudflare' . $cf_zone_hidden,
-            'tooltip' => __('Auto-detect this site\'s Cloudflare zone. Choose Manual Zone ID when the token can access more than one zone.', 'perfmatters')
-        )
-    );
-
-    add_settings_field(
-        'cf_zone_id',
-        perfmatters_title(__('Zone ID', 'perfmatters'), 'cache-cf_zone_id', 'https://perfmatters.io/docs/cloudflare-edge-cache/#zone-id'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_cloudflare',
-        array(
-            'section' => 'cache',
-            'id' => 'cf_zone_id',
-            'input' => 'text',
-            'class' => 'cache-cloudflare cache-cf_zone_mode perfmatters-select-control-manual' . ($cf_zone_manual ? '' : ' hidden') . $cf_zone_hidden,
-            'tooltip' => __('Enter the Cloudflare Zone ID for this domain from the Cloudflare dashboard Overview page.', 'perfmatters')
-        )
-    );
-
-    //cloudflare edge html expires (CDN-Cache-Control max-age; Cache Rules stay bypass_by_default)
-    add_settings_field(
-        'cf_edge_ttl',
-        perfmatters_title(__('Expires', 'perfmatters'), 'cache-cf_edge_ttl', 'https://perfmatters.io/docs/cloudflare-edge-cache/#expires'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_cloudflare',
-        array(
-            'section' => 'cache',
-            'id' => 'cf_edge_ttl',
-            'input' => 'select',
-            'options' => Perfmatters\Cache\Cloudflare::edge_ttl_choices(),
-            'class' => 'cache-cloudflare ' . (empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : ''),
-            'tooltip' => __('Choose how long Cloudflare keeps HTML at the edge.', 'perfmatters')
-        )
-    );
-
-    //cache rules
-    add_settings_section('cache_rules', '', '__return_false', 'perfmatters_options');
-
-    //excluded urls
-    add_settings_field(
-        'excluded_urls',
-        perfmatters_title(__('Excluded URLs', 'perfmatters'), 'cache-excluded_urls', 'https://perfmatters.io/docs/cache-rules/#excluded-urls'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_rules',
-        array(
-            'section' => 'cache',
-            'id' => 'excluded_urls',
-            'input' => 'textarea',
-            'textareatype' => 'oneperline',
-            'placeholder' => "/members/\n/campaign/",
-            'tooltip' => __('Exclude specific paths from caching. A request is skipped when its path contains the line. Format: one per line', 'perfmatters')
-        )
-    );
-
-    //bypass cookies
-    add_settings_field(
-        'bypass_cookies',
-        perfmatters_title(__('Bypass Cookies', 'perfmatters'), 'cache-bypass_cookies', 'https://perfmatters.io/docs/cache-rules/#bypass-cookies'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_rules',
-        array(
-            'section' => 'cache',
-            'id' => 'bypass_cookies',
-            'input' => 'textarea',
-            'textareatype' => 'oneperline',
-            'placeholder' => "membership_\nwishlist_",
-            'tooltip' => __('Exclude requests that send these cookies. A request is skipped when a cookie name starts with the line. Format: one per line', 'perfmatters')
-        )
-    );
-
-    //purge urls
-    add_settings_field(
-        'purge_urls',
-        perfmatters_title(__('Always Purge URLs', 'perfmatters'), 'cache-purge_urls', 'https://perfmatters.io/docs/cache-rules/#always-purge-urls'),
-        'perfmatters_print_input',
-        'perfmatters_options',
-        'cache_rules',
-        array(
-            'section' => 'cache',
-            'id' => 'purge_urls',
-            'input' => 'textarea',
-            'textareatype' => 'oneperline',
-            'placeholder' => "/recent/\n/landing/",
-            'tooltip' => __('Purge these pages whenever any post or page is updated. Format: one per line', 'perfmatters')
-        )
-    );
-
-    //disk-only cache key variants — same omit pattern as Page Cache fields when disk is unavailable
-    if(Perfmatters\Cache::disk_available()) {
-
-        //query strings
         add_settings_field(
-            'query_strings',
-            perfmatters_title(__('Cache Query Strings', 'perfmatters'), 'cache-query_strings', 'https://perfmatters.io/docs/cache-rules/#cache-query-strings'),
+            'cf_zone_mode',
+            perfmatters_title(__('Zone', 'perfmatters'), 'cache-cf_zone_mode', 'https://perfmatters.io/docs/cloudflare-edge-cache/#zone-id'),
+            'perfmatters_print_cf_zone_mode',
+            'perfmatters_options',
+            'cache_cloudflare',
+            array(
+                'section' => 'cache',
+                'id' => 'cf_zone_mode',
+                'input' => 'select',
+                'options' => array(
+                    '' => __('Auto', 'perfmatters'),
+                    'manual' => __('Manual Zone ID', 'perfmatters')
+                ),
+                'class' => 'perfmatters-input-controller cache-cloudflare' . $cf_zone_hidden,
+                'tooltip' => __('Auto-detect this site\'s Cloudflare zone. Choose Manual Zone ID when the token can access more than one zone.', 'perfmatters')
+            )
+        );
+
+        add_settings_field(
+            'cf_zone_id',
+            perfmatters_title(__('Zone ID', 'perfmatters'), 'cache-cf_zone_id', 'https://perfmatters.io/docs/cloudflare-edge-cache/#zone-id'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'cache_cloudflare',
+            array(
+                'section' => 'cache',
+                'id' => 'cf_zone_id',
+                'input' => 'text',
+                'class' => 'cache-cloudflare cache-cf_zone_mode perfmatters-select-control-manual' . ($cf_zone_manual ? '' : ' hidden') . $cf_zone_hidden,
+                'tooltip' => __('Enter the Cloudflare Zone ID for this domain from the Cloudflare dashboard Overview page.', 'perfmatters')
+            )
+        );
+
+        //cloudflare edge html expires (CDN-Cache-Control max-age; Cache Rules stay bypass_by_default)
+        add_settings_field(
+            'cf_edge_ttl',
+            perfmatters_title(__('Expires', 'perfmatters'), 'cache-cf_edge_ttl', 'https://perfmatters.io/docs/cloudflare-edge-cache/#expires'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'cache_cloudflare',
+            array(
+                'section' => 'cache',
+                'id' => 'cf_edge_ttl',
+                'input' => 'select',
+                'options' => Perfmatters\Cache\Cloudflare::edge_ttl_choices(),
+                'class' => 'cache-cloudflare ' . (empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : ''),
+                'tooltip' => __('Choose how long Cloudflare keeps HTML at the edge.', 'perfmatters')
+            )
+        );
+
+        //cache rules
+        add_settings_section('cache_rules', '', '__return_false', 'perfmatters_options');
+
+        //excluded urls
+        add_settings_field(
+            'excluded_urls',
+            perfmatters_title(__('Excluded URLs', 'perfmatters'), 'cache-excluded_urls', 'https://perfmatters.io/docs/cache-rules/#excluded-urls'),
             'perfmatters_print_input',
             'perfmatters_options',
             'cache_rules',
             array(
                 'section' => 'cache',
-                'id' => 'query_strings',
+                'id' => 'excluded_urls',
                 'input' => 'textarea',
                 'textareatype' => 'oneperline',
-                'placeholder' => "orderby\nfilter",
-                'tooltip' => __('Store a separate cache file for these query parameters. Parameters that are not listed skip the cache. Format: one per line', 'perfmatters')
+                'placeholder' => "/members/\n/campaign/",
+                'tooltip' => __('Exclude specific paths from caching. A request is skipped when its path contains the line. Format: one per line', 'perfmatters')
             )
         );
-    }
+
+        //bypass cookies
+        add_settings_field(
+            'bypass_cookies',
+            perfmatters_title(__('Bypass Cookies', 'perfmatters'), 'cache-bypass_cookies', 'https://perfmatters.io/docs/cache-rules/#bypass-cookies'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'cache_rules',
+            array(
+                'section' => 'cache',
+                'id' => 'bypass_cookies',
+                'input' => 'textarea',
+                'textareatype' => 'oneperline',
+                'placeholder' => "membership_\nwishlist_",
+                'tooltip' => __('Exclude requests that send these cookies. A request is skipped when a cookie name starts with the line. Format: one per line', 'perfmatters')
+            )
+        );
+
+        //purge urls
+        add_settings_field(
+            'purge_urls',
+            perfmatters_title(__('Always Purge URLs', 'perfmatters'), 'cache-purge_urls', 'https://perfmatters.io/docs/cache-rules/#always-purge-urls'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'cache_rules',
+            array(
+                'section' => 'cache',
+                'id' => 'purge_urls',
+                'input' => 'textarea',
+                'textareatype' => 'oneperline',
+                'placeholder' => "/recent/\n/landing/",
+                'tooltip' => __('Purge these pages whenever any post or page is updated. Format: one per line', 'perfmatters')
+            )
+        );
+
+        //disk-only cache key variants — same omit pattern as Page Cache fields when disk is unavailable
+        if(Perfmatters\Cache::disk_available()) {
+
+            //query strings
+            add_settings_field(
+                'query_strings',
+                perfmatters_title(__('Cache Query Strings', 'perfmatters'), 'cache-query_strings', 'https://perfmatters.io/docs/cache-rules/#cache-query-strings'),
+                'perfmatters_print_input',
+                'perfmatters_options',
+                'cache_rules',
+                array(
+                    'section' => 'cache',
+                    'id' => 'query_strings',
+                    'input' => 'textarea',
+                    'textareatype' => 'oneperline',
+                    'placeholder' => "orderby\nfilter",
+                    'tooltip' => __('Store a separate cache file for these query parameters. Parameters that are not listed skip the cache. Format: one per line', 'perfmatters')
+                )
+            );
+        }
+
+    } //cache module
 
     register_setting('perfmatters_options', 'perfmatters_options', 'perfmatters_sanitize_options');
 
@@ -2309,210 +2316,213 @@ function perfmatters_settings() {
         )
     );
 
-    //database section
-    add_settings_section('database', '', '__return_false', 'perfmatters_tools');
+    //database (hidden when PERFMATTERS_DISABLE_DATABASE / perfmatters_database filter)
+    if(!Perfmatters\Config::$database_disabled) {
 
-    //optimize database
-    add_settings_field(
-        'scan_database', 
-        perfmatters_title(__('Scan Database', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/#scan'), 
-        'perfmatters_print_input',
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'scan_database',
-            'input' => 'button',
-            'action' => 'scan_database',
-            'title' => __('Scan Now', 'perfmatters'),
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Scan the database to calculate items available for optimization.', 'perfmatters')
-        )
-    );
-
-    //post revisions
-    add_settings_field(
-        'post_revisions', 
-        perfmatters_title(__('Post Revisions', 'perfmatters'), 'database-post_revisions', 'https://perfmatters.io/docs/wordpress-post-revisions/'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'post_revisions',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include post revisions in your database optimization. This also includes revisions for pages and custom post types.', 'perfmatters')
-        )
-    );
-
-    //post auto-drafts
-    add_settings_field(
-        'post_auto_drafts', 
-        perfmatters_title(__('Post Auto-Drafts', 'perfmatters'), 'database-post_auto_drafts', 'https://perfmatters.io/docs/wordpress-auto-drafts/'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'post_auto_drafts',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include post auto-drafts in your database optimization. This also includes auto-drafts for pages and custom post types.', 'perfmatters'),
-        )
-    );
-
-    //trashed posts
-    add_settings_field(
-        'trashed_posts', 
-        perfmatters_title(__('Trashed Posts', 'perfmatters'), 'database-trashed_posts', 'https://perfmatters.io/docs/wordpress-trash/#posts'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'trashed_posts',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include trashed posts in your database optimization. This also includes trashed pages and custom post types.', 'perfmatters')
-        )
-    );
-
-    //spam comments
-    add_settings_field(
-        'spam_comments', 
-        perfmatters_title(__('Spam Comments', 'perfmatters'), 'database-spam_comments', 'https://perfmatters.io/docs/wordpress-spam-comments/'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'spam_comments',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include spam comments in your database optimization.', 'perfmatters')
-        )
-    );
-
-    //trashed comments
-    add_settings_field(
-        'trashed_comments', 
-        perfmatters_title(__('Trashed Comments', 'perfmatters'), 'database-trashed_comments', 'https://perfmatters.io/docs/wordpress-trash/#comments'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'trashed_comments',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include trashed comments in your database optimization.', 'perfmatters')
-        )
-    );
-
-    //expired transients
-    add_settings_field(
-        'expired_transients', 
-        perfmatters_title(__('Expired Transients', 'perfmatters'), 'database-expired_transients', 'https://perfmatters.io/docs/wordpress-transients/#expired'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'expired_transients',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include expired transients in your database optimization.', 'perfmatters')
-        )
-    );
-
-    //all transients
-    add_settings_field(
-        'all_transients', 
-        perfmatters_title(__('All Transients', 'perfmatters'), 'database-all_transients', 'https://perfmatters.io/docs/wordpress-transients/#all'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'all_transients',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include all transients in your database optimization.', 'perfmatters')
-        )
-    );
-
-    //tables
-    add_settings_field(
-        'tables', 
-        perfmatters_title(__('Tables', 'perfmatters'), 'database-tables', 'https://perfmatters.io/docs/wordpress-database-tables/'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'tables',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'tooltip' => __('Include tables in your database optimization.', 'perfmatters')
-        )
-    );
-
-    if(!get_transient('perfmatters_database_optimization_process')) {
+        add_settings_section('database', '', '__return_false', 'perfmatters_tools');
 
         //optimize database
         add_settings_field(
-            'optimize_database', 
-            perfmatters_title(__('Optimize Database', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/'), 
+            'scan_database', 
+            perfmatters_title(__('Scan Database', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/#scan'), 
             'perfmatters_print_input',
             'perfmatters_tools', 
             'database', 
             array(
-                'id' => 'optimize_database',
+                'id' => 'scan_database',
                 'input' => 'button',
-                'action' => 'optimize_database',
-                'title' => __('Optimize Now', 'perfmatters'),
+                'action' => 'scan_database',
+                'title' => __('Scan Now', 'perfmatters'),
                 'option' => 'perfmatters_tools',
                 'section' => 'database',
-                'confirmation' => __('This will make permanent changes that cannot be reverted! Are you sure you want to proceed with optimization?', 'perfmatters'),
-                'tooltip' => __('Run a one-time optimization of your WordPress database based on the selected options above. This process runs in the background.', 'perfmatters')
+                'tooltip' => __('Scan the database to calculate items available for optimization.', 'perfmatters')
             )
         );
-    }
-    else {
 
-        //cancel optimization
+        //post revisions
         add_settings_field(
-            'cancel_optimization', 
-            perfmatters_title(__('Cancel Optimization', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/'), 
-            'perfmatters_print_input',
+            'post_revisions', 
+            perfmatters_title(__('Post Revisions', 'perfmatters'), 'database-post_revisions', 'https://perfmatters.io/docs/wordpress-post-revisions/'), 
+            'perfmatters_print_input', 
             'perfmatters_tools', 
             'database', 
             array(
-                'id' => 'cancel_optimization',
-                'input' => 'button',
-                'action' => 'cancel_optimization',
-                'title' => __('Cancel Current Optimization', 'perfmatters'),
+                'id' => 'post_revisions',
                 'option' => 'perfmatters_tools',
                 'section' => 'database',
-                'tooltip' => __('Cancel the current database optimization process.', 'perfmatters')
+                'tooltip' => __('Include post revisions in your database optimization. This also includes revisions for pages and custom post types.', 'perfmatters')
+            )
+        );
+
+        //post auto-drafts
+        add_settings_field(
+            'post_auto_drafts', 
+            perfmatters_title(__('Post Auto-Drafts', 'perfmatters'), 'database-post_auto_drafts', 'https://perfmatters.io/docs/wordpress-auto-drafts/'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'post_auto_drafts',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include post auto-drafts in your database optimization. This also includes auto-drafts for pages and custom post types.', 'perfmatters'),
+            )
+        );
+
+        //trashed posts
+        add_settings_field(
+            'trashed_posts', 
+            perfmatters_title(__('Trashed Posts', 'perfmatters'), 'database-trashed_posts', 'https://perfmatters.io/docs/wordpress-trash/#posts'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'trashed_posts',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include trashed posts in your database optimization. This also includes trashed pages and custom post types.', 'perfmatters')
+            )
+        );
+
+        //spam comments
+        add_settings_field(
+            'spam_comments', 
+            perfmatters_title(__('Spam Comments', 'perfmatters'), 'database-spam_comments', 'https://perfmatters.io/docs/wordpress-spam-comments/'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'spam_comments',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include spam comments in your database optimization.', 'perfmatters')
+            )
+        );
+
+        //trashed comments
+        add_settings_field(
+            'trashed_comments', 
+            perfmatters_title(__('Trashed Comments', 'perfmatters'), 'database-trashed_comments', 'https://perfmatters.io/docs/wordpress-trash/#comments'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'trashed_comments',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include trashed comments in your database optimization.', 'perfmatters')
+            )
+        );
+
+        //expired transients
+        add_settings_field(
+            'expired_transients', 
+            perfmatters_title(__('Expired Transients', 'perfmatters'), 'database-expired_transients', 'https://perfmatters.io/docs/wordpress-transients/#expired'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'expired_transients',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include expired transients in your database optimization.', 'perfmatters')
+            )
+        );
+
+        //all transients
+        add_settings_field(
+            'all_transients', 
+            perfmatters_title(__('All Transients', 'perfmatters'), 'database-all_transients', 'https://perfmatters.io/docs/wordpress-transients/#all'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'all_transients',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include all transients in your database optimization.', 'perfmatters')
+            )
+        );
+
+        //tables
+        add_settings_field(
+            'tables', 
+            perfmatters_title(__('Tables', 'perfmatters'), 'database-tables', 'https://perfmatters.io/docs/wordpress-database-tables/'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'tables',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'tooltip' => __('Include tables in your database optimization.', 'perfmatters')
+            )
+        );
+
+        if(!get_transient('perfmatters_database_optimization_process')) {
+
+            //optimize database
+            add_settings_field(
+                'optimize_database', 
+                perfmatters_title(__('Optimize Database', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/'), 
+                'perfmatters_print_input',
+                'perfmatters_tools', 
+                'database', 
+                array(
+                    'id' => 'optimize_database',
+                    'input' => 'button',
+                    'action' => 'optimize_database',
+                    'title' => __('Optimize Now', 'perfmatters'),
+                    'option' => 'perfmatters_tools',
+                    'section' => 'database',
+                    'confirmation' => __('This will make permanent changes that cannot be reverted! Are you sure you want to proceed with optimization?', 'perfmatters'),
+                    'tooltip' => __('Run a one-time optimization of your WordPress database based on the selected options above. This process runs in the background.', 'perfmatters')
+                )
+            );
+        }
+        else {
+
+            //cancel optimization
+            add_settings_field(
+                'cancel_optimization', 
+                perfmatters_title(__('Cancel Optimization', 'perfmatters'), false, 'https://perfmatters.io/docs/optimize-wordpress-database/'), 
+                'perfmatters_print_input',
+                'perfmatters_tools', 
+                'database', 
+                array(
+                    'id' => 'cancel_optimization',
+                    'input' => 'button',
+                    'action' => 'cancel_optimization',
+                    'title' => __('Cancel Current Optimization', 'perfmatters'),
+                    'option' => 'perfmatters_tools',
+                    'section' => 'database',
+                    'tooltip' => __('Cancel the current database optimization process.', 'perfmatters')
+                )
+            );
+        }
+
+        //Scheduled Optimization
+        add_settings_field(
+            'optimize_schedule', 
+            perfmatters_title(__('Scheduled Optimization', 'perfmatters'), 'database-optimize_schedule', 'https://perfmatters.io/docs/optimize-wordpress-database/#schedule'), 
+            'perfmatters_print_input', 
+            'perfmatters_tools', 
+            'database', 
+            array(
+                'id' => 'optimize_schedule',
+                'option' => 'perfmatters_tools',
+                'section' => 'database',
+                'input' => 'select',
+                'options' => array(
+                    "" => __('Disabled', 'perfmatters'),
+                    "daily" => __('Daily', 'perfmatters'),
+                    "weekly" => __('Weekly', 'perfmatters'),
+                    "monthly" => __('Monthly', 'perfmatters')
+                    ),
+                'tooltip' => __('Schedule a routine optimization of your WordPress database based on the selected options above. This process runs in the background and starts immediately after saving.', 'perfmatters')
             )
         );
     }
-
-    //Scheduled Optimization
-    add_settings_field(
-        'optimize_schedule', 
-        perfmatters_title(__('Scheduled Optimization', 'perfmatters'), 'database-optimize_schedule', 'https://perfmatters.io/docs/optimize-wordpress-database/#schedule'), 
-        'perfmatters_print_input', 
-        'perfmatters_tools', 
-        'database', 
-        array(
-            'id' => 'optimize_schedule',
-            'option' => 'perfmatters_tools',
-            'section' => 'database',
-            'input' => 'select',
-            'options' => array(
-                "" => __('Disabled', 'perfmatters'),
-                "daily" => __('Daily', 'perfmatters'),
-                "weekly" => __('Weekly', 'perfmatters'),
-                "monthly" => __('Monthly', 'perfmatters')
-                ),
-            'tooltip' => __('Schedule a routine optimization of your WordPress database based on the selected options above. This process runs in the background and starts immediately after saving.', 'perfmatters')
-        )
-    );
 
     register_setting('perfmatters_tools', 'perfmatters_tools', 'perfmatters_sanitize_tools');
 

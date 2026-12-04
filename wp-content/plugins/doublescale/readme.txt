@@ -4,7 +4,7 @@ Tags: crm, wordpress crm, email marketing, sales pipeline, newsletter
 Requires at least: 5.8
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 1.11.1
+Stable tag: 1.11.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -266,6 +266,20 @@ Watch the step-by-step video tutorials on the [DoubleScale YouTube channel](http
 Free support is available in the WordPress.org forum. DoubleScale Pro includes email and priority support.
 
 == Changelog ==
+
+= 1.11.2 = 2 Dec 2026
+**New**
+
+- Automations: a "Project custom field changed" trigger (with DoubleScale Pro). Pick the field, and optionally the value it must change to, to email a project's client when the field changes, whether it was edited on the project page, by an AI assistant, through the REST API or by another automation
+
+**Improved**
+
+- Campaigns: the Emails tab shows an "Unsubscribed" badge on messages whose contact unsubscribed through that campaign, and the Opened and Clicked columns sort the whole list
+
+**Fixed**
+
+- Bookings settings: "Default Country Code" lists every country (it offered only 13, so Nigeria +234 and many others were missing), and you can search it by country name or dial code
+- Campaign preview: an email shows at its own width instead of stretching across the screen
 
 = 1.11.1 = 28 Nov 2026
 **New**

@@ -644,10 +644,62 @@ class ProjectModel extends Model {
 				);
 			}
 
+			$before = $this->stored_custom_field_values( array_keys( $custom_fields_arr ) );
 			$this->custom_fields()->syncWithoutDetaching( $custom_fields_arr );
+			$this->unsetRelation( 'custom_fields' );
+
+			// A new project's first values are not a change.
+			if ( ! $this->wasRecentlyCreated ) {
+				foreach ( $custom_fields_arr as $field_id => $row ) {
+					$old = trim( (string) ( $before[ $field_id ] ?? '' ) );
+					$new = trim( (string) $row['value'] );
+					if ( $old === $new ) {
+						continue;
+					}
+
+					/**
+					 * Fires when a project custom field gets a different value,
+					 * from the project screen, the REST API, Claude (MCP) or an
+					 * automation. Starts "Project custom field changed".
+					 *
+					 * @param ProjectModel $project  Project.
+					 * @param int          $field_id Custom field id.
+					 * @param string       $old      Previous value ('' when empty).
+					 * @param string       $new      New value.
+					 */
+					do_action( 'doublescale_project_custom_field_changed', $this, (int) $field_id, $old, $new );
+				}
+			}
 		} catch ( Exception $e ) {
 			return new WP_Error( 'error', $e->getMessage(), array( 'status' => 400 ) );
 		}
+	}
+
+	/**
+	 * Saved values of these project custom fields, read from the table (not
+	 * the possibly stale relation).
+	 *
+	 * @param int[] $field_ids Custom field ids.
+	 * @return array<int, string> Value by field id; fields without a row are absent.
+	 */
+	private function stored_custom_field_values( array $field_ids ): array {
+		global $wpdb;
+
+		$field_ids = array_values( array_filter( array_map( 'intval', $field_ids ) ) );
+		if ( empty( $field_ids ) || ! $this->id ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $field_ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Our own table name; values are bound.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT custom_field_id, value FROM `' . $wpdb->prefix . "doublescale_custom_field_relationship` WHERE entity_type = 'project' AND entity_id = %d AND custom_field_id IN (" . $placeholders . ')', array_merge( array( (int) $this->id ), $field_ids ) ) );
+
+		$values = array();
+		foreach ( (array) $rows as $row ) {
+			$values[ (int) $row->custom_field_id ] = (string) $row->value;
+		}
+
+		return $values;
 	}
 
 	/**

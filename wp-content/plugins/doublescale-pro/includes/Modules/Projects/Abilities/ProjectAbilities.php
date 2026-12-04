@@ -18,6 +18,8 @@ use DoubleScale\Core\UserRoles\Permissions;
 use DoubleScale\Modules\Contacts\Models\ContactModel;
 use DoubleScale\Pro\Modules\Projects\Models\ProjectModel;
 use DoubleScale\Pro\Modules\Projects\Models\ProjectStatusModel;
+use DoubleScale\Pro\Modules\Projects\Models\ProjectTagModel;
+use DoubleScale\Pro\Modules\CustomFields\Models\CustomFieldModel;
 use DoubleScale\Pro\Modules\Projects\Services\ProjectManager;
 
 /**
@@ -58,6 +60,10 @@ final class ProjectAbilities {
 							'type'        => 'integer',
 							'description' => 'Only projects for this contact.',
 						),
+						'tag_id'     => array(
+							'type'        => 'integer',
+							'description' => 'Only projects with this project tag. Use list-project-tags to find ids.',
+						),
 						'search'     => array(
 							'type'        => 'string',
 							'description' => 'Match on project title.',
@@ -81,7 +87,7 @@ final class ProjectAbilities {
 			'doublescale/get-project'           => array(
 				'module_slug'      => 'projects',
 				'label'            => __( 'Get project', 'doublescale' ),
-				'description'      => __( 'One project with its description, status, owner, contact, linked deal, budget, dates, and progress.', 'doublescale' ),
+				'description'      => __( 'One project with its description, status, owner, contact, linked deal, budget, dates, progress, tags, and every project custom field (id, name, type, choices, value).', 'doublescale' ),
 				'category'         => AbilityCategories::PROJECTS,
 				'permission'       => $permission,
 				'input_schema'     => array(
@@ -161,36 +167,53 @@ final class ProjectAbilities {
 			'doublescale/update-project'        => array(
 				'module_slug'      => 'projects',
 				'label'            => __( 'Update a project', 'doublescale' ),
-				'description'      => __( 'Change a project\'s title, status, budget, or due date. Moving a project to a completed status can start an automation. You can only update projects you own unless you manage all projects.', 'doublescale' ),
+				'description'      => __( 'Change a project\'s title, status, budget, due date, custom fields or tags. Call get-project for its custom field ids and choices, and list-project-tags for tag ids. Moving a project to a completed status, changing a custom field or adding a tag can start an automation. You can only update projects you own unless you manage all projects.', 'doublescale' ),
 				'category'         => AbilityCategories::PROJECTS,
 				'permission'       => $permission,
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'          => array(
+						'id'             => array(
 							'type'        => 'integer',
 							'description' => 'Project id.',
 						),
-						'title'       => array(
+						'title'          => array(
 							'type'        => 'string',
 							'description' => 'New title.',
 						),
-						'status_id'   => array(
+						'status_id'      => array(
 							'type'        => 'integer',
 							'description' => 'New status id from list-project-statuses.',
 						),
-						'description' => array(
+						'description'    => array(
 							'type'        => 'string',
 							'description' => 'New description.',
 						),
-						'budget'      => array(
+						'budget'         => array(
 							'minimum'     => 0,
 							'type'        => 'number',
 							'description' => 'New budget.',
 						),
-						'due_date'    => array(
+						'due_date'       => array(
 							'type'        => 'string',
 							'description' => 'New due date as YYYY-MM-DD.',
+						),
+						'custom_fields'  => array(
+							'type'                 => 'object',
+							'description'          => 'Custom field values keyed by custom field id (from get-project), e.g. {"12": "Ready", "15": ["SEO", "Ads"]}. Fields left out keep their value; an empty string clears one.',
+							'additionalProperties' => array(
+								'type' => array( 'string', 'number', 'boolean', 'array' ),
+							),
+						),
+						'add_tag_ids'    => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
+							'description' => 'Project tag ids to add (from list-project-tags).',
+						),
+						'remove_tag_ids' => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
+							'description' => 'Project tag ids to remove.',
 						),
 					),
 					'required'   => array( 'id' ),
@@ -204,6 +227,19 @@ final class ProjectAbilities {
 					),
 				),
 				'execute_callback' => array( self::class, 'update_project' ),
+			),
+
+			'doublescale/list-project-tags'     => array(
+				'module_slug'      => 'projects',
+				'label'            => __( 'List project tags', 'doublescale' ),
+				'description'      => __( 'The project tags on this site (kept apart from contact tags), with how many projects have each. Use the ids with update-project and list-projects.', 'doublescale' ),
+				'category'         => AbilityCategories::PROJECTS,
+				'permission'       => $permission,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => new \stdClass(),
+				),
+				'execute_callback' => array( self::class, 'list_project_tags' ),
 			),
 
 			'doublescale/get-project-summary'   => array(
@@ -363,6 +399,9 @@ final class ProjectAbilities {
 				AbilityInput::id( $input['status_id'] ?? null, 'status_id' ),
 				self::blank_title( $input ),
 				AbilityInput::date( $input['due_date'] ?? null, 'due_date' ),
+				self::invalid_custom_fields( $input['custom_fields'] ?? null ),
+				self::invalid_tag_ids( $input, 'add_tag_ids' ),
+				self::invalid_tag_ids( $input, 'remove_tag_ids' ),
 			)
 		);
 		if ( $invalid ) {
@@ -410,7 +449,11 @@ final class ProjectAbilities {
 			$data['budget'] = (float) $input['budget'];
 		}
 
-		if ( array() === $data ) {
+		$fields      = self::custom_field_input( $input['custom_fields'] ?? null );
+		$add_tags    = array_values( array_unique( array_map( 'intval', (array) ( $input['add_tag_ids'] ?? array() ) ) ) );
+		$remove_tags = array_values( array_unique( array_map( 'intval', (array) ( $input['remove_tag_ids'] ?? array() ) ) ) );
+
+		if ( array() === $data && array() === $fields && array() === $add_tags && array() === $remove_tags ) {
 			return array(
 				'updated'    => false,
 				'project_id' => (int) $project->id,
@@ -418,21 +461,185 @@ final class ProjectAbilities {
 			);
 		}
 
-		$updated = ProjectManager::instance()->update_project( (int) $project->id, $data );
+		$changed = array_keys( $data );
 
-		if ( ! $updated ) {
+		if ( array() !== $data ) {
+			$updated = ProjectManager::instance()->update_project( (int) $project->id, $data );
+			if ( ! $updated ) {
+				return new \WP_Error(
+					'doublescale_project_not_updated',
+					__( 'The project could not be updated.', 'doublescale' ),
+					array( 'status' => 400 )
+				);
+			}
+			$project = $updated;
+		} elseif ( ! \DoubleScale\Pro\Modules\Projects\Capabilities::can_manage_project( (int) $project->id ) ) {
 			return new \WP_Error(
 				'doublescale_project_not_updated',
 				__( 'The project could not be updated.', 'doublescale' ),
-				array( 'status' => 400 )
+				array( 'status' => 403 )
 			);
 		}
 
-		return array(
-			'updated'    => true,
-			'project_id' => (int) $project->id,
-			'changed'    => array_keys( $data ),
+		if ( array() !== $fields ) {
+			// Send the saved values too, so a required field the caller left
+			// out does not block the save; unchanged values start nothing.
+			$saved = array();
+			foreach ( $project->custom_fields()->get() as $field ) {
+				$saved[ (int) $field->id ] = $field->pivot->value ?? '';
+			}
+			// List form: in the keyed form an array value (a multi-choice
+			// field) is read as a field object and dropped.
+			$rows = array();
+			foreach ( array_replace( $saved, $fields ) as $field_id => $field_value ) {
+				$rows[] = array(
+					'id'    => (int) $field_id,
+					'value' => $field_value,
+				);
+			}
+			$result = $project->sync_custom_fields( $rows );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$changed[] = 'custom_fields';
+		}
+
+		$tags = array(
+			'added'   => array(),
+			'removed' => array(),
 		);
+		if ( ( $add_tags || $remove_tags ) && ProjectModel::tags_ready() ) {
+			$tags['removed'] = $project->remove_tags( $remove_tags );
+			$tags['added']   = $project->add_tags( $add_tags );
+			$changed[]       = 'tags';
+		}
+
+		return array(
+			'updated'      => true,
+			'project_id'   => (int) $project->id,
+			'changed'      => $changed,
+			'tags_added'   => $tags['added'],
+			'tags_removed' => $tags['removed'],
+		);
+	}
+
+	/**
+	 * The custom_fields input as `[ field id => value ]` (arrays kept for
+	 * multi-choice fields).
+	 *
+	 * @param mixed $value Input.
+	 * @return array<int, mixed>
+	 */
+	private static function custom_field_input( $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( $value as $id => $field_value ) {
+			if ( (int) $id <= 0 ) {
+				continue;
+			}
+			if ( is_bool( $field_value ) ) {
+				$field_value = $field_value ? '1' : '0';
+			}
+			$out[ (int) $id ] = is_array( $field_value )
+				? array_map( 'sanitize_text_field', array_map( 'strval', $field_value ) )
+				: sanitize_textarea_field( (string) $field_value );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Every custom_fields key must be a project custom field.
+	 *
+	 * @param mixed $value Input.
+	 * @return \WP_Error|null
+	 */
+	private static function invalid_custom_fields( $value ): ?\WP_Error {
+		if ( null === $value ) {
+			return null;
+		}
+		if ( ! is_array( $value ) ) {
+			return new \WP_Error( 'doublescale_invalid_input', __( 'custom_fields must be an object of custom field id to value.', 'doublescale' ), array( 'status' => 400 ) );
+		}
+
+		$known = array();
+		foreach ( CustomFieldModel::cached_for_scope( 'project' ) as $field ) {
+			$known[] = (int) $field->id;
+		}
+		foreach ( array_keys( $value ) as $id ) {
+			if ( ! in_array( (int) $id, $known, true ) ) {
+				return AbilityResult::not_found(
+					sprintf(
+						/* translators: %s: custom field id */
+						__( 'No project custom field exists with id %s. Call get-project for the project\'s custom fields.', 'doublescale' ),
+						(string) $id
+					)
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Tag ids must be existing project tags.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @param string               $key   add_tag_ids or remove_tag_ids.
+	 * @return \WP_Error|null
+	 */
+	private static function invalid_tag_ids( array $input, string $key ): ?\WP_Error {
+		if ( empty( $input[ $key ] ) ) {
+			return null;
+		}
+		if ( ! ProjectModel::tags_ready() ) {
+			return new \WP_Error( 'doublescale_project_tags_unavailable', __( 'Project tags are not set up on this site yet.', 'doublescale' ), array( 'status' => 503 ) );
+		}
+
+		$ids   = array_values( array_unique( array_map( 'intval', (array) $input[ $key ] ) ) );
+		$found = array_map( 'intval', ProjectTagModel::whereIn( 'id', $ids )->pluck( 'id' )->all() );
+		$gone  = array_values( array_diff( $ids, $found ) );
+		if ( $gone ) {
+			return AbilityResult::not_found(
+				sprintf(
+					/* translators: %s: tag ids */
+					__( 'No project tag exists with id %s. Call list-project-tags for valid ids.', 'doublescale' ),
+					implode( ', ', $gone )
+				)
+			);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Project tags with their project counts.
+	 *
+	 * @param array<string, mixed> $input Ability input.
+	 * @return array<string, mixed>
+	 */
+	public static function list_project_tags( array $input ): array {
+		unset( $input );
+
+		if ( ! ProjectModel::tags_ready() ) {
+			return array( 'tags' => array() );
+		}
+
+		$tags   = ProjectTagModel::query()->orderBy( 'name' )->get();
+		$counts = ProjectTagModel::project_counts( array_map( 'intval', $tags->pluck( 'id' )->all() ) );
+		$out    = array();
+		foreach ( $tags as $tag ) {
+			$out[] = array(
+				'id'       => (int) $tag->id,
+				'name'     => $tag->name,
+				'projects' => (int) ( $counts[ (int) $tag->id ] ?? 0 ),
+			);
+		}
+
+		return array( 'tags' => $out );
 	}
 
 	/**
@@ -490,7 +697,7 @@ final class ProjectAbilities {
 	 * Applied last so no caller filter can widen it.
 	 *
 	 * @param \DoubleScale\Vendor\Illuminate\Database\Eloquent\Builder $query    Project query.
-	 * @param bool                                  $sees_all Whether the caller sees every project.
+	 * @param bool                                                     $sees_all Whether the caller sees every project.
 	 * @return void
 	 */
 	private static function scope( $query, bool $sees_all ): void {
@@ -518,6 +725,16 @@ final class ProjectAbilities {
 		}
 		if ( ! empty( $input['contact_id'] ) ) {
 			$query->where( 'contact_id', (int) $input['contact_id'] );
+		}
+		if ( ! empty( $input['tag_id'] ) && ProjectModel::tags_ready() ) {
+			$tag_id = (int) $input['tag_id'];
+			$pivot  = $GLOBALS['wpdb']->prefix . ProjectTagModel::PIVOT;
+			$query->whereIn(
+				'id',
+				static function ( $q ) use ( $tag_id, $pivot ) {
+					$q->select( 'project_id' )->from( $pivot )->where( 'tag_id', $tag_id );
+				}
+			);
 		}
 
 		$search = isset( $input['search'] ) ? trim( (string) $input['search'] ) : '';
@@ -578,7 +795,7 @@ final class ProjectAbilities {
 			return AbilityResult::not_found( AbilityResult::HIDDEN_RECORD );
 		}
 
-		$data = self::shape_project( $project );
+		$data                    = self::shape_project( $project );
 		$data['team_member_ids'] = ProjectTeam::member_ids( (int) $project->id );
 
 		$body                = AbilityResult::truncate( (string) ( $project->description ?? '' ) );
@@ -595,6 +812,28 @@ final class ProjectAbilities {
 
 		$data['deal_id']    = $project->deal_id ? (int) $project->deal_id : null;
 		$data['start_date'] = $project->start_date;
+		$data['tags']       = ProjectModel::tags_ready() ? ProjectTagModel::for_project( (int) $project->id ) : array();
+
+		// Every project field, set or not, so its id and choices are known
+		// before update-project.
+		$values = array();
+		foreach ( $project->custom_fields()->get() as $field ) {
+			$values[ (int) $field->id ] = (string) ( $field->pivot->value ?? '' );
+		}
+		$data['custom_fields'] = array();
+		foreach ( CustomFieldModel::cached_for_scope( 'project' ) as $field ) {
+			$row     = array(
+				'id'    => (int) $field->id,
+				'name'  => $field->name,
+				'type'  => $field->type,
+				'value' => $values[ (int) $field->id ] ?? '',
+			);
+			$choices = $field->get_option_values();
+			if ( ! empty( $choices ) ) {
+				$row['choices'] = array_values( (array) $choices );
+			}
+			$data['custom_fields'][] = $row;
+		}
 
 		return $data;
 	}

@@ -11,6 +11,7 @@ namespace DoubleScale\Modules\Campaigns\Rest\Controllers;
 
 defined( 'ABSPATH' ) || exit;
 
+use DoubleScale\Modules\Campaigns\Services\CampaignMessageQuery;
 use DoubleScale\Core\UserRoles\Permissions;
 use WP_Error;
 use WP_REST_Request;
@@ -104,6 +105,18 @@ class RestCampaignController extends AbstractCampaignController {
 							'description' => __( 'Message status filter', 'doublescale' ),
 							'type'        => 'string',
 							'enum'        => array( 'all', 'sent', 'opened', 'clicked', 'failed', 'pending', 'delivered', 'read', 'scheduled' ),
+							'required'    => false,
+						),
+						'orderby'    => array(
+							'description' => __( 'Sort by when a message was opened or clicked', 'doublescale' ),
+							'type'        => 'string',
+							'enum'        => CampaignMessageQuery::SORTABLE,
+							'required'    => false,
+						),
+						'order'      => array(
+							'description' => __( 'Sort direction', 'doublescale' ),
+							'type'        => 'string',
+							'enum'        => array( 'asc', 'desc' ),
 							'required'    => false,
 						),
 						'error_code' => array(
@@ -208,6 +221,18 @@ class RestCampaignController extends AbstractCampaignController {
 					'callback'            => array( $this, 'get_campaign_run_messages' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
 					'args'                => array(
+						'orderby'    => array(
+							'description' => __( 'Sort by when a message was opened or clicked', 'doublescale' ),
+							'type'        => 'string',
+							'enum'        => CampaignMessageQuery::SORTABLE,
+							'required'    => false,
+						),
+						'order'      => array(
+							'description' => __( 'Sort direction', 'doublescale' ),
+							'type'        => 'string',
+							'enum'        => array( 'asc', 'desc' ),
+							'required'    => false,
+						),
 						'status' => array(
 							'description' => __( 'Message status filter', 'doublescale' ),
 							'type'        => 'string',

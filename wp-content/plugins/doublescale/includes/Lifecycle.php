@@ -46,7 +46,7 @@ final class Lifecycle {
 	private static function define_constants( string $plugin_file ): void {
 		$defaults = array(
 			'DOUBLESCALE_PLUGIN_FILE'   => $plugin_file,
-			'DOUBLESCALE_VERSION'       => '1.11.1',
+			'DOUBLESCALE_VERSION'       => '1.11.2',
 			// Bump when a build changes the schema without a new version, so the
 			// schema check reruns on sites that already ran an earlier build of it.
 			'DOUBLESCALE_SCHEMA_REV'    => '1.11.0.1',

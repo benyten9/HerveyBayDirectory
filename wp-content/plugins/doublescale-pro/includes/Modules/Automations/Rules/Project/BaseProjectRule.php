@@ -43,6 +43,7 @@ abstract class BaseProjectRule extends Rule {
 		'project_converted_from_deal',
 		'project_tag_applied',
 		'project_tag_removed',
+		'project_custom_field_changed',
 	);
 
 	/**

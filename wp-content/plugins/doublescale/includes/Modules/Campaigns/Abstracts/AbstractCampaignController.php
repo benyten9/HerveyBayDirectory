@@ -695,10 +695,14 @@ abstract class AbstractCampaignController extends RestController {
 			// calls made internally, abilities, tests) that leaked into this
 			// listing and hid every message of a different mode.
 			$query = CampaignMessageQuery::filtered( $campaign_id, $status, $error_code );
+			CampaignMessageQuery::apply_sort( $query, (string) $request->get_param( 'orderby' ), (string) $request->get_param( 'order' ) );
 
-			$campaign_messages = $this->without_template_bodies(
-				$query->with( 'contact', 'template' )
-					->paginate( $per_page, array( '*' ), 'page', $page )
+			$campaign_messages = $this->with_unsubscribes(
+				$this->without_template_bodies(
+					$query->with( 'contact', 'template' )
+						->paginate( $per_page, array( '*' ), 'page', $page )
+				),
+				(int) $campaign_id
 			);
 
 			// Counted the same way as the listing, so the warning banner and
@@ -829,10 +833,14 @@ abstract class AbstractCampaignController extends RestController {
 			if ( ! empty( $status ) && $status !== 'all' ) {
 				$this->apply_message_status_filter( $query, $status );
 			}
+			CampaignMessageQuery::apply_sort( $query, (string) $request->get_param( 'orderby' ), (string) $request->get_param( 'order' ) );
 
-			$messages = $this->without_template_bodies(
-				$query->with( 'contact', 'template' )
-					->paginate( $per_page, array( '*' ), 'page', $page )
+			$messages = $this->with_unsubscribes(
+				$this->without_template_bodies(
+					$query->with( 'contact', 'template' )
+						->paginate( $per_page, array( '*' ), 'page', $page )
+				),
+				(int) $campaign_id
 			);
 
 			return new WP_REST_Response( $messages, 200 );
@@ -858,6 +866,46 @@ abstract class AbstractCampaignController extends RestController {
 			if ( $template ) {
 				$template->makeHidden( 'body' );
 			}
+		}
+
+		return $paginator;
+	}
+
+	/**
+	 * Mark the listed messages whose contact unsubscribed through this campaign.
+	 *
+	 * Each row gets `unsubscribed_at` (UTC, like opened_at) from the first
+	 * unsubscribe recorded for this campaign (the email's link, or the
+	 * preference page with this campaign as the latest message), or null.
+	 * One query per page.
+	 *
+	 * @param \DoubleScale\Vendor\Illuminate\Pagination\LengthAwarePaginator $paginator   Page of messages.
+	 * @param int                                                            $campaign_id Campaign id.
+	 * @return \DoubleScale\Vendor\Illuminate\Pagination\LengthAwarePaginator
+	 */
+	protected function with_unsubscribes( $paginator, int $campaign_id ) {
+		$messages    = $paginator->getCollection();
+		$contact_ids = array_values( array_unique( array_filter( array_map( 'intval', $messages->pluck( 'contact_id' )->all() ) ) ) );
+
+		$unsubscribed = array();
+		if ( $contact_ids ) {
+			try {
+				$rows = ContactUnsubscribeModel::forCampaign( $campaign_id )
+					->whereIn( 'contact_id', $contact_ids )
+					->selectRaw( 'contact_id, MIN(created_at) as unsubscribed_at' )
+					->groupBy( 'contact_id' )
+					->get();
+				foreach ( $rows as $row ) {
+					$unsubscribed[ (int) $row->contact_id ] = (string) $row->unsubscribed_at;
+				}
+			} catch ( \Throwable $e ) {
+				// The marker is extra: a missing table must not break the list.
+				$unsubscribed = array();
+			}
+		}
+
+		foreach ( $messages as $message ) {
+			$message->setAttribute( 'unsubscribed_at', $unsubscribed[ (int) $message->contact_id ] ?? null );
 		}
 
 		return $paginator;

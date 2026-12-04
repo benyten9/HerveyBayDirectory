@@ -786,6 +786,7 @@ return array(
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCompleted' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectCompleted.php',
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectConvertedFromDeal' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectConvertedFromDeal.php',
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCreated' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectCreated.php',
+    'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCustomFieldChanged' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectCustomFieldChanged.php',
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectDueSoon' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectDueSoon.php',
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectOverdue' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectOverdue.php',
     'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectOwnerChanged' => $baseDir . '/includes/Modules/Automations/Triggers/Project/ProjectOwnerChanged.php',

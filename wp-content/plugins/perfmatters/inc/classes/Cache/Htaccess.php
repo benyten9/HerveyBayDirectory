@@ -13,7 +13,12 @@ class Htaccess
 	public static function update()
 	{
 		//explicitly off: strip rules. unknown/non-apache contexts must not wipe a good .htaccess
+		//another site on this network may still be serving, so leave its block in place
 		if(!\Perfmatters\Cache::disk_enabled()) {
+			if(is_multisite() && Config::other_sites_page_enabled()) {
+				return true;
+			}
+
 			return self::remove();
 		}
 
@@ -74,9 +79,10 @@ class Htaccess
 	}
 
 	//page-cache rewrites only when mobile files are off (drop-in handles device split)
+	//one root .htaccess cannot target every site, so multisite hits stay on the PHP drop-in
 	private static function should_rewrite()
 	{
-		if(!\Perfmatters\Cache::disk_enabled() || !empty(\Perfmatters\Config::$options['cache']['page_mobile'])) {
+		if(is_multisite() || !\Perfmatters\Cache::disk_enabled() || !empty(\Perfmatters\Config::$options['cache']['page_mobile'])) {
 			return false;
 		}
 
@@ -395,8 +401,8 @@ HTACCESS;
 		//default layout when the absolute path could not be mapped
 		$content = defined('WP_CONTENT_DIR') ? str_replace('\\', '/', WP_CONTENT_DIR) : '';
 		$abspath = str_replace('\\', '/', ABSPATH);
-		$segment = Config::site_cache_segment();
-		$fallback = 'cache/perfmatters' . ($segment !== '' ? '/' . $segment : '') . '/page';
+		$folder = \Perfmatters\Config::cache_folder();
+		$fallback = 'cache/perfmatters' . ($folder !== '' ? '/' . $folder : '') . '/page';
 
 		if($content !== '' && strpos($content, $abspath) === 0) {
 			$relative = ltrim(substr($content, strlen($abspath)), '/');

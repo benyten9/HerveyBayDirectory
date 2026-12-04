@@ -16,6 +16,9 @@ use WP_Admin_Bar;
 
 class Cache
 {
+	//one-shot: set after kill-switch teardown so later requests skip Cache::init entirely
+	const DISABLED_CLEANED = 'perfmatters_cache_disabled_cleaned';
+
 	private static $notice = '';
 
 	//memoized detected_host_cache() for this request
@@ -24,9 +27,20 @@ class Cache
 	//boot the helper
 	public static function init()
 	{
+		//PERFMATTERS_DISABLE_CACHE / perfmatters_cache filter — tear down leftovers once, then skip
+		if(!empty(\Perfmatters\Config::$cache_disabled)) {
+			self::disable_module();
+			update_option(self::DISABLED_CLEANED, 1);
+			return;
+		}
+
+		//kill switch off — allow a future disable to clean again
+		if(get_option(self::DISABLED_CLEANED)) {
+			delete_option(self::DISABLED_CLEANED);
+		}
+
 		Config::init();
 
-		add_action('admin_notices', array(__CLASS__, 'admin_notices'));
 		//available even when the warmer toggle is off so source badges can be scanned first
 		add_action('wp_ajax_perfmatters_scan_warmer_sources', array(Warmer::class, 'scan_sources'));
 		add_action('wp_ajax_perfmatters_sync_cache_files', array(Dropin::class, 'ajax_sync_files'));
@@ -64,7 +78,7 @@ class Cache
 			Warmer::unschedule_recurring();
 		}
 
-		//page on but disk blocked (host / multisite) — clean leftover drop-in/files if present
+		//page on but disk blocked (host cache or another plugin's drop-in) — clean leftover files if present
 		if(!empty($cache['page']) && !$disk) {
 			self::stand_aside();
 		}
@@ -79,6 +93,11 @@ class Cache
 		else {
 			//only copies drop-in / refreshes .htaccess when PERFMATTERS_VERSION changes
 			$result = Dropin::maybe_upgrade();
+
+			//root home_path is empty, so the drop-in needs the other sites' paths in page-config
+			if(is_multisite() && Config::home_path() === '') {
+				Config::refresh_exclude_paths(array(Config::site_host()));
+			}
 
 			if(is_wp_error($result)) {
 				self::$notice = $result->get_error_message();
@@ -244,6 +263,12 @@ class Cache
 			return self::$detected_host;
 		}
 
+		//BigScoots Cache (regular plugin — soft-locks disk only; full module off uses PERFMATTERS_DISABLE_CACHE)
+		if(defined('BS_CACHE_VERSION') || class_exists('\BigScoots_Cache', false)) {
+			self::$detected_host = 'BigScoots';
+			return self::$detected_host;
+		}
+
 		self::$detected_host = '';
 
 		return self::$detected_host;
@@ -319,13 +344,38 @@ class Cache
 		return strncmp($user, 'wp_', 3) === 0;
 	}
 
-	//true when disk Page Cache can be offered / installed (not host-owned, multisite, or a foreign drop-in)
+	//true when disk Page Cache can be offered / installed (not host-owned or a foreign drop-in)
 	public static function disk_available()
 	{
-		return self::host_cache() === '' && !is_multisite() && !self::foreign_dropin();
+		if(!empty(\Perfmatters\Config::$cache_disabled)) {
+			return false;
+		}
+
+		return self::host_cache() === '' && !self::foreign_dropin();
 	}
 
-	//true when we should install/serve HTML via the drop-in (single-site only in beta)
+	//PERFMATTERS_DISABLE_CACHE / perfmatters_cache — local cleanup only (idempotent), no Cloudflare API
+	//runs once per disable; DISABLED_CLEANED then skips Cache::init on later requests
+	private static function disable_module()
+	{
+		$cache = \Perfmatters\Config::$options['cache'] ?? array();
+
+		if(!empty($cache['page']) || Dropin::is_ours()) {
+			self::stand_aside();
+		}
+
+		//string hook names — avoid autoloading Warmer.php just to read constants
+		if(!empty($cache['warmer']) || wp_next_scheduled('perfmatters_cache_warmer_cron') || wp_next_scheduled('perfmatters_cache_warmer_health')) {
+			Warmer::cancel();
+			Warmer::unschedule_recurring();
+		}
+
+		if(wp_next_scheduled('perfmatters_cache_expire')) {
+			Purge::unschedule_expire();
+		}
+	}
+
+	//true when we should install/serve HTML via the drop-in
 	public static function disk_enabled($options = null)
 	{
 		if(!is_array($options)) {
@@ -348,10 +398,11 @@ class Cache
 		Storage::delete_all();
 
 		delete_transient(Storage::DISK_STATS_TRANSIENT);
-		delete_transient('perfmatters_cache_cleared');
+		delete_transient('perfmatters_cache_cleared'); //deprecated
 
 		//belt-and-suspenders if an earlier step skipped an option
 		delete_option('perfmatters_cache_files_version');
+		delete_option(self::DISABLED_CLEANED);
 		delete_option(Cloudflare::STATUS_OPTION);
 		delete_option(Cloudflare::TOKEN_OPTION);
 		delete_option(Cloudflare::TOKEN_CONSTANT_FP);
@@ -359,13 +410,13 @@ class Cache
 		delete_option(Warmer::STATE);
 	}
 
-	//remove leftover drop-in / html when a host owns page cache or multisite blocks disk. idempotent — no option write
+	//remove leftover drop-in / html when a host owns page cache or a foreign drop-in blocks disk. idempotent — no option write
 	public static function stand_aside()
 	{
 		$ours = Dropin::is_ours();
 		$has_files = is_dir(Config::cache_dir());
 
-		//already clean; page may still be on in settings but host/multisite keeps disk off
+		//already clean; page may still be on in settings but a host cache or foreign drop-in keeps disk off
 		if(!$ours && !$has_files) {
 			return;
 		}
@@ -437,22 +488,6 @@ class Cache
 		return self::$notice;
 	}
 
-	//site-wide: clear confirmation only. install/conflict warnings live on the Cache settings screen
-	public static function admin_notices()
-	{
-		if(!current_user_can('manage_options')) {
-			return;
-		}
-
-		if(get_transient('perfmatters_cache_cleared') === false) {
-			return;
-		}
-
-		delete_transient('perfmatters_cache_cleared');
-
-		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html(Purge::cleared_message()) . '</p></div>';
-	}
-
 	//Cache settings: drop-in/runtime drifted, page-config stale, or WP_CACHE missing — settings-only
 	public static function print_files_notice()
 	{
@@ -485,10 +520,6 @@ class Cache
 				__('%s provides the page cache on this server, so Perfmatters page cache is not available.', 'perfmatters'),
 				$host
 			);
-		}
-
-		if(is_multisite()) {
-			return __('Page cache is not available on multisite during beta.', 'perfmatters');
 		}
 
 		if(self::foreign_dropin()) {

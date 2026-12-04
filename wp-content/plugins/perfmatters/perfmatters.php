@@ -3,7 +3,7 @@
 Plugin Name: Perfmatters
 Plugin URI: https://perfmatters.io/
 Description: Perfmatters is a lightweight performance plugin developed to speed up your WordPress site.
-Version: 2.7.1
+Version: 2.7.2
 Requires at least: 5.5
 Requires PHP: 8.1
 Author: forgemedia
@@ -24,7 +24,7 @@ if(!defined('ABSPATH')) {
 define('PERFMATTERS_STORE_URL', 'https://perfmatters.io/');
 define('PERFMATTERS_ITEM_ID', 696);
 define('PERFMATTERS_ITEM_NAME', 'perfmatters');
-define('PERFMATTERS_VERSION', '2.7.1');
+define('PERFMATTERS_VERSION', '2.7.2');
 define('PERFMATTERS_PATH', plugin_dir_path(__FILE__ ));
 define('PERFMATTERS_URL', plugin_dir_url(__FILE__));
 if(!defined('PMMU_PLUGIN_DIR')) {
@@ -35,14 +35,15 @@ if(!defined('PMMU_PLUGIN_DIR')) {
 function perfmatters_plugins_loaded() {
 
 	//setup cache constants
+	//home URL, not siteurl. the drop-in finds this folder from the request, which is the public address.
+	//siteurl adds /wp on Bedrock and the drop-in never looks there.
 	$perfmatters_cache_path = apply_filters('perfmatters_cache_path', 'cache');
-	$parsed_url = parse_url(get_site_url());
-	$host = ($parsed_url['host'] ?? '') . ($parsed_url['path'] ?? '');
+	$folder = Perfmatters\Config::cache_folder();
 	if(!defined('PERFMATTERS_CACHE_DIR')) {
-		define('PERFMATTERS_CACHE_DIR', WP_CONTENT_DIR . '/' . $perfmatters_cache_path . "/perfmatters/$host/");
+		define('PERFMATTERS_CACHE_DIR', WP_CONTENT_DIR . '/' . $perfmatters_cache_path . "/perfmatters/$folder/");
 	}
 	if(!defined('PERFMATTERS_CACHE_URL')) {
-		define('PERFMATTERS_CACHE_URL', str_replace('http:', 'https:', content_url('/')) . $perfmatters_cache_path . "/perfmatters/$host/");
+		define('PERFMATTERS_CACHE_URL', str_replace('http:', 'https:', content_url('/')) . $perfmatters_cache_path . "/perfmatters/$folder/");
 	}
 
 	//config
@@ -66,17 +67,23 @@ function perfmatters_plugins_loaded() {
     Perfmatters\CDN::init();
 	Perfmatters\Buffer::init();
 
-	//page cache
-	Perfmatters\Cache::init();
+	//page cache (kill switch: one-shot teardown, then skip via DISABLED_CLEANED)
+	if(empty(Perfmatters\Config::$cache_disabled) || !get_option(Perfmatters\Cache::DISABLED_CLEANED)) {
+		Perfmatters\Cache::init();
+	}
 
 	//initialize db optimizer
-	new Perfmatters\DatabaseOptimizer();
+	if(empty(Perfmatters\Config::$database_disabled)) {
+		new Perfmatters\DatabaseOptimizer();
+	}
 
 	//initialize ajax
 	new Perfmatters\Ajax();
 
 	//code snippets
-	Perfmatters\PMCS\PMCS::init();
+	if(empty(Perfmatters\Config::$code_disabled)) {
+		Perfmatters\PMCS\PMCS::init();
+	}
 }
 add_action('plugins_loaded', 'perfmatters_plugins_loaded');
 
@@ -168,11 +175,13 @@ function perfmatters_admin_scripts() {
 		));
 
 		//page cache status / warmer progress (settings screen)
-		wp_register_style('perfmatters-cache', plugins_url('/css/cache.css', __FILE__), array('perfmatters-styles'), PERFMATTERS_VERSION);
-		wp_enqueue_style('perfmatters-cache');
+		if(empty(Perfmatters\Config::$cache_disabled)) {
+			wp_register_style('perfmatters-cache', plugins_url('/css/cache.css', __FILE__), array('perfmatters-styles'), PERFMATTERS_VERSION);
+			wp_enqueue_style('perfmatters-cache');
 
-		wp_register_script('perfmatters-cache', plugins_url('/js/cache.js', __FILE__), array('jquery', 'perfmatters-js'), PERFMATTERS_VERSION, true);
-		wp_enqueue_script('perfmatters-cache');
+			wp_register_script('perfmatters-cache', plugins_url('/js/cache.js', __FILE__), array('jquery', 'perfmatters-js'), PERFMATTERS_VERSION, true);
+			wp_enqueue_script('perfmatters-cache');
+		}
 
 		//Global script textareas: wp.codeEditor.initialize() expects the object returned from
 		//wp_enqueue_code_editor() (top-level "codemirror" key), not a "codeEditor" wrapper.
@@ -308,7 +317,11 @@ function perfmatters_activate() {
 
 	//restore page-cache drop-in when disk cache was already enabled
 	if(!empty(Perfmatters\Config::$options['cache']['page'])) {
-		if(Perfmatters\Cache::disk_enabled()) {
+		if(!empty(Perfmatters\Config::$cache_disabled)) {
+			Perfmatters\Cache::stand_aside();
+			update_option(Perfmatters\Cache::DISABLED_CLEANED, 1);
+		}
+		elseif(Perfmatters\Cache::disk_enabled()) {
 			$result = Perfmatters\Cache\Dropin::install();
 
 			if($result === true) {
@@ -316,7 +329,7 @@ function perfmatters_activate() {
 			}
 		}
 		else {
-			//host page cache or multisite soft-lock
+			//host page cache or another plugin's drop-in
 			Perfmatters\Cache::stand_aside();
 		}
 	}
@@ -548,6 +561,23 @@ function perfmatters_install() {
 		}
 	}
 
+	//page-config moved from cache/perfmatters/ into the public host folder (home URL, beside page/)
+	if($perfmatters_version < '2.7.2') {
+		$legacy_page_config = Perfmatters\Cache\Config::bootstrap_dir() . '/page-config.php';
+		$disk = Perfmatters\Cache::disk_enabled();
+
+		//rewrite drop-in + site page-config when disk is on; keep the old file if sync fails
+		if(!$disk || Perfmatters\Cache\Dropin::sync() === true) {
+			if($disk) {
+				Perfmatters\Cache\Dropin::mark_files_current();
+			}
+
+			if(is_file($legacy_page_config)) {
+				@unlink($legacy_page_config);
+			}
+		}
+	}
+
 	//migrate code snippet data from cache to uploads
 	if($perfmatters_version < '2.5.4') {
 	   	
@@ -662,6 +692,9 @@ function perfmatters_uninstall() {
 						delete_option($option);
 					}
 
+					delete_transient('perfmatters_used_css_cleared'); //deprecated
+					delete_transient('perfmatters_minified_cleared'); //deprecated
+
 					//remove meta options
 					foreach($perfmatters_meta_options as $option) {
 						$wpdb->delete($wpdb->prefix . 'postmeta', array('meta_key' => $option));
@@ -690,6 +723,9 @@ function perfmatters_uninstall() {
 			foreach($perfmatters_options as $option) {
 				delete_option($option);
 			}
+
+			delete_transient('perfmatters_used_css_cleared'); //deprecated
+			delete_transient('perfmatters_minified_cleared'); //deprecated
 
 			//remove meta options
 			foreach($perfmatters_meta_options as $option) {

@@ -121,13 +121,6 @@ class Dropin
 	//copy the drop-in, write config, and define WP_CACHE
 	public static function install($options = null)
 	{
-		if(is_multisite()) {
-			return new \WP_Error(
-				'perfmatters_cache_multisite',
-				__('Page cache is not available on multisite during beta.', 'perfmatters')
-			);
-		}
-
 		if(!self::ensure_directory()) {
 			return new \WP_Error(
 				'perfmatters_cache_directory',
@@ -178,20 +171,27 @@ class Dropin
 		return true;
 	}
 
-	//remove only files this helper wrote (HTML tree is Storage::delete_all)
-	public static function uninstall()
+	//remove this site's drop-in config. the shared advanced-cache.php stays while another site still serves pages.
+	//$shared true = plugin deactivate / host stand-aside: take the network drop-in down too
+	public static function uninstall($shared = true)
 	{
 		Config::write_disabled();
-		Htaccess::remove();
 
-		if(self::is_ours()) {
-			@unlink(self::dropin_path());
+		$keep_shared = !$shared && Config::other_sites_page_enabled();
+
+		if(!$keep_shared) {
+			Htaccess::remove();
+
+			if(self::is_ours()) {
+				@unlink(self::dropin_path());
+			}
+
+			@unlink(self::runtime_path());
+
+			self::$ours = false;
+			self::disable_constant();
 		}
 
-		@unlink(self::runtime_path());
-
-		self::$ours = false;
-		self::disable_constant();
 		delete_option('perfmatters_cache_files_version');
 	}
 
@@ -221,32 +221,33 @@ class Dropin
 		return \Perfmatters\Cache::disk_enabled() && self::is_ours() && defined('WP_CACHE') && WP_CACHE;
 	}
 
-	//create bootstrap + page/ dirs and keep html from being served directly
+	//create bootstrap + site + page/ dirs and keep html from being served directly
 	//rewrites deny/.index on every install so Reinstall / version sync pick up rule changes
 	//bootstrap must NOT deny-all: it parents {host}/minify|css|fonts. page/ may open later for Apache rewrite
 	private static function ensure_directory()
 	{
 		$bootstrap = Config::bootstrap_dir();
+		$site = Config::site_dir();
 		$dir = Config::cache_dir();
 
-		if((!is_dir($bootstrap) && !wp_mkdir_p($bootstrap)) || (!is_dir($dir) && !wp_mkdir_p($dir))) {
+		if((!is_dir($bootstrap) && !wp_mkdir_p($bootstrap)) || (!is_dir($site) && !wp_mkdir_p($site)) || (!is_dir($dir) && !wp_mkdir_p($dir))) {
 			return false;
 		}
 
-		if(!is_writable($bootstrap) || !is_writable($dir)) {
+		if(!is_writable($bootstrap) || !is_writable($site) || !is_writable($dir)) {
 			return false;
 		}
 
 		$index = "<?php\n// Silence is golden.\n";
 
-		if(!self::protect_bootstrap() || !self::write($dir . '/.htaccess', Htaccess::deny_http_rules()) || !self::write($dir . '/index.php', $index)) {
+		if(!self::protect_bootstrap() || !self::protect_site_dir() || !self::write($dir . '/.htaccess', Htaccess::deny_http_rules()) || !self::write($dir . '/index.php', $index)) {
 			return false;
 		}
 
 		return true;
 	}
 
-	//indexes off + HTTP block for page-config/runtime only (never deny-all — minify/css/fonts live under this tree)
+	//indexes off + HTTP block for runtime at the shared bootstrap root
 	private static function protect_bootstrap()
 	{
 		$bootstrap = Config::bootstrap_dir();
@@ -263,6 +264,23 @@ class Dropin
 
 		return self::write($bootstrap . '/.htaccess', $rules)
 			&& self::write($bootstrap . '/index.php', "<?php\n// Silence is golden.\n");
+	}
+
+	//HTTP block for this site's page-config only (never deny-all — minify/css/fonts share the folder)
+	private static function protect_site_dir()
+	{
+		$site = Config::site_dir();
+
+		if(!is_dir($site) || !is_writable($site)) {
+			return false;
+		}
+
+		$rules = "<FilesMatch \"^page-config\\.php$\">\n"
+			. "\t<IfModule mod_authz_core.c>\n\t\tRequire all denied\n\t</IfModule>\n"
+			. "\t<IfModule !mod_authz_core.c>\n\t\tDeny from all\n\t</IfModule>\n"
+			. "</FilesMatch>\n";
+
+		return self::write($site . '/.htaccess', $rules);
 	}
 
 	//copied files differ from the helper, or have not been copied yet

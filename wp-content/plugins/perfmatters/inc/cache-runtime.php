@@ -25,6 +25,128 @@ if(!function_exists('perfmatters_cache_host')) {
 	}
 }
 
+if(!function_exists('perfmatters_cache_path_under_home')) {
+
+	//true when the request path is this site's home or under it (empty home = domain root)
+	function perfmatters_cache_path_under_home($path, $home_path = '') {
+		$path = is_string($path) ? $path : '';
+		$home = is_string($home_path) ? rtrim($home_path, '/') : '';
+
+		if($path === '') {
+			return false;
+		}
+
+		if($home === '' || $home === '/') {
+			return true;
+		}
+
+		return ($path === $home || $path === $home . '/' || strpos($path, $home . '/') === 0);
+	}
+}
+
+if(!function_exists('perfmatters_cache_load_config')) {
+
+	//load {bootstrap}/{host}{/path}/page-config.php (longest path prefix).
+	//a host-root file with an empty home and no excluded sites owns every URL, so that request is one read.
+	function perfmatters_cache_load_config($bootstrap) {
+		$bootstrap = is_string($bootstrap) ? rtrim(str_replace('\\', '/', $bootstrap), '/') : '';
+		$host = perfmatters_cache_host();
+		$path = perfmatters_cache_request_path();
+
+		if($bootstrap === '' || $host === '' || $path === '') {
+			return null;
+		}
+
+		$trim = trim($path, '/');
+		$parts = ($trim === '') ? array() : explode('/', $trim);
+
+		foreach($parts as $part) {
+			if($part === '' || $part === '.' || $part === '..') {
+				return null;
+			}
+		}
+
+		$root_file = $bootstrap . '/' . $host . '/page-config.php';
+		$root_loaded = null;
+
+		if(is_file($root_file)) {
+			$included = include $root_file;
+			$root_loaded = is_array($included) ? $included : null;
+			$home = isset($root_loaded['home_path']) ? (string) $root_loaded['home_path'] : '';
+			$host_ok = is_array($root_loaded) && (empty($root_loaded['host']) || $host === strtolower((string) $root_loaded['host']));
+
+			//empty exclude list means no subdirectory site shares this host. skip the path walk.
+			if($host_ok && ($home === '' || $home === '/') && empty($root_loaded['exclude_paths'])) {
+				$matched = perfmatters_cache_match_config($root_loaded, $host, $path);
+
+				return is_array($matched) ? $matched : null;
+			}
+		}
+
+		for($i = count($parts); $i >= 1; $i--) {
+			$file = $bootstrap . '/' . $host . '/' . implode('/', array_slice($parts, 0, $i)) . '/page-config.php';
+
+			if(!is_file($file)) {
+				continue;
+			}
+
+			$matched = perfmatters_cache_match_config(include $file, $host, $path);
+
+			if($matched === false) {
+				return null;
+			}
+
+			if(is_array($matched)) {
+				return $matched;
+			}
+		}
+
+		if($root_loaded === null) {
+			return null;
+		}
+
+		$matched = perfmatters_cache_match_config($root_loaded, $host, $path);
+
+		return is_array($matched) ? $matched : null;
+	}
+}
+
+if(!function_exists('perfmatters_cache_match_config')) {
+
+	//array = use this config, false = it owns the URL and the request must miss, null = try a shorter config
+	function perfmatters_cache_match_config($loaded, $host, $path) {
+		if(!is_array($loaded)) {
+			return null;
+		}
+
+		if(!empty($loaded['host']) && $host !== strtolower((string) $loaded['host'])) {
+			return null;
+		}
+
+		$home = isset($loaded['home_path']) ? (string) $loaded['home_path'] : '';
+
+		if(!perfmatters_cache_path_under_home($path, $home)) {
+			return null;
+		}
+
+		//longest matching site owns this URL. page off must not fall through to a shorter site.
+		if(empty($loaded['page'])) {
+			return false;
+		}
+
+		//root config lists other sites on this host. a site that never wrote its own file must still miss.
+		if(!empty($loaded['exclude_paths']) && is_array($loaded['exclude_paths'])) {
+			foreach($loaded['exclude_paths'] as $excluded) {
+				if(perfmatters_cache_path_under_home($path, (string) $excluded)) {
+					return false;
+				}
+			}
+		}
+
+		return $loaded;
+	}
+}
+
 if(!function_exists('perfmatters_cache_request_path')) {
 
 	//path only, so ignored query strings do not create extra cache files
@@ -482,6 +604,11 @@ if(!function_exists('perfmatters_cache_request_is_blocked')) {
 
 		//only this site's host may read/write the page/ tree (www vs apex stays uncached)
 		if(!empty($config['host']) && $host !== strtolower((string) $config['host'])) {
+			return true;
+		}
+
+		//subdir installs / multisite blogs — request must sit under this config's home_path
+		if(!perfmatters_cache_path_under_home($path, isset($config['home_path']) ? $config['home_path'] : '')) {
 			return true;
 		}
 

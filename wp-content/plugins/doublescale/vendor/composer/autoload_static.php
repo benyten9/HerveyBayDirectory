@@ -809,6 +809,7 @@ class ComposerStaticInitDoubleScale
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCompleted' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectCompleted.php',
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectConvertedFromDeal' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectConvertedFromDeal.php',
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCreated' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectCreated.php',
+        'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectCustomFieldChanged' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectCustomFieldChanged.php',
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectDueSoon' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectDueSoon.php',
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectOverdue' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectOverdue.php',
         'DoubleScale\\Modules\\Automations\\Triggers\\Project\\ProjectOwnerChanged' => __DIR__ . '/../..' . '/includes/Modules/Automations/Triggers/Project/ProjectOwnerChanged.php',

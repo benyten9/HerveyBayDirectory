@@ -189,13 +189,29 @@ class Ajax
 		}
 
 		//unpack settings from file
-		$settings = (array) json_decode(file_get_contents($import_file), true);
+		$settings = json_decode(file_get_contents($import_file), true);
 
-		if(isset($settings['perfmatters_options'])) {
+		if(json_last_error() !== JSON_ERROR_NONE || !is_array($settings)) {
+			wp_send_json_error(array(
+				'message' => __('Invalid JSON file.', 'perfmatters')
+			));
+		}
+
+		//only a Perfmatters export carries these option arrays
+		$has_options = isset($settings['perfmatters_options']) && is_array($settings['perfmatters_options']);
+		$has_tools = isset($settings['perfmatters_tools']) && is_array($settings['perfmatters_tools']);
+
+		if(!$has_options && !$has_tools) {
+			wp_send_json_error(array(
+				'message' => __('Please upload a valid Perfmatters settings file.', 'perfmatters')
+			));
+		}
+
+		if($has_options) {
 			update_option('perfmatters_options', $settings['perfmatters_options']);
 		}
 
-		if(isset($settings['perfmatters_tools'])) {
+		if($has_tools) {
 			update_option('perfmatters_tools', $settings['perfmatters_tools']);
 		}
 

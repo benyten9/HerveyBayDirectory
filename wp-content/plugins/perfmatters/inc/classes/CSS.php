@@ -134,7 +134,8 @@ class CSS
                 'google-fonts', //google fonts
                 '/astra-local-fonts/', //astra local fonts
                 '//fonts.googleapis.com/css',
-                '/wp-content/uploads/bricks/css/post-' //bricks
+                '/wp-content/uploads/bricks/css/post-', //bricks
+                'pmcs-' //code snippets
             );
             if(!empty(Config::$options['assets']['rucss_excluded_stylesheets'])) {
                 self::$data['rucss']['exclusions']['stylesheet'] = array_merge(self::$data['rucss']['exclusions']['stylesheet'], Config::$options['assets']['rucss_excluded_stylesheets']);
@@ -258,7 +259,8 @@ class CSS
                         $queue_rucss_rewrite = true;
                     }
                 }
-                else {
+                //snippet files keep the print method and load behavior set on the snippet
+                elseif(!Utilities::match_in_array($stylesheet[0], array('pmcs-'))) {
 
                     //inline fallback (toggle blankets excluded sheets; filter only applies here so RUCSS still wins for non-excluded)
                     if((!empty(Config::$options['assets']['rucss_inline_stylesheets']) && !$skip) || (!empty(self::$run['inline']) && Utilities::match_in_array($stylesheet[0], self::$data['inline']))) {
@@ -570,7 +572,9 @@ class CSS
             '.dropdown-nav-special-toggle',
             'rs-fw-forcer', //rev slider
             '.woocommerce-js', //woocommerce
-            '#altEmail_container' //wp armour
+            '#altEmail_container', //wp armour
+            '.form_field_sec',
+            '.wpa_hidden_field'
         );
 
         //shared type selectors
@@ -1043,11 +1047,6 @@ class CSS
     //display admin notices
     public static function admin_notices() {
 
-        if(get_transient('perfmatters_used_css_cleared') !== false) {
-            delete_transient('perfmatters_used_css_cleared');
-            echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Used CSS cleared.', 'perfmatters') . '</p></div>';
-        }
-
         if(get_transient('perfmatters_used_css_write_failed') !== false) {
             echo '<div class="notice notice-warning"><p><strong>' . esc_html__('Perfmatters Warning', 'perfmatters') . ':</strong> ' . esc_html__('Remove Unused CSS could not write the used CSS file. Please check that the Perfmatters cache directory is writable.', 'perfmatters') . '</p></div>';
         }
@@ -1081,9 +1080,6 @@ class CSS
 
             //clear all
             self::clear_used_css();
-            if(is_admin()) {
-                set_transient('perfmatters_used_css_cleared', 1);
-            }
         }
 
         //go back to url where button was pressed

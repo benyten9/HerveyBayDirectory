@@ -12,16 +12,24 @@ class Warmer
 	const CRON_INTERVAL = 'perfmatters_cache_warmer_interval';
 	const RECURRING = 'perfmatters_cache_warmer_cron';
 	const RETRIES = 1;
+	//after a Cloudflare purge or rule write, poll the first URL until the edge can store it, or this many seconds pass
+	const EDGE_WAIT = 10;
+	const EDGE_PAUSE = 2;
 
 	private static $deferred = false;
 	private static $deferred_full = false;
 	private static $deferred_urls = array();
 	private static $deferred_forget = array();
 	private static $deferred_extra = array();
+	private static $deferred_edge = false;
 	//true for this PHP request after prepare_request() — survives scrubbing $_GET
 	private static $request = false;
 	//memoized collect() results keyed by 'enabled' | 'all' (scan)
 	private static $collection = array();
+	//disk-off success is HTTP 200. there is no file to check.
+	private static $last_send_ok = false;
+	//cf-cache-status from the last send. empty when the response did not come through Cloudflare.
+	private static $last_edge_status = '';
 
 	//ajax batch, status poll, recurring schedule, and a fallback if the loopback never returns
 	public static function init()
@@ -88,7 +96,8 @@ class Warmer
 
 	//queue every public url, or just the ones a partial purge needs rebuilt
 	//true when a run was dispatched (or deferred until init); false when off / nothing to warm
-	public static function start($urls = null, $forget = array(), $extra = array())
+	//$edge: Cloudflare accepted the purge that started this run. the first batch then waits for a miss.
+	public static function start($urls = null, $forget = array(), $extra = array(), $edge = false)
 	{
 		if(empty(\Perfmatters\Config::$options['cache']['warmer'])) {
 			return false;
@@ -96,7 +105,7 @@ class Warmer
 
 		//permalinks are not ready until init
 		if(!did_action('init')) {
-			self::defer($urls, $forget, $extra);
+			self::defer($urls, $forget, $extra, $edge);
 			return true;
 		}
 
@@ -126,7 +135,10 @@ class Warmer
 			'running' => 1,
 			'token' => $token,
 			'lock' => time(),
-			'last_run' => !empty($previous['last_run']) ? (int) $previous['last_run'] : 0
+			'last_run' => !empty($previous['last_run']) ? (int) $previous['last_run'] : 0,
+			'edge_purged' => $edge ? 1 : 0,
+			//the batch is a later request, so the sync flag has to live on the run
+			'edge_synced' => Cloudflare::just_synced() ? 1 : 0
 		));
 
 		self::schedule_cron();
@@ -136,8 +148,12 @@ class Warmer
 	}
 
 	//a clear that happens before init has to wait until permalinks exist
-	private static function defer($urls, $forget, $extra)
+	private static function defer($urls, $forget, $extra, $edge = false)
 	{
+		if($edge) {
+			self::$deferred_edge = true;
+		}
+
 		if($urls === null) {
 			self::$deferred_full = true;
 		}
@@ -162,13 +178,15 @@ class Warmer
 		$urls = self::$deferred_urls;
 		$forget = self::$deferred_forget;
 		$extra = self::$deferred_extra;
+		$edge = self::$deferred_edge;
 		self::$deferred = false;
 		self::$deferred_full = false;
 		self::$deferred_urls = array();
 		self::$deferred_forget = array();
 		self::$deferred_extra = array();
+		self::$deferred_edge = false;
 
-		self::start($full ? null : $urls, $forget, $extra);
+		self::start($full ? null : $urls, $forget, $extra, $edge);
 	}
 
 	//stop a running queue without deleting cached html or the url rows
@@ -282,10 +300,29 @@ class Warmer
 		delete_option(self::STATE);
 	}
 
-	//true when this front-end request is the warmer fetch (flag survives scrub_query())
+	//true when this front-end request is the loopback fetch (flag survives scrub_query())
+	//the public GET is not this: Storage must still bless it so the edge can store the response
 	public static function is_request()
 	{
 		return self::$request || isset($_GET['perfmatters_warmer']);
+	}
+
+	//public GET and loopback. purge checks this so a render cannot clear cache and restart the run.
+	//UA only — a query string or Cache-Control: no-cache would keep APO and Cloudflare from storing the page.
+	public static function is_fetch()
+	{
+		if(self::is_request()) {
+			return true;
+		}
+
+		if(!isset($_SERVER['HTTP_USER_AGENT']) || !is_string($_SERVER['HTTP_USER_AGENT'])) {
+			return false;
+		}
+
+		$ua = wp_unslash($_SERVER['HTTP_USER_AGENT']);
+
+		//filter perfmatters_cache_warmer_user_agent must keep this prefix or the guard will not see the request
+		return str_starts_with($ua, 'Perfmatters/Warmer');
 	}
 
 	//true while a warmer run is in progress (Clear Cache toast / status)
@@ -410,6 +447,26 @@ class Warmer
 		//WP "non-blocking" still waits for headers/timeout; answer first so Clear Cache / chain handoff is not stuck on this batch
 		self::release_dispatcher();
 
+		//one wait per run, after a purge we sent or a rule write in the request that started it. later batches must not poll again.
+		$probe_purge = !empty($state['edge_purged']);
+		$probe_rules = !empty($state['edge_synced']);
+
+		if($probe_purge || $probe_rules) {
+			$state['edge_purged'] = 0;
+			$state['edge_synced'] = 0;
+			$fresh = self::state();
+
+			if(empty($fresh['token']) || !hash_equals((string) $fresh['token'], $token)) {
+				wp_die();
+			}
+
+			self::save_state($state);
+
+			if(!self::await_edge($token, $probe_purge, $probe_rules)) {
+				wp_die();
+			}
+		}
+
 		$deadline = microtime(true) + 12;
 
 		while(microtime(true) < $deadline) {
@@ -428,16 +485,7 @@ class Warmer
 				wp_die();
 			}
 
-			if($cached) {
-				Queue::complete($row->id);
-			}
-			elseif((int) $row->attempts < self::RETRIES) {
-				//one more attempt, after the urls that have not been tried, for a timeout or a missed write
-				Queue::retry($row->id, (int) $row->attempts + 1);
-			}
-			else {
-				Queue::fail($row->id);
-			}
+			self::settle($row, $cached);
 
 			self::pause();
 		}
@@ -805,8 +853,9 @@ class Warmer
 			return false;
 		}
 
-		//device-specific Perfmatters HTML needs a second pass with a mobile user agent
-		if(!empty(\Perfmatters\Config::$options['cache']['page_mobile']) && Dropin::is_active()) {
+		//separate mobile file, and Cloudflare's mobile cache key when cache-by-device-type is on.
+		//the iPhone token in the user agent is what puts this response in that slot.
+		if(self::warm_mobile()) {
 			self::pause();
 			return self::fetch_device($url, true);
 		}
@@ -814,103 +863,258 @@ class Warmer
 		return true;
 	}
 
-	//desktop or mobile warmer hit. avoid browser-spoof UAs (WAFs/CF often 520 origin→public fetches)
+	//public cacheable GET first (edge). loopback only if our drop-in wrote no file.
+	//mobile uses an iPhone user agent so Cloudflare cache-by-device-type stores it apart from desktop.
 	private static function fetch_device($url, $mobile)
 	{
-		//Mobile token + Sec-CH-UA-Mobile trip perfmatters_cache_is_mobile() / wp_is_mobile() for -mobile files
-		$ua = $mobile ? 'Perfmatters/Warmer Mobile' : 'Perfmatters/Warmer';
+		self::send_public($url, $mobile);
+
+		return self::finish_after_public($url, $mobile);
+	}
+
+	//the public GET already ran. disk-off trusts its HTTP status. disk-on still requires the file.
+	private static function finish_after_public($url, $mobile)
+	{
+		if(!Dropin::is_active()) {
+			return self::$last_send_ok;
+		}
+
+		if(Storage::is_cached($url, $mobile)) {
+			return true;
+		}
+
+		//edge hit or a failed public fetch. the loopback still writes the file.
+		self::send(self::user_agent($mobile), $mobile, self::loopback_target($url));
+
+		return Storage::is_cached($url, $mobile);
+	}
+
+	//first URL of a run that followed a purge, a rule write, or both.
+	//HIT means that colo still has the object we just dropped. DYNAMIC means the new rule is not loaded there yet.
+	//keep requesting until the edge can store a fresh copy, or EDGE_WAIT. no loopback while it is a hit,
+	//or the later pass would see the file and stop.
+	//still a hit at the cap goes to the back for one normal attempt, then the rest of the queue starts.
+	//still DYNAMIC at the cap is written to disk and the queue moves on.
+	//false when a newer run replaced this one.
+	private static function await_edge($token, $purge, $rules)
+	{
+		$row = Queue::claim();
+
+		if(!$row) {
+			return true;
+		}
+
+		$deadline = microtime(true) + self::EDGE_WAIT;
+
+		while(true) {
+			self::send_public($row->url, false);
+			$status = self::$last_edge_status;
+
+			if(!self::same_run($token)) {
+				Queue::release($row->id);
+				return false;
+			}
+
+			$waiting = ($purge && self::edge_holding($status)) || ($rules && $status === 'DYNAMIC');
+			//a timeout is neither. a 200 that never went through Cloudflare is ready.
+			$timed_out = ($status === '' && !self::$last_send_ok);
+
+			if(!$waiting && !$timed_out) {
+				break;
+			}
+
+			$remain = $deadline - microtime(true);
+
+			if($remain <= 0) {
+				if($purge && self::edge_holding($status)) {
+					//one later pass. attempts is already spent so that pass cannot retry again.
+					Queue::retry($row->id, (int) $row->attempts + 1);
+					return true;
+				}
+
+				break;
+			}
+
+			usleep((int) round(min(self::EDGE_PAUSE, $remain) * 1000000));
+		}
+
+		$ok = self::finish_after_public($row->url, false);
+
+		if($ok && self::warm_mobile()) {
+			self::pause();
+			$ok = self::fetch_device($row->url, true);
+		}
+
+		if(!self::same_run($token)) {
+			Queue::release($row->id);
+			return false;
+		}
+
+		self::settle($row, $ok);
+
+		return true;
+	}
+
+	//HIT, STALE, and UPDATING still serve the stored object. anything else has reached origin or is not Cloudflare.
+	private static function edge_holding($status)
+	{
+		return in_array($status, array('HIT', 'STALE', 'UPDATING'), true);
+	}
+
+	//public GET. the edge stores this response. the warmer query stays on the loopback only.
+	private static function send_public($url, $mobile)
+	{
+		self::send(self::user_agent($mobile), $mobile, self::public_target($url));
+	}
+
+	private static function same_run($token)
+	{
+		$fresh = self::state();
+
+		return !empty($fresh['token']) && hash_equals((string) $fresh['token'], (string) $token);
+	}
+
+	//done, one retry behind the urls that have not been tried, or failed
+	private static function settle($row, $ok)
+	{
+		if($ok) {
+			Queue::complete($row->id);
+			return;
+		}
+
+		if((int) $row->attempts < self::RETRIES) {
+			Queue::retry($row->id, (int) $row->attempts + 1);
+			return;
+		}
+
+		Queue::fail($row->id);
+	}
+
+	//our separate mobile files already request the iPhone user agent. return true to send it
+	//while page cache is off, for a host or CDN that keeps its own mobile copy.
+	private static function warm_mobile()
+	{
+		$mobile = !empty(\Perfmatters\Config::$options['cache']['page_mobile']) && Dropin::is_active();
+
+		return (bool) apply_filters('perfmatters_cache_warmer_mobile', $mobile);
+	}
+
+	//plain public URL. no warmer query and no request no-cache, or APO/CF will not store it.
+	private static function public_target($url)
+	{
+		return array(
+			'url' => $url,
+			'headers' => array(),
+			'sslverify' => self::sslverify(),
+			'safe' => true,
+			'redirection' => 3,
+			'bypass' => false
+		);
+	}
+
+	//127.0.0.1 only when our disk drop-in is active. null when the loopback is filtered off or has no host.
+	private static function loopback_target($url)
+	{
+		$host = Config::site_host();
+		$parsed = wp_parse_url($url);
+
+		if(!Dropin::is_active() || $host === '' || !is_array($parsed) || !apply_filters('perfmatters_cache_warmer_loopback', true)) {
+			return null;
+		}
+
+		$warm = add_query_arg('perfmatters_warmer', '1', $url);
+		$warm_parsed = wp_parse_url($warm);
+		$path = (isset($warm_parsed['path']) && is_string($warm_parsed['path']) && $warm_parsed['path'] !== '') ? $warm_parsed['path'] : '/';
+		$query = (!empty($warm_parsed['query']) && is_string($warm_parsed['query'])) ? '?' . $warm_parsed['query'] : '';
+		$headers = array(
+			'Host' => $host
+		);
+
+		//advanced-cache (and Warmer::force_ssl_for_request) flip is_ssl() so cached HTML keeps https:// assets
+		if(!empty($warm_parsed['scheme']) && strtolower((string) $warm_parsed['scheme']) === 'https') {
+			$headers['X-Perfmatters-Warmer-HTTPS'] = '1';
+		}
+
+		return array(
+			'url' => 'http://127.0.0.1' . $path . $query,
+			'headers' => $headers,
+			'sslverify' => false,
+			'safe' => false,
+			//do not follow http→https off the box onto the CDN
+			'redirection' => 0,
+			'bypass' => true
+		);
+	}
+
+	private static function user_agent($mobile)
+	{
+		//iPhone matches Cloudflare's mobile device pattern ("phone") and wp_is_mobile() ("Mobile").
+		//the Perfmatters/Warmer prefix stays so Purge::is_fetch() still recognizes the request.
+		$ua = $mobile
+			? 'Perfmatters/Warmer Mozilla/5.0 (iPhone; CPU iPhone OS 9_1 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13B143 Safari/601.1'
+			: 'Perfmatters/Warmer';
 		$ua = apply_filters('perfmatters_cache_warmer_user_agent', $ua, $mobile);
 
 		if(!is_string($ua) || $ua === '') {
-			$ua = $mobile ? 'Perfmatters/Warmer Mobile' : 'Perfmatters/Warmer';
+			$ua = 'Perfmatters/Warmer';
+		}
+
+		return $ua;
+	}
+
+	//one GET. null target is a no-op (loopback filtered off). bypass adds request no-cache.
+	private static function send($ua, $mobile, $target)
+	{
+		self::$last_send_ok = false;
+		self::$last_edge_status = '';
+
+		if(!is_array($target) || empty($target['url']) || !is_string($target['url'])) {
+			return;
 		}
 
 		$args = array(
 			'timeout' => 20,
 			'cookies' => array(),
 			'user-agent' => $ua,
-			'headers' => array(
-				'Cache-Control' => 'no-cache'
-			)
+			'headers' => array(),
+			'sslverify' => !empty($target['sslverify']),
+			'redirection' => isset($target['redirection']) ? (int) $target['redirection'] : 3
 		);
 
+		if(isset($target['headers']) && is_array($target['headers'])) {
+			$args['headers'] = $target['headers'];
+		}
+
+		//origin write only. a public fill must look like a normal anonymous GET.
+		if(!empty($target['bypass'])) {
+			$args['headers']['Cache-Control'] = 'no-cache';
+		}
+
+		//Mobile token + Sec-CH-UA-Mobile trip perfmatters_cache_is_mobile() / wp_is_mobile() for -mobile files
 		if($mobile) {
 			$args['headers']['Sec-CH-UA-Mobile'] = '?1';
 		}
 
-		$response = null;
+		//wp_safe_remote_get blocks private IPs; loopback must use wp_remote_get
+		$response = !empty($target['safe'])
+			? wp_safe_remote_get($target['url'], $args)
+			: wp_remote_get($target['url'], $args);
 
-		//disk on: loopback first so a CDN edge HIT cannot skip the origin write; public URL is the fallback
-		foreach(self::fetch_targets($url) as $target) {
-			$request = $args;
-			$request['headers'] = array_merge($args['headers'], $target['headers']);
-			$request['sslverify'] = $target['sslverify'];
-			$request['redirection'] = $target['redirection'];
+		self::$last_send_ok = !is_wp_error($response) && (int) wp_remote_retrieve_response_code($response) === 200;
 
-			//wp_safe_remote_get blocks private IPs; loopback must use wp_remote_get
-			$response = $target['safe']
-				? wp_safe_remote_get($target['url'], $request)
-				: wp_remote_get($target['url'], $request);
-
-			if(!is_wp_error($response) && (int) wp_remote_retrieve_response_code($response) === 200) {
-				break;
-			}
-
-			$response = null;
+		if(is_wp_error($response)) {
+			return;
 		}
 
-		if($response === null || is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-			return false;
+		$status = wp_remote_retrieve_header($response, 'cf-cache-status');
+
+		if(is_array($status)) {
+			$status = end($status);
 		}
 
-		//host caches and CDNs store on visit. our drop-in needs the html file on disk
-		if(Dropin::is_active()) {
-			return Storage::is_cached($url, $mobile);
+		if(is_string($status) && $status !== '') {
+			self::$last_edge_status = strtoupper(trim($status));
 		}
-
-		return true;
-	}
-
-	//URLs the warmer tries, in order. loopback only when our disk drop-in is active (needs an origin write)
-	private static function fetch_targets($url)
-	{
-		$warm = add_query_arg('perfmatters_warmer', '1', $url);
-		$targets = array();
-		$host = Config::site_host();
-		$parsed = wp_parse_url($warm);
-
-		//warmer-only / host / CF: public URL fills the front layer. disk: loopback forces the drop-in write
-		if(Dropin::is_active() && $host !== '' && is_array($parsed) && apply_filters('perfmatters_cache_warmer_loopback', true)) {
-			$path = (isset($parsed['path']) && is_string($parsed['path']) && $parsed['path'] !== '') ? $parsed['path'] : '/';
-			$query = (!empty($parsed['query']) && is_string($parsed['query'])) ? '?' . $parsed['query'] : '';
-			$headers = array(
-				'Host' => $host
-			);
-
-			//advanced-cache (and Warmer::force_ssl_for_request) flip is_ssl() so cached HTML keeps https:// assets
-			if(!empty($parsed['scheme']) && strtolower((string) $parsed['scheme']) === 'https') {
-				$headers['X-Perfmatters-Warmer-HTTPS'] = '1';
-			}
-
-			$targets[] = array(
-				'url' => 'http://127.0.0.1' . $path . $query,
-				'headers' => $headers,
-				'sslverify' => false,
-				'safe' => false,
-				//do not follow http→https off the box onto the CDN
-				'redirection' => 0
-			);
-		}
-
-		$targets[] = array(
-			'url' => $warm,
-			'headers' => array(),
-			'sslverify' => self::sslverify(),
-			'safe' => true,
-			'redirection' => 3
-		);
-
-		return $targets;
 	}
 
 	//TLS verify for warmer page fetches and the ajax handoff. filter false on hosts with a bad local cert
@@ -1057,6 +1261,9 @@ class Warmer
 
 	private static function state()
 	{
+		//non-autoload options stay cached for this process. a new run's token is written by another
+		//request, and without this the batch keeps its first read and writes that token back.
+		wp_cache_delete(self::STATE, 'options');
 		$state = get_option(self::STATE, array());
 
 		if(!is_array($state)) {
@@ -1067,7 +1274,9 @@ class Warmer
 			'running' => 0,
 			'token' => '',
 			'lock' => 0,
-			'last_run' => 0
+			'last_run' => 0,
+			'edge_purged' => 0,
+			'edge_synced' => 0
 		));
 	}
 

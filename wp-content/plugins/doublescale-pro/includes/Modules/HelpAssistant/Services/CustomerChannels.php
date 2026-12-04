@@ -345,11 +345,15 @@ final class CustomerChannels {
 		// The floating chat opens on a home page: the most read articles and an
 		// article search. The help center page and the portal are that already.
 		if ( 'widget' === $channel ) {
+			// Live chat needs only the Helpdesk. Without the knowledge base
+			// (module off, so no article tables) the home page has no articles,
+			// no article search and no Help tab.
+			$kb             = \DoubleScale\Pro\Modules\HelpAssistant\Module::kb_ready();
 			$config['home'] = array(
-				'popular'    => self::popular_articles(),
-				'search'     => esc_url_raw( rest_url( 'doublescale/v1/kb/public/articles' ) ),
+				'popular'    => $kb ? self::popular_articles() : array(),
+				'search'     => $kb ? esc_url_raw( rest_url( 'doublescale/v1/kb/public/articles' ) ) : '',
 				// The Help tab: the article collections, each opened in the chat.
-				'categories' => esc_url_raw( rest_url( 'doublescale/v1/kb/public/categories' ) ),
+				'categories' => $kb ? esc_url_raw( rest_url( 'doublescale/v1/kb/public/categories' ) ) : '',
 				// The faces of the team who answer, when the chat can reach them.
 				'team'       => $handoff ? TeamPresence::faces( 3 ) : array(),
 				// How many of them are here now: "3 online now" under the faces.
@@ -486,7 +490,9 @@ final class CustomerChannels {
 	 * @return array<int, array{title: string, url: string}>
 	 */
 	private static function popular_articles(): array {
-		if ( ! class_exists( KbPublicArticles::class ) || ! class_exists( KbAudience::class ) ) {
+		// The classes ship with free even when the module is off; only its
+		// tables say the articles can be read (customer fatal 2026-12-02).
+		if ( ! \DoubleScale\Pro\Modules\HelpAssistant\Module::kb_ready() || ! class_exists( KbPublicArticles::class ) || ! class_exists( KbAudience::class ) ) {
 			return array();
 		}
 

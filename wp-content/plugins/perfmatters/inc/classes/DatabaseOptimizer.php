@@ -13,6 +13,11 @@ class DatabaseOptimizer {
 	//actions + filters
 	public function __construct() {
 
+		//PERFMATTERS_DISABLE_DATABASE / perfmatters_database filter
+		if(!empty(Config::$database_disabled)) {
+			return;
+		}
+
 		//initialize optimizer
 		$this->optimizer = new DatabaseOptimizationProcess();
 

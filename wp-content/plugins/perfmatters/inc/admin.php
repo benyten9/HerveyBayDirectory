@@ -39,7 +39,11 @@ echo '<div id="perfmatters-admin" class="wrap">';
 
 						//options
 						echo '<a href="#" rel="options-general"><span class="dashicons dashicons-dashboard"></span>' . esc_html__('General', 'perfmatters') . '</a>';
-						echo '<a href="#cache" rel="cache-settings"><span class="dashicons dashicons-cloud"></span>' . esc_html__('Cache', 'perfmatters') . '<span class="perfmatters-beta">BETA</span></a>';
+
+						if(!Perfmatters\Config::$cache_disabled) {
+							echo '<a href="#cache" rel="cache-settings"><span class="dashicons dashicons-cloud"></span>' . esc_html__('Cache', 'perfmatters') . '<span class="perfmatters-beta">BETA</span></a>';
+						}
+						
 						echo '<a href="#js" rel="options-js"><span class="dashicons dashicons-media-code"></span>' . esc_html__('JavaScript', 'perfmatters') . '</a>';
 						echo '<a href="#css" rel="options-css"><span class="dashicons dashicons-admin-appearance"></span>' . esc_html__('CSS', 'perfmatters') . '</a>';
 						echo '<a href="#preload" rel="options-preload"><span class="dashicons dashicons-clock"></span>' . esc_html__('Preloading', 'perfmatters') . '</a>';
@@ -57,7 +61,9 @@ echo '<div id="perfmatters-admin" class="wrap">';
 
 						//tools
 						echo '<a href="#tools" rel="tools-plugin"><span class="dashicons dashicons-admin-tools"></span>' . esc_html__('Tools', 'perfmatters') . '</a>';
-						echo '<a href="#database" rel="tools-database"><span class="dashicons dashicons-database"></span>' . esc_html__('Database', 'perfmatters') . '</a>';
+						if(!Perfmatters\Config::$database_disabled) {
+							echo '<a href="#database" rel="tools-database"><span class="dashicons dashicons-database"></span>' . esc_html__('Database', 'perfmatters') . '</a>';
+						}
 					}
 					else {
 
@@ -170,7 +176,9 @@ echo '<div id="perfmatters-admin" class="wrap">';
 							}
 
 							//cache (panels + subnav live in cache.php)
-							require_once('cache.php');
+							if(!Perfmatters\Config::$cache_disabled) {
+								require_once('cache.php');
+							}
 
 					    echo '</div>';
 
@@ -184,10 +192,12 @@ echo '<div id="perfmatters-admin" class="wrap">';
 						    	perfmatters_settings_section('perfmatters_tools', 'settings');
 						    echo '</section>';
 
-						    echo '<section id="tools-database" class="section-content">';
-						    	perfmatters_settings_header(__('Database', 'perfmatters'), 'dashicons-database');
-						    	perfmatters_settings_section('perfmatters_tools', 'database');
-						    echo '</section>';
+						    if(!Perfmatters\Config::$database_disabled) {
+							    echo '<section id="tools-database" class="section-content">';
+							    	perfmatters_settings_header(__('Database', 'perfmatters'), 'dashicons-database');
+							    	perfmatters_settings_section('perfmatters_tools', 'database');
+							    echo '</section>';
+							}
 
 						echo '</div>';
 

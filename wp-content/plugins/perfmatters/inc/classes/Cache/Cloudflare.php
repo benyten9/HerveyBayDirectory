@@ -9,7 +9,7 @@ if(!defined('ABSPATH')) {
 class Cloudflare
 {
 	//bump when Cache Rule / transform payloads change so existing sites re-sync on save
-	const RULES_VERSION = 2;
+	const RULES_VERSION = 3;
 	const STATUS_OPTION = 'perfmatters_cache_cf_status';
 	//API token stays out of the autoloaded settings option (or PERFMATTERS_CLOUDFLARE_API_TOKEN in wp-config)
 	const TOKEN_OPTION = 'perfmatters_cache_cf_token';
@@ -23,9 +23,13 @@ class Cloudflare
 	const SYNC_THROTTLE_COOLDOWN = 300;
 	//parallel Sync Now / save while a sync is mid-flight (seconds; also clears a stuck lock)
 	const SYNC_LOCK = 120;
+	//Cloudflare rejects rule expressions longer than this (characters; we measure bytes, which is never less)
+	const MAX_EXPRESSION_LENGTH = 4096;
 
 	private static $syncing = false;
 	private static $last_api_message = '';
+	//this request's sync_rules() succeeded. the warmer copies it onto the run it starts.
+	private static $just_synced = false;
 	//set when sanitize stores a new API token so after_settings_save can sync without comparing secrets
 	private static $token_updated = false;
 
@@ -33,6 +37,12 @@ class Cloudflare
 	public static function token_was_updated()
 	{
 		return self::$token_updated;
+	}
+
+	//true after a successful rule write in this request. propagation still lags the API.
+	public static function just_synced()
+	{
+		return self::$just_synced;
 	}
 	//human message when sync is skipped (debounce / cooldown / already in sync) for Sync Now AJAX
 	private static $last_skip_message = '';
@@ -219,6 +229,8 @@ class Cloudflare
 		header_remove('Cloudflare-CDN-Cache-Control');
 		header('CDN-Cache-Control: max-age=' . self::edge_ttl(), true);
 		header('Cache-Control: ' . Config::browser_cache_control(), true);
+		//CF cache_by_device_type ignores Vary. other shared caches do not, and the disk HIT already sends this.
+		Config::send_vary_header();
 	}
 
 	//CDN-only veto — safe before we know whether disk will store (avoids Cache-Control: private blocking capture)
@@ -1175,6 +1187,12 @@ class Cloudflare
 		return ($host === $zone) || (substr($host, -strlen('.' . $zone)) === '.' . $zone);
 	}
 
+	//true when a rule payload would be rejected for expression length
+	private static function expression_too_long($payload)
+	{
+		return strlen((string) ($payload['expression'] ?? '')) > self::MAX_EXPRESSION_LENGTH;
+	}
+
 	private static function sync_rules($options, $rules_hash = '')
 	{
 		$refs = self::rule_refs();
@@ -1198,10 +1216,33 @@ class Cloudflare
 			return;
 		}
 
-		self::delete_our_rules($cache_id, $refs, $options);
+		//Big networks can push the host rules past Cloudflare's expression limit. Fail closed: remove stale
+		//host rules and skip edge caching for this host. Disk page cache is unaffected.
+		$html_payload = self::cache_rule_payload($options);
+		$file_payload = self::cache_file_rule_payload();
 
-		$cache_ok = self::api('POST', '/rulesets/' . $cache_id . '/rules', self::cache_rule_payload($options), true, $options);
-		$file_ok = self::api('POST', '/rulesets/' . $cache_id . '/rules', self::cache_file_rule_payload(), true, $options);
+		if(self::expression_too_long($html_payload) || self::expression_too_long($file_payload)) {
+			self::delete_our_rules($cache_id, $refs, $options, true);
+
+			$transform_id = self::ensure_ruleset('http_request_transform', $options, false);
+			if($transform_id !== '') {
+				self::delete_our_rules($transform_id, $refs, $options, true);
+			}
+
+			self::set_status(array(
+				'state' => 'error',
+				'message' => __('Edge caching is paused for this host because the excluded URLs and other sites on it are too long for one Cloudflare rule. Disk page cache still works.', 'perfmatters'),
+				'sync_lock_at' => 0,
+				'updated' => time()
+			));
+			return;
+		}
+
+		//blocking so the delete is gone before the create. a non-blocking delete can land after the new rule.
+		self::delete_our_rules($cache_id, $refs, $options, true);
+
+		$cache_ok = self::api('POST', '/rulesets/' . $cache_id . '/rules', $html_payload, true, $options);
+		$file_ok = self::api('POST', '/rulesets/' . $cache_id . '/rules', $file_payload, true, $options);
 
 		if($cache_ok === null || $file_ok === null) {
 			self::set_status(array(
@@ -1219,8 +1260,13 @@ class Cloudflare
 		$transform_id = self::ensure_ruleset('http_request_transform', $options, false);
 
 		if($transform_id !== '') {
-			self::delete_our_rules($transform_id, $refs, $options);
-			self::api('POST', '/rulesets/' . $transform_id . '/rules', self::rewrite_rule_payload(), true, $options, false);
+			self::delete_our_rules($transform_id, $refs, $options, true);
+
+			//optional query strip: if its expression is too long, skip only this rule so HTML and file rules still apply
+			$rewrite_payload = self::rewrite_rule_payload();
+			if(!self::expression_too_long($rewrite_payload)) {
+				self::api('POST', '/rulesets/' . $transform_id . '/rules', $rewrite_payload, true, $options, false);
+			}
 		}
 
 		$zone_id = self::resolved_zone_id($options);
@@ -1237,6 +1283,7 @@ class Cloudflare
 			'sync_cooldown_until' => 0,
 			'updated' => time()
 		));
+		self::$just_synced = true;
 	}
 
 	//true when site host has a proxied A/AAAA/CNAME; false when DNS-only; -1 when unknown
@@ -1342,9 +1389,21 @@ class Cloudflare
 	{
 		$ref = isset($rule['ref']) ? (string) $rule['ref'] : '';
 
-		//ref is per-host (md5 of site_host). a non-empty foreign ref must not fall through to description
+		//ref is per host and home path. a non-empty foreign ref must not fall through to description
 		if($ref !== '') {
-			return in_array($ref, $refs, true);
+			if(in_array($ref, $refs, true)) {
+				return true;
+			}
+
+			//2.7.2 and earlier hashed the host only, so one rule covered every path on that host
+			if(!in_array($ref, self::legacy_rule_refs(), true)) {
+				return false;
+			}
+
+			$expression = isset($rule['expression']) ? (string) $rule['expression'] : '';
+			$host = Config::site_host();
+
+			return $host !== '' && $expression !== '' && strpos($expression, 'http.host eq "' . self::escape_expression($host) . '"') !== false;
 		}
 
 		$description = isset($rule['description']) ? (string) $rule['description'] : '';
@@ -1353,7 +1412,7 @@ class Cloudflare
 			return false;
 		}
 
-		//legacy rules without ref — only wipe leftovers that target this host
+		//legacy rules without ref — only wipe leftovers that target this host and path
 		$expression = isset($rule['expression']) ? (string) $rule['expression'] : '';
 		$host = Config::site_host();
 
@@ -1361,12 +1420,93 @@ class Cloudflare
 			return false;
 		}
 
-		return strpos($expression, 'http.host eq "' . self::escape_expression($host) . '"') !== false;
+		if(strpos($expression, 'http.host eq "' . self::escape_expression($host) . '"') === false) {
+			return false;
+		}
+
+		$home = Config::home_path();
+
+		if($home !== '' && $home !== '/' && strpos($expression, self::escape_expression($home)) === false) {
+			return false;
+		}
+
+		return true;
+	}
+
+	//host, plus path when this site is not at the domain root. root sites on a subdirectory network exclude the other sites.
+	private static function request_scope_expression()
+	{
+		$host = 'http.host eq "' . self::escape_expression(Config::site_host()) . '"';
+		$home = Config::home_path();
+
+		if($home !== '' && $home !== '/') {
+			return $host . ' and ' . self::path_prefix_expression($home);
+		}
+
+		if(!is_multisite() || !function_exists('get_sites')) {
+			return $host;
+		}
+
+		$host_name = Config::site_host();
+		$paths = array();
+
+		foreach(get_sites(array('number' => 0, 'deleted' => 0)) as $site) {
+			$domain = isset($site->domain) ? strtolower((string) $site->domain) : '';
+
+			if($domain !== $host_name) {
+				continue;
+			}
+
+			$paths[] = isset($site->path) ? (string) $site->path : '';
+		}
+
+		//sibling subdirectory paths to exclude from the root rule. filterable so a network can trim the list (or clear it)
+		//when it would push the host rule past Cloudflare's expression limit. Paths are like "/site2" (leading slash optional).
+		$paths = apply_filters('perfmatters_cache_cloudflare_exclude_paths', $paths, $host_name);
+
+		$exclude = array();
+
+		foreach((array) $paths as $path) {
+			$path = trim(is_string($path) ? $path : '', '/');
+
+			if($path === '') {
+				continue;
+			}
+
+			$exclude[] = 'not ' . self::path_prefix_expression('/' . $path);
+		}
+
+		$exclude = array_values(array_unique($exclude));
+
+		if(empty($exclude)) {
+			return $host;
+		}
+
+		return $host . ' and ' . implode(' and ', $exclude);
+	}
+
+	private static function path_prefix_expression($home)
+	{
+		$path = self::escape_expression(untrailingslashit((string) $home));
+
+		return '(http.request.uri.path eq "' . $path . '" or starts_with(http.request.uri.path, "' . $path . '/"))';
+	}
+
+	//refs from before home_path was part of the hash. sync deletes these so a host-wide rule cannot outlive the path-scoped one
+	private static function legacy_rule_refs()
+	{
+		$suffix = md5(Config::site_host());
+
+		return array(
+			'perfmatters_cache_' . $suffix,
+			'perfmatters_cache_file_' . $suffix,
+			'perfmatters_cache_rewrite_' . $suffix
+		);
 	}
 
 	private static function rule_refs()
 	{
-		$suffix = md5(Config::site_host());
+		$suffix = md5(Config::site_host() . '|' . Config::home_path());
 
 		return array(
 			'cache' => 'perfmatters_cache_' . $suffix,
@@ -1386,7 +1526,7 @@ class Cloudflare
 			return rtrim($cookie, '_');
 		}, $cookies);
 
-		$parts = array('http.host eq "' . self::escape_expression($host) . '"');
+		$parts = array(self::request_scope_expression());
 		//PURGE must match too — Cloudflare single-file purge uses it; GET/HEAD-only rules leave files purges as no-ops
 		$parts[] = '(http.request.method eq "GET" or http.request.method eq "HEAD" or http.request.method eq "PURGE")';
 		$parts[] = 'not http.request.uri.path contains "/wp-admin"';
@@ -1414,7 +1554,7 @@ class Cloudflare
 
 		return array(
 			'ref' => self::rule_refs()['cache'],
-			'description' => 'Perfmatters cache (' . $host . ')',
+			'description' => 'Perfmatters cache (' . $host . Config::home_path() . ')',
 			'enabled' => true,
 			'expression' => '(' . implode(' and ', $parts) . ')',
 			'action' => 'set_cache_settings',
@@ -1446,9 +1586,9 @@ class Cloudflare
 
 		return array(
 			'ref' => self::rule_refs()['cache_file'],
-			'description' => 'Perfmatters cache static files (' . $host . ')',
+			'description' => 'Perfmatters cache static files (' . $host . Config::home_path() . ')',
 			'enabled' => true,
-			'expression' => '(http.host eq "' . self::escape_expression($host) . '" and http.request.uri.path.extension in {"' . implode('" "', $extensions) . '"})',
+			'expression' => '(' . self::request_scope_expression() . ' and http.request.uri.path.extension in {"' . implode('" "', $extensions) . '"})',
 			'action' => 'set_cache_settings',
 			'action_parameters' => array(
 				'cache' => true,
@@ -1482,9 +1622,9 @@ class Cloudflare
 
 		return array(
 			'ref' => self::rule_refs()['rewrite'],
-			'description' => 'Perfmatters cache ignore query params (' . $host . ')',
+			'description' => 'Perfmatters cache ignore query params (' . $host . Config::home_path() . ')',
 			'enabled' => true,
-			'expression' => '(http.host eq "' . self::escape_expression($host) . '" and (' . implode(' or ', $expr) . '))',
+			'expression' => '(' . self::request_scope_expression() . ' and (' . implode(' or ', $expr) . '))',
 			'action' => 'rewrite',
 			'action_parameters' => array(
 				'uri' => array(

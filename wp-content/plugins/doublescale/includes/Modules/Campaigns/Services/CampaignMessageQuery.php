@@ -79,6 +79,37 @@ final class CampaignMessageQuery {
 		return $query;
 	}
 
+	/** Columns the message lists can be sorted by. */
+	const SORTABLE = array( 'opened_at', 'clicked_at' );
+
+	/**
+	 * Sort a message list by when it was opened or clicked.
+	 *
+	 * Messages that were never opened (or clicked) come last in both
+	 * directions, so "oldest first" does not start with pages of them. The id
+	 * keeps pages stable when times are equal. Without a known column the
+	 * query is left as it was.
+	 *
+	 * @param \DoubleScale\Vendor\Illuminate\Database\Eloquent\Builder $query   Query.
+	 * @param string                                                      $orderby One of self::SORTABLE.
+	 * @param string                                                      $order   'asc' or 'desc' (default).
+	 * @return void
+	 */
+	public static function apply_sort( $query, $orderby, $order = 'desc' ) {
+		if ( ! in_array( $orderby, self::SORTABLE, true ) ) {
+			return;
+		}
+
+		$direction = 'asc' === strtolower( (string) $order ) ? 'asc' : 'desc';
+
+		// Fixed SQL per column: nothing from the request is put into the query text.
+		$empty_last = 'opened_at' === $orderby ? 'opened_at IS NULL' : 'clicked_at IS NULL';
+
+		$query->orderByRaw( $empty_last )
+			->orderBy( $orderby, $direction )
+			->orderBy( 'id', $direction );
+	}
+
 	/**
 	 * Narrow a message query to a status filter.
 	 *

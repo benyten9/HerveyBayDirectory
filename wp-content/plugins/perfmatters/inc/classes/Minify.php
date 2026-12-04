@@ -113,7 +113,8 @@ class Minify
 		    elseif($type == 'css') {
 		    	self::$data['exclusions']['css'] = array_merge(self::$data['exclusions']['css'], array(
 		    		PERFMATTERS_CACHE_URL,
-		    		'/uploads/elementor/css/post-'
+		    		'/uploads/elementor/css/post-',
+		    		'pmcs-' //code snippets
 		    	));
 		    }
 
@@ -150,8 +151,8 @@ class Minify
     //queue admin bar actions
     public static function queue_admin_bar() {
     	add_action('admin_bar_menu', array('Perfmatters\Minify', 'admin_bar_menu'));
-        add_action('admin_notices', array('Perfmatters\Minify', 'admin_notices'));
         add_action('admin_post_perfmatters_clear_minified', array('Perfmatters\Minify', 'admin_bar_clear_minified'));
+        add_action('wp_ajax_perfmatters_clear_minified', array('Perfmatters\Minify', 'clear_minified_ajax'));
     }
 
     //add admin bar menu item
@@ -176,17 +177,6 @@ class Minify
         $wp_admin_bar->add_menu($menu_item);
     }
 
-    //display admin notices
-    public static function admin_notices() {
-
-        if(get_transient('perfmatters_minified_cleared') === false) {
-            return;
-        }
-
-        delete_transient('perfmatters_minified_cleared');
-        echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Minified JS/CSS cleared.', 'perfmatters') . '</p></div>';
-    }
-
     //clear minified JS/CSS from admin bar
     public static function admin_bar_clear_minified() {
 
@@ -199,12 +189,20 @@ class Minify
         }
 
         self::clear_minified();
-        if(is_admin()) {
-            set_transient('perfmatters_minified_cleared', 1);
-        }
 
-        //go back to url where button was pressed
         wp_safe_redirect(esc_url_raw(wp_get_referer()));
         exit;
+    }
+
+    //admin bar clear for both minified JS and CSS without leaving the page
+    public static function clear_minified_ajax() {
+
+        Ajax::security_check();
+
+        self::clear_minified();
+
+        wp_send_json_success(array(
+            'message' => __('Minified JS/CSS cleared.', 'perfmatters'),
+        ));
     }
 }
