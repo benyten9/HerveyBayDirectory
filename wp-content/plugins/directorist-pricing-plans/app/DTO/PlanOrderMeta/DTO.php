@@ -19,6 +19,10 @@ class DTO extends \DirectoristPricingPlan\WpMVC\DTO\DTO {
 
     private ?int $interval_count = null;
 
+    private int $extension_days = 0;
+
+    private ?int $switch_source_package_id;
+
     private ?DateTime $current_period_end = null;
 
     public function get_id(): int {
@@ -85,9 +89,28 @@ class DTO extends \DirectoristPricingPlan\WpMVC\DTO\DTO {
         return $this->current_period_end;
     }
 
+    public function get_extension_days(): int {
+        return $this->extension_days;
+    }
+
+    public function set_extension_days( int $extension_days ): self {
+        $this->extension_days = max( 0, $extension_days );
+
+        return $this;
+    }
+
     public function set_current_period_end( ?DateTime $current_period_end ): self {
         $this->current_period_end = $current_period_end;
 
+        return $this;
+    }
+
+    public function get_switch_source_package_id(): ?int {
+        return $this->switch_source_package_id ?? null;
+    }
+
+    public function set_switch_source_package_id( ?int $package_id ): self {
+        $this->switch_source_package_id = $package_id;
         return $this;
     }
 }

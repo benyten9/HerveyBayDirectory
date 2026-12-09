@@ -8,14 +8,13 @@ if (!class_exists('Claim_Post_Type_Manager')) :
         public function __construct()
         {
             add_filter('atbdp_single_listing_other_fields_widget', array($this, 'atbdp_form_builder_widgets'));
-            add_filter( 'directorist_single_section_template', array( $this, 'directorist_single_section_template' ), 10, 2 );
+            add_filter( 'directorist_template_file_path', array( $this, 'directorist_claim_section_path' ), 10, 2 );
             add_filter('atbdp_listing_type_settings_field_list', array($this, 'atbdp_listing_type_settings_field_list'));
             add_action('atbdp_all_listings_badge_template', array($this, 'atbdp_all_listings_badge_template'));
 
 
             if( is_admin() ) {
                 add_action( 'add_meta_boxes_' . ATBDP_POST_TYPE, array( $this, 'atbdp_meta_box' ) );
-                add_action( 'save_post', array( $this , 'dcl_save_metabox' ), 10, 2);
             }
         }
 
@@ -117,7 +116,7 @@ if (!class_exists('Claim_Post_Type_Manager')) :
             </div>
             <div class="directorist-admin-claim" id="pricing_plans">
                 <?php 
-                if( directorist_is_claimable_with_plan() ) {
+                if ( directorist_is_claimable_with_plan( $post->ID ) ) {
                     ?>
                     <div>
                         <input id="claim_with_pricing" type="radio" name="claim_fee"
@@ -149,20 +148,11 @@ if (!class_exists('Claim_Post_Type_Manager')) :
             return DCL_Claim_Native::save_listing( $post_id, $post );
         }
 
-        public function directorist_single_section_template( $template, $field_data ) {
-
-            if ( 'claim_listing' === $field_data['widget_name'] ) {
-                $html = directorist_render_claim_listing( (int) get_the_ID(), [
-                    'icon'                 => $field_data['icon'] ?? '',
-                    'label'                => $field_data['label'] ?? '',
-                    'custom_block_classes'  => $field_data['custom_block_classes'] ?? '',
-                ] );
-                if ( ! empty( $html ) ) {
-                    $template .= $html;
-                }
+        public function directorist_claim_section_path( $path, $template ) {
+            if ( 'single/section-claim_listing' === $template && ! file_exists( $path ) ) {
+                return DCL_TEMPLATES_DIR . 'claim-listing-template.php';
             }
-
-            return $template;
+            return $path;
         }
 
         public function atbdp_form_builder_widgets( $widgets )

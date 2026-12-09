@@ -25,6 +25,8 @@ class Activation extends DTO {
 
     private ?int $interval_count = null;
 
+    private int $extension_days = 0;
+
     private ?DateTime $started_at = null;
 
     private ?DateTime $current_period_end = null;
@@ -111,6 +113,16 @@ class Activation extends DTO {
 
     public function get_started_at(): ?DateTime {
         return $this->started_at;
+    }
+
+    public function get_extension_days(): int {
+        return $this->extension_days;
+    }
+
+    public function set_extension_days( int $extension_days ): self {
+        $this->extension_days = max( 0, $extension_days );
+
+        return $this;
     }
 
     public function set_started_at( ?DateTime $started_at ): self {

@@ -54,6 +54,7 @@ class MenuServiceProvider implements Provider
                         'fields'      =>  [ 
                             'plan_direct_purchase',
                             'allow_multiple_plans_per_directory_type',
+                            'exclude_admin_from_pricing_plans',
                             'enable_listing_display_priority',
                         // TODO: will be added later
                         // 'skip_plan_page',
@@ -80,6 +81,13 @@ class MenuServiceProvider implements Provider
             'type'        => 'toggle',
             'label'       => __( 'Allow Multiple Plans per Directory Type', 'directorist-pricing-plans' ),
             'description' => __( 'Allow users to purchase and use more than one active plan in the same directory type.', 'directorist-pricing-plans' ),
+            'value'       => false,
+        ];
+
+        $pricing_fields['exclude_admin_from_pricing_plans'] = [
+            'type'        => 'toggle',
+            'label'       => __( 'Exclude Admin from Pricing Plans System', 'directorist-pricing-plans' ),
+            'description' => __( 'When enabled, administrators can create and publish their own listings without choosing or purchasing a plan, and pricing-plan controls are hidden from their user dashboard. Other users continue to follow pricing-plan requirements.', 'directorist-pricing-plans' ),
             'value'       => false,
         ];
 

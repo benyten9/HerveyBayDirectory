@@ -670,7 +670,7 @@ if (!class_exists('Directorist_Live_Chat')) {
                     <!-- if user is not logged in -->
                     <?php
                     if (!atbdp_logged_in_user()) {
-                        $login = ATBDP_Permalink::get_login_page_link();
+                        $login = directorist_live_chat_login_url();
                         $registration = ATBDP_Permalink::get_registration_page_link();
                         ?>
                         <div>
@@ -790,7 +790,7 @@ if (!class_exists('Directorist_Live_Chat')) {
                     <!-- if user is not logged in -->
                     <?php
                     if (!atbdp_logged_in_user()) {
-                        $login = ATBDP_Permalink::get_login_page_link();
+                        $login = directorist_live_chat_login_url();
                         $registration = ATBDP_Permalink::get_registration_page_link();
                         ?>
                         <div>

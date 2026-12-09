@@ -5,19 +5,28 @@ namespace DirectoristPricingPlan\App\Providers;
 defined( "ABSPATH" ) || exit;
 
 use stdClass;
+use WP_Post;
 use WP_REST_Request;
 
+use Directorist\Checkout\Quote;
 use Directorist\Utils\RequestValidator as DirectoristValidator;
 use Directorist\Utils\Database\Query\Builder as OrderQueryBuilder;
 use Directorist\Utils\Mime;
 use Directorist\Contracts\PaymentInterface;
 use Directorist\DTO\Order\DTO as OrderDTO;
+use Directorist\DTO\Refund\DTO as RefundDTO;
 use Directorist\Enums\Order\Status;
+use Directorist\Enums\Payment\Status as PaymentStatus;
+use Directorist\Enums\Refund\Status as RefundStatus;
 use Directorist\Helpers\DateTime;
+use Directorist\Order\Mutation;
+use Directorist\Repositories\RefundRepository;
 
 use DirectoristPricingPlan\App\DTO\PlanOrderMeta\DTO as PlanOrderMetaDTO;
 use DirectoristPricingPlan\App\DTO\Proration\Result as ProrationResult;
 use DirectoristPricingPlan\App\DTO\UserPackage\Activation as UserPackageActivationDTO;
+use DirectoristPricingPlan\App\DTO\UserPackage\DTO as UserPackageDTO;
+use DirectoristPricingPlan\App\Enums\UserPackage\Status as PackageStatus;
 use DirectoristPricingPlan\App\Enums\Plan\FeeType;
 use DirectoristPricingPlan\App\Enums\Order\RefType as OrderRefType;
 use DirectoristPricingPlan\App\Enums\Plan\Interval as PlanInterval;
@@ -29,6 +38,7 @@ use DirectoristPricingPlan\App\Repositories\UsesRepository;
 use DirectoristPricingPlan\App\Utils\PlanProration;
 use DirectoristPricingPlan\App\Services\ExpiredListingRenewalService;
 use DirectoristPricingPlan\App\Services\ListingPlanAssignmentService;
+use DirectoristPricingPlan\App\Services\PlanOrderEligibility;
 use DirectoristPricingPlan\WpMVC\View\View;
 use DirectoristPricingPlan\WpMVC\Contracts\Provider;
 use DirectoristPricingPlan\WpMVC\Exceptions\Exception;
@@ -37,22 +47,36 @@ class CheckoutServiceProvider implements Provider {
     const CHECKOUT_TYPE         = 'plan';
     const REASSIGNMENT_META_KEY = '_directorist_pricing_plan_reassignment';
     const RENEWAL_META_KEY      = '_directorist_pricing_plan_listing_renewal';
+    const CLAIM_PLAN_REASSIGNMENT = '2';
+    private const CLAIM_ORDER_OPTION = 'directorist_pricing_plan_claim_order_';
+    private const CLAIM_PURCHASE_REJECTION_OPTION = 'directorist_pricing_plan_claim_rejection_';
+    private const CLAIM_PURCHASE_META_PREFIX = '_directorist_pricing_plan_claim_purchase_';
 
-    /** @var ProrationResult|null Cached proration result for the current request. */
-    private ?ProrationResult $proration_result = null;
+    /** @var ProrationResult[] Cached proration results for the current request. */
+    private array $proration_results = [];
 
     public function boot() {
         add_action( 'directorist_before_order_create', [ $this, 'normalize_free_plan_order_amounts' ] );
         add_filter( 'directorist_checkout_process_payment', [$this, 'checkout_process_payment'], 10, 3 );
         add_filter( 'directorist_checkout_types', [$this, 'add_checkout_type'] );
+        add_filter( 'directorist_checkout_quote_context', [ $this, 'add_plan_quote_context' ], 10, 3 );
         add_action( 'directorist_checkout_validation', [$this, 'validate_checkout'], 10, 2 );
         add_action( 'directorist_checkout_validate_payment_processor', [ $this, 'validate_payment_processor' ], 10, 4 );
         add_filter( 'directorist_checkout_table', [$this, 'handle_checkout_table'], 5, 4 );
         add_filter( 'directorist_checkout_subtotal', [$this, 'handle_checkout_subtotal'], 10, 3 );
         add_filter( 'directorist_checkout_total', [$this, 'handle_checkout_total'], 10, 3 );
+        add_filter( 'directorist_checkout_quote_terms', [ $this, 'checkout_quote_terms' ], 10, 4 );
+        add_action( 'directorist_checkout_order_saved', [ $this, 'checkout_order_saved' ], 10, 3 );
         add_action( 'directorist_checkout_create_order', [$this, 'handle_checkout_create_order'], 10, 3 );
-        add_action( 'directorist_after_order_update', [$this, 'activate_package_after_order_updated'], 10, 1 );
+        add_action( 'directorist_before_order_update', [ $this, 'preserve_cancelled_claim_purchase' ], 10, 2 );
+        add_action( 'directorist_after_order_update', [$this, 'activate_package_after_order_updated'], 10, 2 );
+        add_action( 'directorist_package_updated', [ $this, 'cancel_inactive_source_orders' ], 10, 2 );
+        $eligibility = $this->order_eligibility();
+        add_filter( 'directorist_order_payment_error', [ $eligibility, 'payment_error' ], 10, 3 );
+        add_action( 'directorist_order_payment_blocked', [ $eligibility, 'cancel_blocked_switch' ], 10, 2 );
         add_action( 'directorist_after_order_update', [$this, 'cancel_package_after_order_unpaid'], 10, 1 );
+        add_filter( 'directorist_pricing_plans_claim_checkout_rejection', [ $this, 'get_claim_checkout_rejection' ], 10, 2 );
+        add_action( 'directorist_pricing_plans_claim_plan_assigned', [ $this, 'cancel_open_claim_purchase_orders' ] );
         add_filter( 'directorist_payment_receipt_order_items', [$this, 'handle_payment_receipt_order_items'], 10, 2 );
         add_filter( 'directorist_order_list_query', [$this, 'add_plan_to_order_query'], 10, 2 );
         add_filter( 'directorist_order_data', [$this, 'handle_order_data'], 10, 1 );
@@ -60,7 +84,7 @@ class CheckoutServiceProvider implements Provider {
         add_filter( 'directorist_ajax_listing_submission_response', [ $this, 'handle_listing_submission_response_data' ], 10, 2 );
         add_filter( 'directorist_listing_update_args_after_preview', [ $this, 'handle_listing_status_after_preview' ], 10, 1 );
         add_action( 'atbdp_before_checkout_form_end', [ $this, 'before_checkout_form_end' ], 10 );
-        add_filter( 'directorist_checkout_active_gateways', [ $this, 'handle_active_gateways' ], 40, 2 );
+        add_filter( 'directorist_checkout_active_gateways', [ $this, 'handle_active_gateways' ], 40, 3 );
         add_filter( 'directorist_rest_legacy_order_valid_plan', [ $this, 'validate_legacy_order_plan' ], 10, 2 );
         add_filter( 'directorist_rest_legacy_order_data', [ $this, 'handle_legacy_order_data' ], 10, 2 );
         add_filter( 'directorist_rest_legacy_order_remaining_listings', [ $this, 'handle_legacy_order_remaining_listings' ], 10, 2 );
@@ -103,6 +127,11 @@ class CheckoutServiceProvider implements Provider {
         }
 
         if ( directorist_plan_has_subscription( $plan ) ) {
+            $quote = class_exists( Quote::class ) ? Quote::stored( $order_dto ) : [];
+            if ( isset( $quote['payable'] ) ) {
+                return $process_payment || ! empty( $quote['renewal'] );
+            }
+
             if ( $this->is_trial_checkout_without_gateway( $request ) ) {
                 return false;
             }
@@ -135,6 +164,11 @@ class CheckoutServiceProvider implements Provider {
 
     public function handle_listing_submission_response_data( array $data, array $request ) {
         \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
+
+        if ( directorist_pricing_plans_excludes_listing( (int) ( $data['id'] ?? 0 ) ) ) {
+            return $data;
+        }
+
         if ( ! empty( $data['edited_listing'] ) ) {
             return $data;
         }
@@ -206,6 +240,10 @@ class CheckoutServiceProvider implements Provider {
 
         if ( (int) $current_plan->directory_type_id !== (int) $directory_type_id ) {
             throw new \Exception( __( 'The selected plan is not available for this directory.', 'directorist-pricing-plans' ) );
+        }
+
+        if ( ! $allow_multiple && $current_active_package && (int) $current_active_package->plan_id !== (int) $current_plan->id ) {
+            throw new Exception( __( 'Start a plan switch from your dashboard to change this package.', 'directorist-pricing-plans' ), 409 );
         }
 
         update_post_meta( $listing_id, directorist_plan_key(), (int) $current_plan->id );
@@ -304,7 +342,7 @@ class CheckoutServiceProvider implements Provider {
     public function handle_listing_status_after_preview( array $args ): array {
         $listing_id = isset( $args['ID'] ) ? (int) $args['ID'] : 0;
 
-        if ( ! $listing_id || $this->listing_has_active_package( $listing_id ) ) {
+        if ( ! $listing_id || directorist_pricing_plans_excludes_listing( $listing_id ) || $this->listing_has_active_package( $listing_id ) ) {
             return $args;
         }
 
@@ -336,6 +374,22 @@ class CheckoutServiceProvider implements Provider {
         return $checkout_types;
     }
 
+    public function add_plan_quote_context( array $context, string $checkout_type, WP_REST_Request $request ): array {
+        // Keep the original field order so existing signed plan quotes remain valid.
+        array_splice( $context, 2, 0, [ (int) $request->get_param( 'plan_id' ) ] );
+        foreach ( [ 'is_trial', 'plan_reassignment', 'listing_renewal' ] as $key ) {
+            $context[] = (int) $request->get_param( $key );
+        }
+
+        foreach ( [ 'switch_package_id', 'renew_package_id' ] as $key ) {
+            if ( $request->get_param( $key ) ) {
+                $context[$key] = (int) $request->get_param( $key );
+            }
+        }
+
+        return $context;
+    }
+
     public function validate_checkout( string $checkout_type, WP_REST_Request $request ) {
         \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
         if ( $checkout_type !== self::CHECKOUT_TYPE ) return;
@@ -352,7 +406,7 @@ class CheckoutServiceProvider implements Provider {
         }
 
         if ( $request->has_param( 'plan_reassignment' ) ) {
-            $validation_rules['plan_reassignment'] = 'numeric|accepted:0,1';
+            $validation_rules['plan_reassignment'] = 'numeric|accepted:0,1,' . self::CLAIM_PLAN_REASSIGNMENT;
         }
 
         if ( $request->has_param( 'listing_renewal' ) ) {
@@ -372,17 +426,24 @@ class CheckoutServiceProvider implements Provider {
             throw new \Exception( __( 'Invalid plan id.', 'directorist-pricing-plans' ) );
         }
 
-        $this->validate_checkout_listing_context(
+        $claim_id = $this->validate_checkout_listing_context(
             (int) $request->get_param( 'listing_id' ),
             (int) $plan->directory_type_id,
-            get_current_user_id()
+            get_current_user_id(),
+            (int) $plan->id
         );
+        if ( $this->validate_claim_checkout_type( $request, $claim_id ) ) {
+            $this->require_no_open_claim_purchase_order( (int) $request->get_param( 'listing_id' ) );
+        }
+        if ( $claim_id ) {
+            $this->require_no_bound_claim_checkout_order( (int) $request->get_param( 'listing_id' ), $claim_id );
+        }
 
         if ( ! directorist_plan_has_listing_quota( $plan ) ) {
             throw new \Exception( directorist_plan_no_listing_quota_message(), 400 );
         }
 
-        if ( '1' === (string) $request->get_param( 'plan_reassignment' ) ) {
+        if ( $this->is_plan_reassignment( $request ) ) {
             $listing_id = (int) $request->get_param( 'listing_id' );
 
             if ( ! $listing_id ) {
@@ -397,7 +458,7 @@ class CheckoutServiceProvider implements Provider {
         }
 
         if ( '1' === (string) $request->get_param( 'listing_renewal' ) ) {
-            if ( '1' === (string) $request->get_param( 'plan_reassignment' ) ) {
+            if ( $this->is_plan_reassignment( $request ) ) {
                 throw new \Exception( __( 'A listing renewal cannot also be a plan reassignment.', 'directorist-pricing-plans' ), 400 );
             }
 
@@ -425,6 +486,8 @@ class CheckoutServiceProvider implements Provider {
                 break;
             }
         }
+
+        $this->validate_package_checkout( $request, $plan, $active_packages );
 
         if ( ! $selected_active_package && empty( $plan->is_published ) ) {
             throw new \Exception( __( 'The selected plan is not available.', 'directorist-pricing-plans' ), 400 );
@@ -463,20 +526,30 @@ class CheckoutServiceProvider implements Provider {
             }
         }
 
-        // Pay per listing plans allow multiple pending orders
-        $has_pending_plan_order = directorist_current_user_has_pending_order(
+        $pending_plan_order = directorist_get_user_pending_order(
+            get_current_user_id(),
             (int) $plan->directory_type_id,
             $allow_multiple ? (int) $plan->id : null
         );
 
-        if ( PlanType::PAY_PER_LISTING !== $selected_plan_type && $has_pending_plan_order ) {
+        // A matching pending order is resumed by checkout; other plans retain the directory restriction.
+        if ( PlanType::PAY_PER_LISTING !== $selected_plan_type && $pending_plan_order && (int) $pending_plan_order->ref !== (int) $plan->id ) {
             throw new \Exception( __( 'You have a pending order. Please wait for the payment to be completed.', 'directorist-pricing-plans' ) );
         }
 
-        $is_featured_listing = '1' === strval( $request->get_param( 'is_featured' ) );
+        if ( PlanType::PAY_PER_LISTING !== $selected_plan_type && $pending_plan_order
+            && ! directorist_pending_plan_order_matches_context( $pending_plan_order, $request->get_params() )
+        ) {
+            throw new Exception( __( 'Your pending order is for a different listing or checkout. Please complete or cancel it before continuing.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        $is_featured_listing = $this->checkout_is_featured( $request, $plan, $claim_id );
 
         // Quota check only applies to package plans
         if ( PlanType::PAY_PER_LISTING !== $selected_plan_type && ! $this->has_checkout_allowed_quota( $plan, $is_featured_listing, $request ) ) {
+            if ( $claim_id && $is_featured_listing ) {
+                throw new Exception( __( 'This plan has no room for the featured listing. Choose a plan with available listing and featured slots.', 'directorist-pricing-plans' ), 400 );
+            }
             throw new \Exception( __( 'You have reached the maximum number of allowed listings.', 'directorist-pricing-plans' ) );
         }
 
@@ -488,6 +561,58 @@ class CheckoutServiceProvider implements Provider {
                 throw new \Exception( $proration_result->get_error_message() );
             }
         }
+
+        $this->restore_legacy_coupon_gateway( $request );
+    }
+
+    private function order_eligibility(): PlanOrderEligibility {
+        return directorist_pricing_plans_singleton( PlanOrderEligibility::class );
+    }
+
+    private function validate_package_checkout( WP_REST_Request $request, stdClass $plan, array $active_packages ): void {
+        $switch_id = (int) $request->get_param( 'switch_package_id' );
+        $renew_id  = (int) $request->get_param( 'renew_package_id' );
+        $user_id   = get_current_user_id();
+        $error     = null;
+
+        if ( $switch_id && $renew_id ) {
+            throw new Exception( __( 'A checkout cannot be both a switch and a renewal.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        if ( $switch_id ) {
+            $error = $this->order_eligibility()->switch_error( $switch_id, $user_id, $plan );
+        } elseif ( $renew_id ) {
+            $package = directorist_user_package_repository()->get_by_id( $renew_id );
+            if ( ! $package || (int) $package->user_id !== $user_id || (int) $package->plan_id !== (int) $plan->id || PlanType::PACKAGE !== $plan->type ) {
+                throw new Exception( __( 'This package cannot be renewed from this checkout.', 'directorist-pricing-plans' ), 409 );
+            }
+            $error = $this->order_eligibility()->renewal_error( $package );
+        } elseif ( ! directorist_allow_multiple_plans_per_directory_type() && $active_packages
+            && ( PlanType::PAY_PER_LISTING !== $plan->type || ! directorist_user_package_repository()->get_package_by_plan( $user_id, (int) $plan->id ) )
+        ) {
+            throw new Exception( __( 'You already have an active package in this directory. Start a plan switch or renew an eligible subscription.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        if ( $error ) {
+            throw new Exception( $error->get_error_message(), 409 );
+        }
+    }
+
+    public function cancel_inactive_source_orders( UserPackageDTO $package, ?UserPackageDTO $previous = null ): void {
+        $active = [ PackageStatus::ACTIVE, PackageStatus::CANCELLED_AT_PERIOD_END ];
+        if ( $previous && in_array( $previous->get_status(), $active, true ) && ! in_array( $package->get_status(), $active, true ) ) {
+            $this->order_eligibility()->cancel_source_orders( $package->get_id() );
+        }
+    }
+
+    private function checkout_is_featured( WP_REST_Request $request, stdClass $plan, int $claim_id ): bool {
+        if ( ! $claim_id ) {
+            return '1' === (string) $request->get_param( 'is_featured' );
+        }
+
+        return PlanType::PAY_PER_LISTING === $plan->type
+            ? ! empty( $plan->is_featured )
+            : (bool) get_post_meta( (int) $request->get_param( 'listing_id' ), '_featured', true );
     }
 
     private function has_checkout_allowed_quota( stdClass $plan, bool $is_featured_listing, WP_REST_Request $request ): bool {
@@ -546,11 +671,19 @@ class CheckoutServiceProvider implements Provider {
         $this->validate_checkout_listing_context(
             (int) $request->get_param( 'listing_id' ),
             (int) $plan->directory_type_id,
-            get_current_user_id()
+            get_current_user_id(),
+            (int) $plan->id
         );
 
-        $plan_dto   = $plan_repository->to_dto( $plan );
-        $tax_amount = directorist_compute_fixed_or_percent_amount( $plan_dto->get_tax_type(), $plan_dto->get_tax_rate(), $subtotal );
+        $plan_dto         = $plan_repository->to_dto( $plan );
+        $tax_amount       = directorist_compute_fixed_or_percent_amount( $plan_dto->get_tax_type(), $plan_dto->get_tax_rate(), $subtotal );
+        $proration_result = $this->get_proration_result( $request );
+        $upgrade_choices  = [];
+
+        if ( class_exists( Quote::class ) && $this->is_prorated_subscription_upgrade( $plan, $request, $proration_result ) ) {
+            $review          = Quote::choices( $checkout_type, $request, $subtotal, $total );
+            $upgrade_choices = $review['choices'];
+        }
 
         View::render(
             'plan-summary', apply_filters(
@@ -560,7 +693,8 @@ class CheckoutServiceProvider implements Provider {
                     'subtotal'         => $subtotal,
                     'tax_amount'       => $tax_amount,
                     'total'            => $total,
-                    'proration_result' => $this->get_proration_result( $request ),
+                    'proration_result' => $proration_result,
+                    'upgrade_choices'  => $upgrade_choices,
                     'request'          => $request,
                 ] 
             )
@@ -601,7 +735,141 @@ class CheckoutServiceProvider implements Provider {
         return $total;
     }
 
+    private function has_legacy_coupon_checkout(): bool {
+        return class_exists( \SWBDPCouponHandler::class )
+            && ! method_exists( \SWBDPCouponHandler::class, 'apply_checkout_quote_discount' );
+    }
+
+    private function restore_legacy_coupon_gateway( WP_REST_Request $request ): void {
+        $token = $request->get_param( 'checkout_quote_token' );
+        if ( ! is_string( $token ) || '' === $token || $request->get_param( 'payment_gateway' )
+            || ! $request->get_param( 'directorist_order_coupon' ) || ! $this->has_legacy_coupon_checkout()
+            || ! class_exists( Quote::class ) ) {
+            return;
+        }
+
+        // Older Coupon clears the gateway inputs when the discount covers the total.
+        // Recover the gateway from the original token so Core can still validate it.
+        [ $subtotal, $total ] = Quote::totals( self::CHECKOUT_TYPE, $request );
+        $review = Quote::choices( self::CHECKOUT_TYPE, $request, $subtotal, $total );
+        foreach ( $review['choices'] as $gateway => $quote ) {
+            if ( '' !== $gateway && hash_equals( Quote::token( $quote, self::CHECKOUT_TYPE, $request ), $token ) ) {
+                $request->set_param( 'payment_gateway', $gateway );
+                break;
+            }
+        }
+    }
+
+    public function checkout_quote_terms( array $terms, string $checkout_type, WP_REST_Request $request, ?stdClass $order ): array {
+        if ( self::CHECKOUT_TYPE === $checkout_type ) {
+            $plan = directorist_get_pricing_plan_by_id( (int) $request->get_param( 'plan_id' ) );
+        } elseif ( 'payment' === $checkout_type && $order && OrderRefType::PRICING_PLAN === $order->ref_type ) {
+            $plan = directorist_get_pricing_plan_by_id( (int) $order->ref );
+        } else {
+            return $terms;
+        }
+
+        // The older Coupon form keeps the token for the original, undiscounted checkout.
+        // Use Core's legacy pricing path until Coupon can refresh the signed quote.
+        if ( ! $plan || ( ! $order && $this->has_legacy_coupon_checkout() ) ) {
+            return $terms;
+        }
+
+        if ( $order ) {
+            $meta      = $this->plan_order_meta_repository()->get_by_order_id( (int) $order->id );
+            $recurring = ! empty( $meta->is_recurring ) && empty( $order->subscription_id );
+            $trial     = ! empty( $meta->is_trial );
+        } else {
+            // Use the same rules as order metadata, independent of the selected gateway.
+            $preview = clone $request;
+            $preview->set_param( 'payment_gateway', 'preview' );
+            $meta      = $this->build_checkout_plan_order_meta_dto( 0, $plan, $preview, true );
+            $recurring = $meta->is_is_recurring();
+            $trial     = $meta->is_is_trial();
+        }
+
+        $terms['pricing_plans'] = true;
+        $tax_type               = ! empty( $plan->is_taxable ) ? $plan->tax_type : null;
+        $tax_rate               = ! empty( $plan->is_taxable ) ? (float) $plan->tax_rate : null;
+
+        if ( ! $order ) {
+            $terms['tax_type'] = $tax_type;
+            $terms['tax_rate'] = $tax_rate;
+            $terms['due']      = \Directorist\Checkout\Quote::breakdown( $trial ? 0 : $terms['due']['subtotal'], null, null, $tax_type, $tax_rate );
+        }
+
+        if ( $recurring ) {
+            $terms['recurring'] = \Directorist\Checkout\Quote::breakdown(
+                directorist_get_plan_effective_price( $plan ), null, null, $tax_type, $tax_rate
+            );
+            $terms['schedule']  = [
+                'interval'       => $plan->interval_type,
+                'count'          => (int) $plan->interval_count,
+                'trial_interval' => $trial ? $plan->trial_interval_type : null,
+                'trial_count'    => $trial ? (int) $plan->trial_interval_count : null,
+            ];
+        }
+
+        return $terms;
+    }
+
     public function handle_checkout_create_order( OrderDTO $dto, string $checkout_type, WP_REST_Request $request ) {
+        if ( $checkout_type !== self::CHECKOUT_TYPE ) {
+            return;
+        }
+
+        \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
+        $plan = directorist_get_pricing_plan_by_id( (int) $request->get_param( 'plan_id' ) );
+
+        if ( $plan && PlanType::PAY_PER_LISTING === $plan->type ) {
+            $this->create_plan_checkout_order( $dto, $checkout_type, $request );
+            return;
+        }
+
+        global $wpdb;
+
+        // Serialize same-user, same-plan creation so simultaneous checkouts cannot insert duplicates.
+        $lock_name = 'directorist_plan_order_' . md5( DB_NAME . $wpdb->prefix . ':' . get_current_user_id() . ':' . (int) $request->get_param( 'plan_id' ) );
+
+        if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $lock_name ) ) ) {
+            throw new Exception( __( 'Another checkout is in progress for this plan. Please try again.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        $release_lock = static function () use ( $wpdb, $lock_name ): void {
+            $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+        };
+        $defer_unlock = false;
+
+        try {
+            $pending_order = directorist_get_user_pending_order( get_current_user_id(), null, (int) $request->get_param( 'plan_id' ) );
+
+            if ( $pending_order ) {
+                if ( ! directorist_pending_plan_order_matches_context( $pending_order, $request->get_params() ) ) {
+                    throw new Exception( __( 'Your pending order is for a different listing or checkout. Please complete or cancel it before continuing.', 'directorist-pricing-plans' ), 409 );
+                }
+
+                $dto->set_id( (int) $pending_order->id );
+                throw new Exception( __( 'You already have a pending order for this plan. Please complete its payment.', 'directorist-pricing-plans' ), 409 );
+            }
+
+            $this->create_plan_checkout_order( $dto, $checkout_type, $request );
+
+            $attributes = $request->get_attributes();
+            if ( ! empty( $attributes['directorist_persists_checkout_order'] ) ) {
+                // Native checkout inserts the order after this hook returns.
+                $attributes['directorist_pricing_plans_release_order_lock'] = $release_lock;
+                $request->set_attributes( $attributes );
+                add_action( 'shutdown', $release_lock );
+                $defer_unlock = true;
+            }
+        } finally {
+            if ( ! $defer_unlock ) {
+                $release_lock();
+            }
+        }
+    }
+
+    private function create_plan_checkout_order( OrderDTO $dto, string $checkout_type, WP_REST_Request $request ): void {
         if ( $checkout_type !== self::CHECKOUT_TYPE ) {
             return;
         }
@@ -612,19 +880,25 @@ class CheckoutServiceProvider implements Provider {
             throw new Exception( __( 'Invalid plan id.', 'directorist-pricing-plans' ) );
         }
 
-        $this->validate_checkout_listing_context(
-            (int) $request->get_param( 'listing_id' ),
+        $listing_id        = (int) $request->get_param( 'listing_id' );
+        $claim_id          = $this->validate_checkout_listing_context(
+            $listing_id,
             (int) $plan->directory_type_id,
-            get_current_user_id()
+            get_current_user_id(),
+            (int) $plan->id
         );
+        $purchase_required = $this->validate_claim_checkout_type( $request, $claim_id );
 
         if ( ! directorist_plan_has_listing_quota( $plan ) ) {
             throw new Exception( directorist_plan_no_listing_quota_message(), 400 );
         }
 
+        $packages = directorist_user_package_repository();
+        $this->validate_package_checkout( $request, $plan, $packages->get_active_packages_for_directory( get_current_user_id(), (int) $plan->directory_type_id ) );
+
         $plan_type = $plan->type ?? PlanType::PACKAGE;
 
-        // Check for pending orders — pay per listing plans allow multiple pending orders
+        // Cross-plan pending orders only block package purchases when multiple plans are disabled.
         $has_pending_plan_order = directorist_current_user_has_pending_order(
             (int) $plan->directory_type_id,
             directorist_allow_multiple_plans_per_directory_type() ? (int) $plan->id : null
@@ -638,8 +912,9 @@ class CheckoutServiceProvider implements Provider {
             $dto->set_listing_id( $request->get_param( 'listing_id' ) );
         }
 
-        if ( '1' === strval( $request->get_param( 'is_featured' ) ) ) {
-            $dto->set_is_featured_listing( true );
+        $is_featured_listing = $this->checkout_is_featured( $request, $plan, $claim_id );
+        if ( $claim_id || $is_featured_listing ) {
+            $dto->set_is_featured_listing( $is_featured_listing );
         }
 
         $adjusted_price = $this->get_proration_result( $request )->get_adjusted_price();
@@ -649,30 +924,170 @@ class CheckoutServiceProvider implements Provider {
             $dto->set_tax_type( $plan->tax_type )->set_tax_rate( $plan->tax_rate );
         }
 
-        if ( $request->get_param( 'listing_id' )
-            && $adjusted_price > 0
-            && '1' !== (string) $request->get_param( 'plan_reassignment' )
-            && '1' !== (string) $request->get_param( 'listing_renewal' )
-        ) {
-            directorist_set_listing_status( $request->get_param( 'listing_id' ), Status::PENDING );
+        $prepared          = apply_filters( 'directorist_plan_checkout_create_order', $dto, $request, $plan );
+        $attributes        = $request->get_attributes();
+        $is_claim_checkout = $claim_id || $purchase_required;
+        if ( $is_claim_checkout ) {
+            $attributes['directorist_pricing_plans_claim_checkout'] = [
+                'claim_id'          => $claim_id,
+                'purchase_required' => $purchase_required,
+            ];
+            $request->set_attributes( $attributes );
         }
 
-        $dto   = apply_filters( 'directorist_plan_checkout_create_order', $dto, $request, $plan );
-        $order = directorist_order_repository()->create( $dto );
+        if ( ! empty( $attributes['directorist_persists_checkout_order'] ) ) {
+            if ( $prepared !== $dto ) {
+                $this->replace_checkout_order_fields( $dto, $prepared );
+            }
 
-        if ( ! $order ) {
-            throw new Exception( __( 'Failed to create order.', 'directorist-pricing-plans' ) );
+            if ( $is_claim_checkout ) {
+                // Keep the order non-payable until its saved quote and claim can be linked.
+                $dto->set_status( Status::CANCELLED );
+            }
+
+            return;
         }
 
-        $dto->set_id( $order );
+        $create = function () use ( $prepared, $plan, $request, $is_claim_checkout, $claim_id, $listing_id, $purchase_required ): int {
+            $order_id = $is_claim_checkout
+                ? $this->save_claim_order( $prepared, $claim_id, $listing_id, (int) $plan->id, $purchase_required )
+                : directorist_order_repository()->create( $prepared );
 
-        $this->plan_order_meta_repository()->upsert_by_order_id(
-            $this->build_checkout_plan_order_meta_dto( $dto->get_id(), $plan, $request )
+            if ( ! $order_id ) {
+                throw new Exception( __( 'Failed to create order.', 'directorist-pricing-plans' ) );
+            }
+
+            $prepared->set_id( $order_id );
+            $this->save_checkout_order_metadata( $prepared, $plan, $request );
+            return $order_id;
+        };
+
+        $dto->set_id( class_exists( Mutation::class ) ? Mutation::run( $create ) : $create() );
+        $this->update_checkout_listing( $prepared, $plan, $request );
+    }
+
+    private function replace_checkout_order_fields( OrderDTO $order, OrderDTO $prepared ): void {
+        // Core holds the original object. Copy the replacement's initialized fields
+        // and unset omissions so the repository still applies its column defaults.
+        $copy_fields = \Closure::bind(
+            static function ( OrderDTO $order, OrderDTO $prepared ): void {
+                $fields = get_object_vars( $prepared );
+                foreach ( array_keys( $fields + get_object_vars( $order ) ) as $field ) {
+                    if ( 'id' === $field || ! property_exists( OrderDTO::class, $field ) ) {
+                        continue;
+                    }
+
+                    if ( array_key_exists( $field, $fields ) ) {
+                        $order->{$field} = $fields[$field];
+                    } else {
+                        unset( $order->{$field} );
+                    }
+                }
+            },
+            null,
+            OrderDTO::class
         );
 
-        if ( '1' === (string) $request->get_param( 'plan_reassignment' ) && $request->get_param( 'listing_id' ) ) {
+        $copy_fields( $order, $prepared );
+    }
+
+    public function checkout_order_saved( OrderDTO $dto, string $checkout_type, WP_REST_Request $request ): void {
+        if ( self::CHECKOUT_TYPE !== $checkout_type ) {
+            return;
+        }
+
+        $release_lock = $request->get_attributes()['directorist_pricing_plans_release_order_lock'] ?? null;
+        try {
+            $plan = directorist_get_pricing_plan_by_id( (int) $dto->get_ref() );
+            if ( ! $plan ) {
+                throw new Exception( __( 'Invalid plan id.', 'directorist-pricing-plans' ) );
+            }
+
+            $save = function () use ( $dto, $plan, $request ): void {
+                $this->save_checkout_order_metadata( $dto, $plan, $request );
+            };
+            if ( class_exists( Mutation::class ) ) {
+                Mutation::run( $save );
+            } else {
+                $save();
+            }
+        } catch ( \Throwable $error ) {
+            // Core already inserted this order. Cancel it and release the coupon in one
+            // update because Coupon counts the code even on cancelled orders.
+            $cancelled = directorist_order_repository()->get_query_builder()->where( 'id', $dto->get_id() )
+                ->where_in( 'status', [ Status::PENDING, Status::CANCELLED ] )
+                ->update(
+                    [
+                        'status'               => Status::CANCELLED,
+                        'coupon_code'          => null,
+                        'coupon_discount'      => 0.0,
+                        'coupon_discount_type' => null,
+                    ]
+                );
+
+            if ( $cancelled ) {
+                $dto->set_status( Status::CANCELLED )->set_coupon_code( null )->set_coupon_discount( 0.0 )->set_coupon_discount_type( null );
+            }
+
+            throw $error;
+        } finally {
+            if ( $release_lock ) {
+                remove_action( 'shutdown', $release_lock );
+                $release_lock();
+            }
+        }
+
+        $this->update_checkout_listing( $dto, $plan, $request );
+    }
+
+    private function save_checkout_order_metadata( OrderDTO $dto, stdClass $plan, WP_REST_Request $request ): void {
+        $quote     = class_exists( Quote::class ) ? Quote::stored( $dto ) : [];
+        $meta      = $this->build_checkout_plan_order_meta_dto( $dto->get_id(), $plan, $request, ! empty( $quote['renewal'] ) );
+        $source_id = (int) $request->get_param( 'switch_package_id' );
+        if ( $source_id ) {
+            $meta->set_switch_source_package_id( $source_id );
+        }
+
+        $attributes     = $request->get_attributes();
+        $claim          = $attributes['directorist_pricing_plans_claim_checkout'] ?? null;
+        $complete_claim = $claim && ! empty( $attributes['directorist_persists_checkout_order'] );
+        if ( $complete_claim ) {
+            $this->save_claim_order( $dto, $claim['claim_id'], (int) $request->get_param( 'listing_id' ), (int) $plan->id, $claim['purchase_required'], $meta );
+        } elseif ( ! $this->plan_order_meta_repository()->upsert_by_order_id( $meta ) ) {
+            throw new Exception( __( 'Failed to save the plan for this order.', 'directorist-pricing-plans' ) );
+        }
+
+        $renew_id = (int) $request->get_param( 'renew_package_id' );
+        if ( $renew_id ) {
+            $packages = directorist_user_package_repository();
+            $packages->link_package_order( $renew_id, $dto->get_id() );
+            if ( ! $packages->has_package_order( $renew_id, $dto->get_id() ) ) {
+                throw new Exception( __( 'Failed to link this order to the package being renewed.', 'directorist-pricing-plans' ) );
+            }
+        }
+
+        if ( $complete_claim ) {
+            $dto->set_status( Status::PENDING );
+        }
+    }
+
+    private function update_checkout_listing( OrderDTO $dto, stdClass $plan, WP_REST_Request $request ): void {
+        if ( ! empty( $request->get_attributes()['directorist_pricing_plans_claim_checkout'] ) ) {
+            return;
+        }
+
+        $listing_id = (int) $request->get_param( 'listing_id' );
+        if ( $listing_id
+            && $this->get_proration_result( $request )->get_adjusted_price() > 0
+            && ! $this->is_plan_reassignment( $request )
+            && '1' !== (string) $request->get_param( 'listing_renewal' )
+        ) {
+            directorist_set_listing_status( $listing_id, Status::PENDING );
+        }
+
+        if ( $this->is_plan_reassignment( $request ) && $listing_id ) {
             update_post_meta(
-                (int) $request->get_param( 'listing_id' ),
+                $listing_id,
                 self::REASSIGNMENT_META_KEY,
                 [
                     'order_id' => (int) $dto->get_id(),
@@ -693,7 +1108,76 @@ class CheckoutServiceProvider implements Provider {
         }
     }
 
-    private function build_checkout_plan_order_meta_dto( int $order_id, stdClass $plan, WP_REST_Request $request ): PlanOrderMetaDTO {
+    private function save_claim_order( OrderDTO $dto, int $claim_id, int $listing_id, int $plan_id, bool $purchase_required, ?PlanOrderMetaDTO $saved_order_meta = null ): int {
+        $repository = directorist_order_repository();
+        if ( $purchase_required ) {
+            // The order lock also protects against settlement between validation and order creation.
+            wp_cache_delete( $listing_id, 'posts' );
+            wp_cache_delete( $listing_id, 'post_meta' );
+            $listing = get_post( $listing_id );
+            if ( ! $listing || (int) $listing->post_author !== get_current_user_id() || ! ListingPlanAssignmentService::claim_plan_purchase_required( $listing ) ) {
+                throw new Exception( __( 'This listing no longer needs a claim plan purchase.', 'directorist-pricing-plans' ), 409 );
+            }
+
+            $this->require_no_open_claim_purchase_order( $listing_id );
+        } else {
+            $this->require_no_bound_claim_checkout_order( $listing_id, $claim_id );
+        }
+
+        $order_id = $saved_order_meta ? $saved_order_meta->get_order_id() : (int) $repository->create( $dto );
+        if ( ! $order_id ) {
+            return 0;
+        }
+
+        $stored_order = $repository->get_by_id( $order_id );
+        if ( $stored_order && (int) $stored_order->user_id === get_current_user_id()
+            && (int) $stored_order->listing_id === $listing_id && (int) $stored_order->ref === $plan_id
+            && OrderRefType::PRICING_PLAN === $stored_order->ref_type
+            && ( ! $saved_order_meta || Status::CANCELLED === $stored_order->status ) ) {
+            // An Assign Plan checkout must stay recognizable even after another attempt succeeds.
+            $saved = $purchase_required
+                ? add_post_meta( $listing_id, self::CLAIM_PURCHASE_META_PREFIX . $order_id, $plan_id, true )
+                : add_option(
+                    self::CLAIM_ORDER_OPTION . $order_id,
+                    [
+                        'claim_id' => $claim_id,
+                        'currency' => $stored_order->currency,
+                        'amount'   => (string) directorist_order_total_amount( $stored_order ),
+                    ],
+                    '',
+                    false
+                );
+
+            if ( $saved ) {
+                if ( ! $saved_order_meta ) {
+                    return $order_id;
+                }
+
+                if ( $this->plan_order_meta_repository()->upsert_by_order_id( $saved_order_meta )
+                    && $repository->get_query_builder()->where( 'id', $order_id )->where( 'status', Status::CANCELLED )
+                        ->update( [ 'status' => Status::PENDING ] )
+                ) {
+                    return $order_id;
+                }
+            }
+        }
+
+        if ( ! class_exists( Mutation::class ) && ! $saved_order_meta ) {
+            $repository->get_query_builder()->where( 'id', $order_id )->where( 'status', Status::PENDING )
+                ->update( [ 'status' => Status::CANCELLED ] );
+        }
+        throw new Exception( __( 'The order could not be linked to your claim. Please try again.', 'directorist-pricing-plans' ), 503 );
+    }
+
+    private function is_prorated_subscription_upgrade( stdClass $plan, WP_REST_Request $request, ProrationResult $proration ): bool {
+        return (int) $request->get_param( 'switch_package_id' ) > 0
+            && 1 !== (int) $request->get_param( 'is_trial' )
+            && directorist_plan_has_subscription( $plan )
+            && null !== $proration->get_override_period_end()
+            && $proration->get_adjusted_price() > 0;
+    }
+
+    private function build_checkout_plan_order_meta_dto( int $order_id, stdClass $plan, WP_REST_Request $request, bool $allow_recurring_upgrade = false ): PlanOrderMetaDTO {
         $is_trial     = (int) $request->get_param( 'is_trial' ) === 1 && ! empty( $plan->is_trial_enabled ) && (int) $plan->trial_interval_count > 0;
         $is_recurring = directorist_plan_has_subscription( $plan );
 
@@ -714,18 +1198,16 @@ class CheckoutServiceProvider implements Provider {
         }
 
         if ( null !== $proration_result->get_extending_days() ) {
-            $interval_type  = PlanInterval::DAY;
-            $interval_count = $proration_result->get_extending_days();
-            $is_recurring   = false; // Proration extensions are one-time adjustments, not recurring intervals.
+            $is_recurring = false; // Proration extensions are one-time adjustments, not recurring intervals.
         }
 
-        if ( $proration_result->get_override_period_end() ) {
+        // Quote-aware gateways charge the adjusted amount for the first regular billing interval.
+        $recurring_upgrade = $allow_recurring_upgrade && $this->is_prorated_subscription_upgrade( $plan, $request, $proration_result );
+        if ( ! $recurring_upgrade ) {
             $current_period_end = $proration_result->get_override_period_end();
-            $is_recurring       = false; // When a specific period end date is set due to proration, treat it as a one-time order rather than a recurring subscription, since the next billing date may not be determinable at this point.
-        }
-
-        if ( $proration_result->get_adjusted_price() !== directorist_get_plan_effective_price( $plan ) ) {
-            $is_recurring = false; // When proration results in a price adjustment, treat the order as a one-time purchase for the adjusted amount, rather than a recurring subscription, since the future billing amounts may not be determinable at this point.
+            if ( $current_period_end || $proration_result->get_adjusted_price() !== directorist_get_plan_effective_price( $plan ) ) {
+                $is_recurring = false;
+            }
         }
 
         $dto = ( new PlanOrderMetaDTO )
@@ -734,6 +1216,7 @@ class CheckoutServiceProvider implements Provider {
             ->set_is_trial( (bool) $is_trial )
             ->set_interval_type( $interval_type )
             ->set_interval_count( $interval_count )
+            ->set_extension_days( $proration_result->get_extending_days() ?? 0 )
             ->set_current_period_end( $current_period_end );
 
         return apply_filters( 'directorist_pricing_plan_checkout_order_meta_dto', $dto, $order_id, $plan, $request );
@@ -802,7 +1285,43 @@ class CheckoutServiceProvider implements Provider {
         $user_package_repository->cancel_package( $package->id );
     }
 
-    public function activate_package_after_order_updated( OrderDTO $order_dto ) {
+    public function preserve_cancelled_claim_purchase( OrderDTO $update, stdClass $previous_order ): void {
+        if ( Status::CANCELLED !== $previous_order->status || OrderRefType::PRICING_PLAN !== $previous_order->ref_type
+            || ! $previous_order->listing_id || ! $update->is_initialized( 'status' ) ) {
+            return;
+        }
+
+        $listing_id = (int) $previous_order->listing_id;
+        $order_id = (int) $previous_order->id;
+        $binding = self::get_order_claim( $order_id );
+        if ( ! empty( $binding['claim_id'] ) ) {
+            if ( in_array( $update->get_status(), [ Status::PENDING, Status::FAILED ], true ) ) {
+                $update->set_status( Status::CANCELLED );
+            } elseif ( Status::PAID === $update->get_status() ) {
+                $this->mark_bound_claim_order_cancelled( $order_id, $binding );
+            }
+            return;
+        }
+
+        $assignment = self::get_plan_reassignment( $listing_id, $order_id );
+        if ( empty( $assignment['claim_purchase'] ) || (int) $assignment['plan_id'] !== (int) $previous_order->ref ) {
+            return;
+        }
+
+        if ( in_array( $update->get_status(), [ Status::PENDING, Status::FAILED ], true ) ) {
+            $update->set_status( Status::CANCELLED );
+        } elseif ( Status::PAID === $update->get_status() ) {
+            // Retain the cancellation even when a late gateway payment changes the order status.
+            $key = self::CLAIM_PURCHASE_META_PREFIX . $previous_order->id;
+            $assignment['cancelled'] = true;
+            update_post_meta( $listing_id, $key, $assignment );
+            if ( $assignment !== get_post_meta( $listing_id, $key, true ) ) {
+                throw new Exception( __( 'Could not preserve the cancelled listing order. Please try again.', 'directorist-pricing-plans' ), 503 );
+            }
+        }
+    }
+
+    public function activate_package_after_order_updated( OrderDTO $order_dto, ?stdClass $previous = null ) {
         if ( Status::PAID !== $order_dto->get_status() ) {
             return;
         }
@@ -815,31 +1334,178 @@ class CheckoutServiceProvider implements Provider {
             return;
         }
 
-        $plan = directorist_get_pricing_plan_by_id( (int) $order_dto->get_ref() );
-
-        if ( ! $plan ) {
-            return;
-        }
-
+        $order_id = (int) $order_dto->get_id();
+        $plan_id = (int) $order_dto->get_ref();
+        $claim_id = self::get_order_claim_id( $order_id );
+        $plan = directorist_get_pricing_plan_by_id( $plan_id );
         $user_package_repository = directorist_user_package_repository();
-
-        if ( $user_package_repository->has_activated_package_for_order( $order_dto->get_id() ) ) {
+        $listing_id = $order_dto->is_initialized( 'listing_id' ) ? (int) $order_dto->get_listing_id() : 0;
+        $reassignment = $listing_id ? self::get_plan_reassignment( $listing_id, $order_id ) : [];
+        $is_reassignment_order = $plan_id > 0 && (int) ( $reassignment['plan_id'] ?? 0 ) === $plan_id;
+        if ( ! $plan ) {
+            if ( ( $claim_id || ( $is_reassignment_order && ! empty( $reassignment['claim_purchase'] ) ) )
+                && ! $user_package_repository->has_activated_package_for_order( $order_id ) ) {
+                $this->record_unfulfilled_claim_purchase_refund( $order_dto, __( 'Payment received for a claim plan that is no longer available.', 'directorist-pricing-plans' ) );
+            }
             return;
         }
 
-        $old_package = directorist_allow_multiple_plans_per_directory_type()
-            ? $user_package_repository->get_package_by_plan( $order_dto->get_user_id(), (int) $plan->id )
-            : directorist_get_current_package( $plan->directory_type_id, $order_dto->get_user_id() );
+        $claim_listing = null;
+        $activated = $user_package_repository->has_activated_package_for_order( $order_id );
 
-        if ( ! directorist_allow_multiple_plans_per_directory_type() && $old_package && (int) $old_package->is_recurring === 1 && (int) $old_package->plan_id !== (int) $plan->id ) {
-            throw new Exception( __( 'You must cancel your existing subscription before switching plans.', 'directorist-pricing-plans' ) );
+        if ( $claim_id && ! apply_filters( 'directorist_pricing_plans_claim_order_settled', false, $order_id ) ) {
+            // A subscription can start with a trial. Check eligibility even before collecting the first charge.
+            if ( ! $activated ) {
+                $reason = apply_filters( 'directorist_pricing_plans_bound_claim_settlement_block', '', $order_dto, $claim_id, $plan );
+                if ( $reason ) {
+                    $this->refund_bound_claim_checkout( $order_dto, $reason );
+                }
+            }
+            return;
         }
 
-        if ( ! directorist_allow_multiple_plans_per_directory_type() && $old_package && (int) $old_package->plan_id !== (int) $plan->id ) {
+        if ( $claim_id && ! $activated ) {
+            if ( $this->accept_bound_claim_checkout_payment( $order_dto, $claim_id, $listing_id ) ) {
+                $this->settle_bound_claim_checkout( $order_dto, $plan, $claim_id, $listing_id );
+            }
+            return;
+        }
+
+        if ( ! empty( $reassignment['claim_purchase'] ) ) {
+            $claim_listing = get_post( $listing_id );
+            if ( ! $is_reassignment_order ) {
+                return;
+            }
+
+            if ( ! empty( $reassignment['cancelled'] ) || ! $claim_listing
+                || (int) $claim_listing->post_author !== $order_dto->get_user_id()
+                || (int) $plan->directory_type_id !== (int) directorist_get_listings_directory_type( $listing_id )
+                || ! ListingPlanAssignmentService::claim_plan_purchase_required( $claim_listing ) ) {
+                if ( ! $activated ) {
+                    $this->record_unfulfilled_claim_purchase_refund( $order_dto, __( 'Payment received for a cancelled or superseded Assign Plan checkout.', 'directorist-pricing-plans' ) );
+                }
+                return;
+            }
+
+            // A repeat callback for a cancelled checkout must follow its existing refund.
+            if ( ! $activated && $this->get_claim_purchase_refunds( $order_id ) ) {
+                return;
+            }
+        }
+
+        if ( ! $claim_id && ! $claim_listing ) {
+            if ( Status::PAID === ( $previous->status ?? null ) ) {
+                return;
+            }
+
+            if ( PlanType::PACKAGE === $plan->type && ! $this->order_eligibility()->switch_source( $order_id ) ) {
+                $renewal = $user_package_repository->get_linked_package_for_order( $order_id, $order_dto->get_user_id(), $plan_id );
+                if ( $renewal ) {
+                    if ( (int) $renewal->last_order_id !== $order_id && apply_filters( 'directorist_pricing_plans_fulfill_linked_renewal', true, $order_id ) ) {
+                        $user_package_repository->renew( (int) $renewal->id, $order_id );
+                    }
+                    return;
+                }
+            }
+        }
+
+        if ( $activated ) {
+            if ( $claim_listing ) {
+                $package = $user_package_repository->get_package_by_order( $order_id, $order_dto->get_user_id(), (int) $plan->id );
+                if ( $package ) {
+                    $this->complete_plan_reassignment( $listing_id, $package, $plan, $reassignment, $claim_listing );
+                }
+            }
+            return;
+        }
+
+        $this->apply_paid_plan_order( $order_dto, $plan, $listing_id, $reassignment, $is_reassignment_order, $claim_listing );
+    }
+
+    private function settle_bound_claim_checkout( OrderDTO $order, stdClass $plan, int $claim_id, int $listing_id ): void {
+        $reason = apply_filters( 'directorist_pricing_plans_bound_claim_settlement_block', '', $order, $claim_id, $plan );
+        if ( $reason ) {
+            $this->refund_bound_claim_checkout( $order, $reason );
+            return;
+        }
+
+        if ( ! directorist_allow_multiple_plans_per_directory_type() ) {
+            $current_package = directorist_get_current_package( (int) $plan->directory_type_id, $order->get_user_id() );
+            if ( $current_package && ! empty( $current_package->is_recurring ) && (int) $current_package->plan_id !== (int) $plan->id ) {
+                $this->refund_bound_claim_checkout( $order, __( 'The paid claim cannot replace an existing subscription.', 'directorist-pricing-plans' ) );
+                return;
+            }
+        }
+
+        $activate = function () use ( $order, $plan, $listing_id ): void {
+            $this->apply_paid_plan_order( $order, $plan, $listing_id, [], false, null, true );
+        };
+
+        if ( PlanType::PACKAGE !== $plan->type ) {
+            $activate();
+            return;
+        }
+
+        $featured = $order->is_initialized( 'is_featured_listing' ) && $order->get_is_featured_listing();
+        $quota_message = __( 'The paid claim no longer has the required package quota.', 'directorist-pricing-plans' );
+        if ( ! class_exists( Mutation::class ) ) {
+            // Older Core versions cannot roll back package activation from an order callback.
+            $usage = directorist_package_usage();
+            $listings = $usage->get_total_uses( $order->get_user_id(), $plan );
+            if ( 0 === (int) $listings['remaining']
+                || ( $featured && 0 === (int) $usage->get_featured_uses( $order->get_user_id(), $plan )['remaining'] ) ) {
+                $this->refund_bound_claim_checkout( $order, $quota_message );
+                return;
+            }
+            $activate();
+            return;
+        }
+
+        // Check the package actually selected by activation, including extension filters and plan switches.
+        // Roll back that activation when the paid order can no longer grant the listing slot.
+        $quota_unavailable = false;
+        try {
+            Mutation::run( static function () use ( $activate, $order, $plan, $listing_id, $featured, $quota_message, &$quota_unavailable ): void {
+                $activate();
+                $repository = directorist_user_package_repository();
+                $package = Mutation::check_result( $repository->get_package_by_order( $order->get_id(), $order->get_user_id(), (int) $plan->id ) );
+                if ( ! $package ) {
+                    throw new Exception( __( 'Could not verify the package for the paid claim. Please try again.', 'directorist-pricing-plans' ), 503 );
+                }
+
+                $usage = $repository->get_listing_usage_for_package( $package, $plan, $listing_id );
+                $quota_unavailable = 0 === (int) $usage['listings']['remaining']
+                    || ( $featured && 0 === (int) $usage['featured_listings']['remaining'] );
+                if ( $quota_unavailable ) {
+                    throw new Exception( $quota_message, 409 );
+                }
+            } );
+        } catch ( Exception $error ) {
+            if ( ! $quota_unavailable ) {
+                throw $error;
+            }
+            $this->refund_bound_claim_checkout( $order, $error->getMessage() );
+        }
+    }
+
+    private function refund_bound_claim_checkout( OrderDTO $order, string $reason ): void {
+        $order_id = $order->get_id();
+        $this->mark_bound_claim_order_cancelled( $order_id, self::get_order_claim( $order_id ) );
+        $this->record_unfulfilled_claim_purchase_refund( $order, $reason );
+    }
+
+    private function apply_paid_plan_order( OrderDTO $order_dto, stdClass $plan, int $listing_id, array $reassignment, bool $is_reassignment_order, ?WP_Post $claim_listing, bool $bound_claim = false ): void {
+        $user_package_repository = directorist_user_package_repository();
+        $order_id = (int) $order_dto->get_id();
+        $old_package = $user_package_repository->get_package_by_plan( $order_dto->get_user_id(), (int) $plan->id );
+        $source_id = $this->order_eligibility()->switch_source( $order_id );
+
+        if ( $source_id ) {
+            $source = $user_package_repository->get_by_id( $source_id );
             $listing_plan_repository = directorist_pricing_plans_singleton( PlanRepository::class );
             $listing_plan_repository->reassign_belonging_listings(
                 (int) $order_dto->get_user_id(),
-                (int) $old_package->plan_id,
+                (int) $source->plan_id,
                 (int) $plan->id
             );
 
@@ -865,8 +1531,6 @@ class CheckoutServiceProvider implements Provider {
         // For pay per listing plans, if package already exists (active), just handle listing publication
         if ( PlanType::PAY_PER_LISTING === $plan->type ) {
             if ( $old_package && (int) $old_package->plan_id === (int) $plan->id ) {
-                $listing_id = $order_dto->is_initialized( 'listing_id' ) ? $order_dto->get_listing_id() : null;
-
                 if ( $listing_id ) {
                     $renewal = get_post_meta( $listing_id, self::RENEWAL_META_KEY, true );
 
@@ -887,26 +1551,18 @@ class CheckoutServiceProvider implements Provider {
                 }
 
                 $user_package_repository->link_package_order( $old_package->id, $order_dto->get_id() );
+                if ( $bound_claim ) {
+                    return;
+                }
 
                 // Package already active — just publish the listing
                 if ( $listing_id ) {
-                    $is_featured_listing = $order_dto->is_initialized( 'is_featured_listing' ) ? $order_dto->get_is_featured_listing() : false;
-                    $reassignment        = get_post_meta( $listing_id, self::REASSIGNMENT_META_KEY, true );
-
-                    $is_reassignment_order = is_array( $reassignment )
-                        && (int) ( $reassignment['order_id'] ?? 0 ) === (int) $order_dto->get_id()
-                        && (int) ( $reassignment['plan_id'] ?? 0 ) === (int) $plan->id;
-
                     if ( $is_reassignment_order ) {
-                        directorist_pricing_plans_singleton( ListingPlanAssignmentService::class )->apply_assignment(
-                            (int) $listing_id,
-                            $old_package,
-                            $plan
-                        );
-                        delete_post_meta( (int) $listing_id, self::REASSIGNMENT_META_KEY );
+                        $this->complete_plan_reassignment( $listing_id, $old_package, $plan, $reassignment, $claim_listing );
                         return;
                     }
 
+                    $is_featured_listing = $order_dto->is_initialized( 'is_featured_listing' ) ? $order_dto->get_is_featured_listing() : false;
                     update_post_meta( $listing_id, directorist_plan_key(), (int) $plan->id );
 
                     do_action( 'directorist_after_listing_plan_approval', $listing_id, $is_featured_listing );
@@ -917,37 +1573,229 @@ class CheckoutServiceProvider implements Provider {
             }
         }
 
-        // Activate the new package.
-        $user_package_repository->activate_package( $this->build_package_activation_dto_from_order( $order_dto, $plan ) );
+        if ( $old_package && empty( $old_package->is_trial ) && directorist_is_package_active( $old_package ) && ! directorist_allow_multiple_plans_per_directory_type() ) {
+            $user_package_repository->link_package_order( (int) $old_package->id, $order_id );
+        } else {
+            $user_package_repository->activate_package( $this->build_package_activation_dto_from_order( $order_dto, $plan ) );
+        }
+        if ( $source_id ) {
+            $user_package_repository->archive_switched_package( $source );
+        }
 
-        $listing_id   = $order_dto->is_initialized( 'listing_id' ) ? (int) $order_dto->get_listing_id() : 0;
-        $reassignment = $listing_id
-            ? get_post_meta( $listing_id, self::REASSIGNMENT_META_KEY, true )
-            : null;
-
-        $is_reassignment_order = is_array( $reassignment )
-            && (int) ( $reassignment['order_id'] ?? 0 ) === (int) $order_dto->get_id()
-            && (int) ( $reassignment['plan_id'] ?? 0 ) === (int) $plan->id;
-
-        if ( ! $is_reassignment_order ) {
+        if ( $bound_claim || ! $is_reassignment_order ) {
             return;
         }
 
-        $new_package = $user_package_repository->get_package_by_plan(
-            (int) $order_dto->get_user_id(),
-            (int) $plan->id
-        );
+        $new_package = $claim_listing
+            ? $user_package_repository->get_package_by_order( $order_id, $order_dto->get_user_id(), (int) $plan->id )
+            : $user_package_repository->get_package_by_plan( $order_dto->get_user_id(), (int) $plan->id );
 
         if ( ! $new_package ) {
             return;
         }
 
-        directorist_pricing_plans_singleton( ListingPlanAssignmentService::class )->apply_assignment(
-            $listing_id,
-            $new_package,
-            $plan
+        $this->complete_plan_reassignment( $listing_id, $new_package, $plan, $reassignment, $claim_listing );
+    }
+
+    private function complete_plan_reassignment( int $listing_id, stdClass $package, stdClass $plan, array $reassignment, ?WP_Post $claim_listing ): void {
+        $service = directorist_pricing_plans_singleton( ListingPlanAssignmentService::class );
+        if ( $claim_listing ) {
+            $service->apply_claim_plan_purchase( $claim_listing, $package, $plan );
+            $this->cancel_open_claim_purchase_orders( $listing_id );
+            do_action( 'directorist_pricing_plans_claim_plan_purchased', $listing_id );
+        } else {
+            $service->apply_assignment( $listing_id, $package, $plan );
+        }
+        delete_post_meta( $listing_id, self::REASSIGNMENT_META_KEY, $reassignment );
+    }
+
+    private function require_no_open_claim_purchase_order( int $listing_id ): void {
+        if ( $this->get_open_claim_purchase_orders( $listing_id, get_current_user_id() ) ) {
+            throw new Exception( __( 'You already have an order for this listing. Continue payment from My Orders.', 'directorist-pricing-plans' ), 409 );
+        }
+    }
+
+    private function get_open_claim_purchase_orders( int $listing_id, int $user_id ): array {
+        $orders = $this->get_listing_plan_orders( $listing_id, $user_id, [ Status::PENDING, Status::FAILED ] );
+
+        return array_filter(
+            $orders,
+            static function ( stdClass $order ) use ( $listing_id ): bool {
+                $assignment = self::get_plan_reassignment( $listing_id, (int) $order->id );
+
+                return ! empty( $assignment['claim_purchase'] ) && (int) ( $assignment['plan_id'] ?? 0 ) === (int) $order->ref;
+            }
         );
-        delete_post_meta( $listing_id, self::REASSIGNMENT_META_KEY );
+    }
+
+    private function get_listing_plan_orders( int $listing_id, int $user_id, array $statuses ): array {
+        global $wpdb;
+        $orders = directorist_order_repository()->get_query_builder()
+            ->select( 'id', 'ref', 'status' )
+            ->where( 'listing_id', $listing_id )
+            ->where( 'user_id', $user_id )
+            ->where( 'ref_type', OrderRefType::PRICING_PLAN )
+            ->where_in( 'status', $statuses )
+            ->get();
+
+        if ( '' !== $wpdb->last_error ) {
+            throw new Exception( __( 'Could not check existing orders for this listing. Please try again.', 'directorist-pricing-plans' ), 503 );
+        }
+
+        return $orders;
+    }
+
+    private function get_bound_claim_orders( int $listing_id, int $user_id, int $claim_id, array $statuses ): array {
+        return array_filter(
+            $this->get_listing_plan_orders( $listing_id, $user_id, $statuses ),
+            static function ( stdClass $order ) use ( $claim_id ): bool {
+                $binding = self::get_order_claim( (int) $order->id );
+                return $claim_id === (int) ( $binding['claim_id'] ?? 0 ) && empty( $binding['cancelled'] );
+            }
+        );
+    }
+
+    private function require_no_bound_claim_checkout_order( int $listing_id, int $claim_id ): void {
+        $orders = $this->get_bound_claim_orders( $listing_id, get_current_user_id(), $claim_id, [ Status::PENDING, Status::FAILED, Status::PAID ] );
+        if ( $orders ) {
+            throw new Exception( __( 'You already have an order for this claim. Check its status or continue payment from My Orders.', 'directorist-pricing-plans' ), 409 );
+        }
+    }
+
+    private function mark_bound_claim_order_cancelled( int $order_id, array $binding ): void {
+        $binding['cancelled'] = true;
+        update_option( self::CLAIM_ORDER_OPTION . $order_id, $binding, false );
+        if ( $binding !== self::get_order_claim( $order_id ) ) {
+            throw new Exception( __( 'Could not preserve the cancelled claim order. Please try again.', 'directorist-pricing-plans' ), 503 );
+        }
+    }
+
+    private function accept_bound_claim_checkout_payment( OrderDTO $order, int $claim_id, int $listing_id ): bool {
+        $order_id = (int) $order->get_id();
+        $binding = self::get_order_claim( $order_id );
+        if ( empty( $binding['cancelled'] ) ) {
+            foreach ( $this->get_bound_claim_orders( $listing_id, $order->get_user_id(), $claim_id, [ Status::PAID ] ) as $paid_order ) {
+                if ( $order_id !== (int) $paid_order->id && apply_filters( 'directorist_pricing_plans_claim_order_settled', false, (int) $paid_order->id ) ) {
+                    $this->mark_bound_claim_order_cancelled( $order_id, $binding );
+                    $binding['cancelled'] = true;
+                    break;
+                }
+            }
+        }
+        if ( ! empty( $binding['cancelled'] ) ) {
+            $this->record_unfulfilled_claim_purchase_refund( $order, __( 'Payment received for a cancelled or superseded claim checkout.', 'directorist-pricing-plans' ) );
+            return false;
+        }
+
+        // Earlier versions could leave multiple open orders for one claim.
+        $repository = directorist_order_repository();
+        foreach ( $this->get_bound_claim_orders( $listing_id, $order->get_user_id(), $claim_id, [ Status::PENDING, Status::FAILED ] ) as $open_order ) {
+            $repository->update_status( (int) $open_order->id, Status::CANCELLED );
+        }
+
+        return true;
+    }
+
+    public function cancel_open_claim_purchase_orders( int $listing_id ): void {
+        $cancel = function () use ( $listing_id ): void {
+            $user_id = (int) get_post_field( 'post_author', $listing_id );
+            $repository = directorist_order_repository();
+
+            foreach ( $this->get_open_claim_purchase_orders( $listing_id, $user_id ) as $order ) {
+                $repository->update_status( (int) $order->id, Status::CANCELLED );
+            }
+        };
+
+        if ( class_exists( Mutation::class ) ) {
+            Mutation::run( $cancel );
+        } else {
+            $cancel();
+        }
+    }
+
+    private function get_claim_purchase_refunds( int $order_id ): array {
+        return ( new RefundRepository() )->get_query_builder()
+            ->where( 'order_id', $order_id )
+            ->where_in( 'status', [ RefundStatus::PENDING, RefundStatus::PROCESSING, RefundStatus::PAID ] )
+            ->get();
+    }
+
+    public function get_claim_checkout_rejection( string $reason, OrderDTO $order ): string {
+        $order_id = $order->get_id();
+        $key = self::CLAIM_PURCHASE_REJECTION_OPTION . $order_id;
+        // Gateway callbacks must read a rejection that survived the ledger transaction.
+        wp_cache_delete( $key, 'options' );
+        wp_cache_delete( 'notoptions', 'options' );
+        $rejection = (string) get_option( $key, '' );
+        if ( '' !== $rejection ) {
+            return $rejection;
+        }
+
+        // Recover rejections settled before the order-level marker was introduced.
+        if ( self::get_order_claim_id( $order_id ) || ( $order->is_initialized( 'listing_id' )
+            && self::is_claim_plan_purchase_order( (int) $order->get_listing_id(), $order_id ) ) ) {
+            $refunds = $this->get_claim_purchase_refunds( $order_id );
+            if ( $refunds && ! directorist_user_package_repository()->has_activated_package_for_order( $order_id ) ) {
+                return (string) $refunds[0]->reason ?: __( 'The claim checkout could not be fulfilled.', 'directorist-pricing-plans' );
+            }
+        }
+
+        return $reason;
+    }
+
+    private function record_unfulfilled_claim_purchase_refund( OrderDTO $order, string $reason ): void {
+        // Recurring checkouts also need to stop billing when the first charge is zero.
+        $key = self::CLAIM_PURCHASE_REJECTION_OPTION . $order->get_id();
+        if ( ! get_option( $key ) && ! add_option( $key, $reason, '', false ) && ! get_option( $key ) ) {
+            throw new Exception( __( 'Could not preserve the rejected claim checkout. Please try again.', 'directorist-pricing-plans' ), 503 );
+        }
+
+        $paid = 0.0;
+        foreach ( directorist_payment_repository()->get( $order->get_id() ) as $payment ) {
+            if ( PaymentStatus::PAID === $payment->status && $order->get_currency() === $payment->currency ) {
+                $paid += (float) $payment->amount;
+            }
+        }
+
+        // The local ledger can request a refund but cannot attest to a gateway refund.
+        $refunds = $this->get_claim_purchase_refunds( $order->get_id() );
+        $amount = round( min( $paid, directorist_order_payable( $order ) ) - array_sum( array_column( $refunds, 'amount' ) ), 2 );
+
+        if ( $amount > 0 ) {
+            ( new RefundRepository() )->create(
+                ( new RefundDTO() )
+                    ->set_order_id( $order->get_id() )
+                    ->set_amount( $amount )
+                    ->set_status( RefundStatus::PENDING )
+                    ->set_reason( $reason )
+            );
+        }
+    }
+
+    private static function get_plan_reassignment( int $listing_id, int $order_id ): array {
+        $purchase = get_post_meta( $listing_id, self::CLAIM_PURCHASE_META_PREFIX . $order_id, true );
+        if ( is_array( $purchase ) ) {
+            return $purchase;
+        }
+        if ( (int) $purchase ) {
+            return [ 'order_id' => $order_id, 'plan_id' => (int) $purchase, 'claim_purchase' => true ];
+        }
+
+        $reassignment = get_post_meta( $listing_id, self::REASSIGNMENT_META_KEY, true );
+
+        return is_array( $reassignment ) && $order_id === (int) ( $reassignment['order_id'] ?? 0 ) ? $reassignment : [];
+    }
+
+    public static function is_claim_plan_purchase_order( int $listing_id, int $order_id ): bool {
+        return ! empty( self::get_plan_reassignment( $listing_id, $order_id )['claim_purchase'] );
+    }
+
+    public static function get_order_claim_id( int $order_id ): int {
+        return (int) ( self::get_order_claim( $order_id )['claim_id'] ?? 0 );
+    }
+
+    public static function get_order_claim( int $order_id ): array {
+        return (array) get_option( self::CLAIM_ORDER_OPTION . $order_id, [] );
     }
 
     private function build_package_activation_dto_from_order( OrderDTO $order_dto, stdClass $plan ): UserPackageActivationDTO {
@@ -976,6 +1824,8 @@ class CheckoutServiceProvider implements Provider {
             $activation_dto->set_interval_count( (int) $order_meta->interval_count );
         }
 
+        $activation_dto->set_extension_days( (int) ( $order_meta->extension_days ?? 0 ) );
+
         if ( ! empty( $order_meta->current_period_end ) ) {
             $activation_dto->set_current_period_end( new DateTime( $order_meta->current_period_end ) );
         }
@@ -994,12 +1844,13 @@ class CheckoutServiceProvider implements Provider {
 
         $plan_repository = directorist_pricing_plans_singleton( PlanRepository::class );
         $plan            = $plan_repository->get_by_id( (int) $order->get_ref() );
-        $price           = $order->get_amount();
+        $quote           = class_exists( Quote::class ) ? Quote::stored( $order ) : [];
+        $price           = $quote['payable']['subtotal'] ?? $order->get_amount();
 
         $order_meta_repo = directorist_pricing_plans_singleton( PlanOrderMetaRepository::class );
         $order_meta      = $order_meta_repo->get_by_order_id( $order->get_id() );
 
-        if ( $order_meta && (int) $order_meta->is_trial === 1 ) {
+        if ( ! isset( $quote['payable'] ) && $order_meta && (int) $order_meta->is_trial === 1 ) {
             $price = directorist_get_plan_effective_price( $plan );
         }
 
@@ -1032,6 +1883,13 @@ class CheckoutServiceProvider implements Provider {
         $order->order_type = ! empty( $order->plan_title )
             ? sprintf( __( 'Pricing Plan - %s', 'directorist-pricing-plans' ), $order->plan_title )
             : __( 'Pricing Plan', 'directorist-pricing-plans' );
+
+        if ( in_array( $order->status, [ Status::PENDING, Status::FAILED, Status::CANCELLED ], true ) ) {
+            $error = directorist_get_plan_order_payment_error( $order );
+            if ( $error && ( Status::CANCELLED !== $order->status || 'plan_switch_source_inactive' === $error->get_error_code() ) ) {
+                $order->payment_block_reason = $error->get_error_message();
+            }
+        }
 
         return $order;
     }
@@ -1114,6 +1972,12 @@ class CheckoutServiceProvider implements Provider {
             echo '<input type="hidden" name="plan_reassignment" value="' . esc_attr( absint( $_GET['plan_reassignment'] ) ) . '">'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         }
 
+        foreach ( [ 'switch_package_id', 'renew_package_id' ] as $key ) {
+            if ( isset( $_GET[$key] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+                echo '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( absint( $_GET[$key] ) ) . '">'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            }
+        }
+
         if ( isset( $_GET['listing_renewal'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             echo '<input type="hidden" name="listing_renewal" value="' . esc_attr( absint( $_GET['listing_renewal'] ) ) . '">'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         }
@@ -1126,9 +1990,30 @@ class CheckoutServiceProvider implements Provider {
         return $plan;
     }
 
-    private function validate_checkout_listing_context( int $listing_id, int $directory_type_id, int $user_id ): void {
+    private function is_plan_reassignment( WP_REST_Request $request ): bool {
+        return in_array( (string) $request->get_param( 'plan_reassignment' ), [ '1', self::CLAIM_PLAN_REASSIGNMENT ], true );
+    }
+
+    private function validate_claim_checkout_type( WP_REST_Request $request, int $claim_id ): bool {
+        $listing_id = (int) $request->get_param( 'listing_id' );
+        $listing = $listing_id ? get_post( $listing_id ) : null;
+        $purchase_required = $listing && ListingPlanAssignmentService::claim_plan_purchase_required( $listing );
+        $reassignment = $this->is_plan_reassignment( $request );
+        $renewal = '1' === (string) $request->get_param( 'listing_renewal' );
+        if ( ! $purchase_required && self::CLAIM_PLAN_REASSIGNMENT === (string) $request->get_param( 'plan_reassignment' ) ) {
+            throw new Exception( __( 'This listing no longer needs a claim plan purchase.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        if ( ( $claim_id && ( $reassignment || $renewal ) ) || ( $purchase_required && ( ! $reassignment || $renewal ) ) ) {
+            throw new Exception( __( 'Open plan checkout again from your claim or from Assign Plan on the listing dashboard.', 'directorist-pricing-plans' ), 400 );
+        }
+
+        return (bool) $purchase_required;
+    }
+
+    private function validate_checkout_listing_context( int $listing_id, int $directory_type_id, int $user_id, int $plan_id ): int {
         if ( ! $listing_id ) {
-            return;
+            return 0;
         }
 
         $listing = get_post( $listing_id );
@@ -1138,6 +2023,9 @@ class CheckoutServiceProvider implements Provider {
         }
 
         $can_purchase_for_listing = (int) $listing->post_author === $user_id;
+        $claim_id = $can_purchase_for_listing ? 0 : (int) apply_filters(
+            'directorist_pricing_plans_checkout_claim_id', 0, $listing, $user_id, $plan_id
+        );
 
         /**
          * Filter whether a user can purchase a plan for a listing they do not own.
@@ -1152,7 +2040,7 @@ class CheckoutServiceProvider implements Provider {
          */
         $can_purchase_for_listing = (bool) apply_filters(
             'directorist_pricing_plans_can_purchase_plan_for_listing',
-            $can_purchase_for_listing,
+            $can_purchase_for_listing || $claim_id > 0,
             $listing_id,
             $user_id,
             $listing
@@ -1165,6 +2053,8 @@ class CheckoutServiceProvider implements Provider {
         if ( directorist_get_listings_directory_type( $listing_id ) !== $directory_type_id ) {
             throw new Exception( __( 'The selected plan is not available for this listing directory.', 'directorist-pricing-plans' ), 400 );
         }
+
+        return $claim_id;
     }
 
     private function plan_order_meta_repository(): PlanOrderMetaRepository {
@@ -1175,31 +2065,33 @@ class CheckoutServiceProvider implements Provider {
      * Lazily compute and cache the proration result for the current checkout request.
      */
     private function get_proration_result( WP_REST_Request $request ): ProrationResult {
-        if ( null !== $this->proration_result ) {
-            return $this->proration_result;
+        $source_id = (int) $request->get_param( 'switch_package_id' );
+        $key       = get_current_user_id() . ':' . (int) $request->get_param( 'plan_id' ) . ':' . $source_id;
+        if ( isset( $this->proration_results[$key] ) ) {
+            return $this->proration_results[$key];
         }
 
         $new_plan = $this->get_plan_by_id( (int) $request->get_param( 'plan_id' ) );
 
         if ( ! $new_plan ) {
-            $this->proration_result = ProrationResult::allow( 0.0, null, 0.0 );
-            return $this->proration_result;
+            $this->proration_results[$key] = ProrationResult::allow( 0.0, null, 0.0 );
+            return $this->proration_results[$key];
         }
 
-        if ( ! $this->should_apply_proration() ) {
-            $this->proration_result = ProrationResult::allow( directorist_get_plan_effective_price( $new_plan ), null, 0.0 );
-            return $this->proration_result;
+        if ( ! $source_id ) {
+            $this->proration_results[$key] = ProrationResult::allow( directorist_get_plan_effective_price( $new_plan ), null, 0.0 );
+            return $this->proration_results[$key];
         }
 
         // Proration does not apply to pay per listing plans
         $new_plan_type = $new_plan->type ?? PlanType::PACKAGE;
 
         if ( PlanType::PAY_PER_LISTING === $new_plan_type ) {
-            $this->proration_result = ProrationResult::allow( directorist_get_plan_effective_price( $new_plan ), null, 0.0 );
-            return $this->proration_result;
+            $this->proration_results[$key] = ProrationResult::allow( directorist_get_plan_effective_price( $new_plan ), null, 0.0 );
+            return $this->proration_results[$key];
         }
 
-        $current_package = directorist_get_current_package( $new_plan->directory_type_id );
+        $current_package = directorist_user_package_repository()->get_by_id( $source_id );
 
         if ( $current_package && $current_package->is_trial ) {
             return ProrationResult::allow( directorist_get_plan_effective_price( $new_plan ), null, 0.0 );
@@ -1207,23 +2099,24 @@ class CheckoutServiceProvider implements Provider {
 
         $current_plan = $current_package ? directorist_get_pricing_plan_by_id( (int) $current_package->plan_id ) : null;
 
-        $plan_proration         = directorist_pricing_plans_singleton( PlanProration::class );
-        $this->proration_result = $plan_proration->calculate_result( $current_package, $current_plan, $new_plan );
+        $plan_proration                 = directorist_pricing_plans_singleton( PlanProration::class );
+        $this->proration_results[$key] = $plan_proration->calculate_result( $current_package, $current_plan, $new_plan );
 
-        return $this->proration_result;
+        return $this->proration_results[$key];
     }
 
-    private function should_apply_proration(): bool {
-        return ! directorist_allow_multiple_plans_per_directory_type();
-    }
-
-    public function handle_active_gateways( array $active_gateways, string $checkout_type ): array {
+    public function handle_active_gateways( array $active_gateways, string $checkout_type, ?WP_REST_Request $request = null ): array {
         if ( $checkout_type !== self::CHECKOUT_TYPE ) {
             return $active_gateways;
         }
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading GET parameters for display purposes only, not processing form submission
-        $plan = $this->get_plan_by_id( isset( $_GET['plan_id'] ) ? absint( wp_unslash( $_GET['plan_id'] ) ) : null );
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Preserve the display-only URL fallback for callers that omit the request.
+        $plan_id = $request ? $request->get_param( 'plan_id' ) : ( isset( $_GET['plan_id'] ) ? wp_unslash( $_GET['plan_id'] ) : null );
+        if ( ! is_numeric( $plan_id ) || (int) $plan_id < 1 ) {
+            return $active_gateways;
+        }
+
+        $plan = $this->get_plan_by_id( (int) $plan_id );
 
         // If no plan then show all gateways
         if ( ! $plan ) {

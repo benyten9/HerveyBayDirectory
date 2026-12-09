@@ -210,8 +210,8 @@ class PlanProration {
      *
      * - Upgrade   (new_ppd > old_ppd): gap payment = remaining_days × (new_ppd − old_ppd);
      *                                  period end stays at the current expiry date.
-     * - Downgrade (new_ppd < old_ppd): no payment; period end extended by converting
-     *                                  unused credit into days at the new plan's rate.
+     * - Downgrade (new_ppd < old_ppd): full new-plan price; its configured term is
+     *                                  extended by unused credit at the new daily rate.
      * - Cross-grade (ppd equal):       no payment; period end stays at current expiry.
      */
     private function calculate_limited_to_limited_switch(

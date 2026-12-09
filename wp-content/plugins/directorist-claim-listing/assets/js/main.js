@@ -36,6 +36,9 @@
 
             var form = $(this).closest('.directorist-claimer__form');
             var plan_allowances = form.find('#directorist__plan-allowances');
+            if (!plan_allowances.length) {
+                return;
+            }
             var data = {
                 'action': 'dcl_plan_allowances',
                 'author_id': plan_allowances.data('author_id'),

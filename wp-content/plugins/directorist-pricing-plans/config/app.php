@@ -26,6 +26,7 @@ use DirectoristPricingPlan\App\Providers\ExtensionServiceProvider;
 use DirectoristPricingPlan\App\Providers\QueueServiceProvider;
 use DirectoristPricingPlan\App\Providers\PackageLogProvider;
 use DirectoristPricingPlan\Database\Migrations\V4Migration;
+use DirectoristPricingPlan\Database\Migrations\AddSwitchSourcePackageMigration;
 use DirectoristPricingPlan\Database\Migrations\RepairV4PackageStatusMigration;
 use DirectoristPricingPlan\Database\Migrations\RepairV4PackageTimestampColumnsMigration;
 use DirectoristPricingPlan\Database\Migrations\RepairV4ActivePackageDatesMigration;
@@ -38,6 +39,7 @@ use DirectoristPricingPlan\Database\Migrations\RepairV4LegacySubscriptionsMigrat
 use DirectoristPricingPlan\Database\Migrations\AddPastDueUserPackageStatusMigration;
 use DirectoristPricingPlan\Database\Migrations\ReverseListingDisplayPriorityMigration;
 use DirectoristPricingPlan\Database\Migrations\EnforceListingDisplayPriorityMinimumMigration;
+use DirectoristPricingPlan\Database\Migrations\AddPlanOrderExtensionDaysMigration;
 use DirectoristPricingPlan\App\Providers\ListingsQueryProvider;
 use DirectoristPricingPlan\App\Providers\EmailService\PackageNotificationProvider;
 // use DirectoristPricingPlan\Database\Migrations\TestMigration;
@@ -135,6 +137,7 @@ return [
     'migrations'                  => [
         // 'test-migration' => TestMigration::class,
         'v4-migration'                         => V4Migration::class,
+        'add-plan-order-extension-days'        => AddPlanOrderExtensionDaysMigration::class,
         'repair-v4-package-statuses'           => RepairV4PackageStatusMigration::class,
         'repair-v4-package-timestamps'         => RepairV4PackageTimestampColumnsMigration::class,
         'repair-v4-active-package-dates'       => RepairV4ActivePackageDatesMigration::class,
@@ -147,6 +150,7 @@ return [
         'add-past-due-user-package-status'     => AddPastDueUserPackageStatusMigration::class,
         'reverse-listing-display-priorities'   => ReverseListingDisplayPriorityMigration::class,
         'enforce-listing-priority-minimum'     => EnforceListingDisplayPriorityMinimumMigration::class,
+        'add-switch-source-package'            => AddSwitchSourcePackageMigration::class,
     ],
 
     /**

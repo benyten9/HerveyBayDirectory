@@ -39,6 +39,7 @@ class PlanOrderMetaRepository extends Repository {
             ->set_is_trial( ! empty( $order_meta->is_trial ) )
             ->set_interval_type( $order_meta->interval_type )
             ->set_interval_count( null !== $order_meta->interval_count ? (int) $order_meta->interval_count : null )
+            ->set_extension_days( (int) ( $order_meta->extension_days ?? 0 ) )
             ->set_current_period_end( $this->to_nullable_datetime( $order_meta->current_period_end ?? null ) );
     }
 

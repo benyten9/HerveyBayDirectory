@@ -22,6 +22,7 @@ class TrialServiceProvider implements Provider {
     const CHECKOUT_TYPE = 'plan';
 
     public function boot() {
+        add_action( 'directorist_checkout_prepare_review_request', [ $this, 'prepare_review_request' ], 10, 2 );
         add_action( 'directorist_checkout_validation', [ $this, 'validate_checkout' ], 10, 2 );
         add_filter( 'directorist_plan_checkout_create_order', [ $this, 'handle_checkout_create_order' ], 10, 3 );
         add_action( 'directorist_checkout_validate_payment_processor', [ $this, 'validate_payment_processor' ], 10, 4 );
@@ -31,6 +32,17 @@ class TrialServiceProvider implements Provider {
         add_action( 'atbdp_before_checkout_form_end', [ $this, 'before_checkout_form_end' ], 10 );
         add_filter( 'directorist_checkout_plan_summary_data', [ $this, 'handle_trial_plan_summary_data' ], 10, 1 );
         add_filter( 'directorist_checkout_table_after_total', [ $this, 'handle_trial_plan_due_summary' ], 10, 4 );
+    }
+
+    public function prepare_review_request( string $checkout_type, WP_REST_Request $request ): void {
+        if ( self::CHECKOUT_TYPE !== $checkout_type ) {
+            return;
+        }
+
+        $plan = $this->get_trial_plan( $request->get_params() );
+        if ( $plan && $this->is_user_trial_eligible( $plan ) ) {
+            $request->set_param( 'is_trial', 1 );
+        }
     }
 
     public function validate_payment_processor( PaymentInterface $payment_processor, DTO $order_dto, string $checkout_type, WP_REST_Request $request ) {

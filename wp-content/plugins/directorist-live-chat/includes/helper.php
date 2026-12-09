@@ -1,5 +1,21 @@
 <?php
 defined('ABSPATH') || die('No direct script access allowed!');
+
+/**
+ * Keep the listing context when a visitor signs in or verifies a new account.
+ *
+ * @param int $listing_id Listing ID. Defaults to the current listing.
+ * @return string
+ */
+function directorist_live_chat_login_url( $listing_id = 0 ) {
+    $listing_id = $listing_id ? absint( $listing_id ) : get_the_ID();
+    $return_url = get_permalink( $listing_id );
+    $query      = $return_url && ATBDP_POST_TYPE === get_post_type( $listing_id )
+        ? [ 'redirect_to' => rawurlencode( $return_url ) ] : [];
+
+    return ATBDP_Permalink::get_login_page_link( $query );
+}
+
 /**
  * @package Directorist
  * @since 1.0.0

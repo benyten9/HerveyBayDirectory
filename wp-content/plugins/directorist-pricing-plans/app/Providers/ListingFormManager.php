@@ -4,8 +4,10 @@ namespace DirectoristPricingPlan\App\Providers;
 
 defined( "ABSPATH" ) || exit;
 
-use stdClass;
+use Directorist\Checkout\Currency;
+use Directorist\Checkout\Quote;
 use DirectoristPricingPlan\WpMVC\Contracts\Provider;
+use DirectoristPricingPlan\WpMVC\View\View;
 use DirectoristPricingPlan\App\Jobs\OldDataMigrationQueue;
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
 
@@ -110,6 +112,15 @@ class ListingFormManager implements Provider {
     }
     
     public function plans_page( $template, $data ) {
+        $listing_id  = ! empty( $data['is_edit_mode'] ) ? (int) ( $data['listing_id'] ?? 0 ) : 0;
+        $is_excluded = ! empty( $data['is_edit_mode'] )
+            ? directorist_pricing_plans_excludes_listing( $listing_id )
+            : directorist_pricing_plans_excludes_user( get_current_user_id() );
+
+        if ( $is_excluded ) {
+            return $template;
+        }
+
         wp_enqueue_style( 'directorist-pricing-plans-frontend' );
         wp_enqueue_script( 'directorist-pricing-plans-plans' );
         wp_localize_script(
@@ -149,7 +160,15 @@ class ListingFormManager implements Provider {
         $directory = null;
 
         if ( isset( $_GET['directory_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-            $directory = directorist_get_directory_by_slug( sanitize_text_field( wp_unslash( $_GET['directory_type'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $directory_type = sanitize_text_field( wp_unslash( $_GET['directory_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+            if ( preg_match( '/^[0-9]+$/D', $directory_type ) ) {
+                $directory = get_term_by( 'id', (int) $directory_type, 'atbdp_listing_types' );
+            }
+
+            if ( ! $directory ) {
+                $directory = directorist_get_directory_by_slug( $directory_type );
+            }
         }
 
         if ( ! $directory && count( $data['listing_types'] ) === 1 ) {
@@ -165,8 +184,49 @@ class ListingFormManager implements Provider {
             $directory->term_id
         );
 
+        if ( isset( $_GET['plan_id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $selected_plan_id            = absint( wp_unslash( $_GET['plan_id'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $has_usable_selected_package = false;
+
+            foreach ( $active_packages as $package ) {
+                if ( (int) $package->plan_id !== $selected_plan_id ) {
+                    continue;
+                }
+
+                $plan                        = directorist_get_pricing_plan_by_id( $selected_plan_id );
+                $has_usable_selected_package = $plan && directorist_plan_has_listing_quota( $plan )
+                    && apply_filters( 'directorist_has_plan_remaining_quota', true, $plan, false );
+                break;
+            }
+
+            $pending_payment_url = $has_usable_selected_package ? '' : directorist_get_pending_plan_payment_url(
+                $selected_plan_id,
+                wp_unslash( $_GET ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            );
+
+            if ( $pending_payment_url ) {
+                return $this->redirect_notice(
+                    $pending_payment_url,
+                    __( 'Redirecting to your pending order...', 'directorist-pricing-plans' ),
+                    __( 'Pay pending order', 'directorist-pricing-plans' )
+                );
+            }
+        }
+
         $package_count  = count( $active_packages );
         $allow_multiple = directorist_allow_multiple_plans_per_directory_type();
+
+        if ( ! $allow_multiple && is_user_logged_in() ) {
+            $pending_orders = directorist_get_user_pending_orders_for_directory( get_current_user_id(), (int) $directory->term_id );
+
+            if ( $pending_orders ) {
+                $pending_template = $this->pending_order_submission_template( $pending_orders, $active_packages, $directory, $data );
+
+                if ( null !== $pending_template ) {
+                    return $pending_template;
+                }
+            }
+        }
 
         // Multiple active packages, or the opt-in multiple-plan flow, require explicit plan selection.
         if ( $package_count > 1 || ( $allow_multiple && $package_count > 0 ) ) {
@@ -259,6 +319,86 @@ class ListingFormManager implements Provider {
         return $this->next_template( $template, $directory->slug, $data );
     }
 
+    private function pending_order_submission_template( array $pending_orders, array $active_packages, $directory, array $data ): ?string {
+        if ( count( $active_packages ) === 1 && PlanType::PAY_PER_LISTING === $active_packages[0]->plan_type ) {
+            return null;
+        }
+
+        $usable_plan_ids = [];
+
+        foreach ( $active_packages as $package ) {
+            $plan = directorist_get_pricing_plan_by_id( $package->plan_id );
+
+            if ( $plan && directorist_plan_has_listing_quota( $plan ) && apply_filters( 'directorist_has_plan_remaining_quota', true, $plan, false ) ) {
+                $usable_plan_ids[] = (int) $plan->id;
+            }
+        }
+
+        if ( empty( $usable_plan_ids ) ) {
+            return $this->pending_orders_notice( $pending_orders );
+        }
+
+        $selected_plan_id = isset( $_GET['plan_id'] ) ? absint( wp_unslash( $_GET['plan_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+        if ( count( $active_packages ) > 1 && ! in_array( $selected_plan_id, $usable_plan_ids, true ) ) {
+            do_action( 'directorist_before_pricing_plan_page', $data );
+
+            return $this->render_plans( $data, $usable_plan_ids );
+        }
+
+        // Let pay-per-listing packages retain their existing purchase and submission flow.
+        if ( count( $active_packages ) === 1 && PlanType::PAY_PER_LISTING !== $active_packages[0]->plan_type
+            && isset( $_GET['plan_id'] ) && $selected_plan_id !== $usable_plan_ids[0] // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        ) {
+            return $this->redirect_notice(
+                add_query_arg( [ 'plan_id' => $usable_plan_ids[0], 'directory_type' => $directory->slug ] ),
+                __( 'Redirecting to your active plan...', 'directorist-pricing-plans' ),
+                __( 'Continue to submission form', 'directorist-pricing-plans' )
+            );
+        }
+
+        return null;
+    }
+
+    private function pending_orders_notice( array $pending_orders ): string {
+        $orders = [];
+
+        foreach ( $pending_orders as $order ) {
+            $quote     = class_exists( Quote::class ) ? Quote::decode( $order->checkout_quote ?? null ) : [];
+            $currency  = $quote['currency'] ?? $quote['draft_currency'] ?? $order->currency;
+            $currency  = strtoupper( trim( (string) $currency ) ) ?: directorist_currency();
+            $total     = ! $quote && ! (float) $order->sub_total
+                ? (float) $order->amount
+                : directorist_order_total_amount( $order );
+            $symbol    = html_entity_decode( atbdp_currency_symbol( $currency ), ENT_QUOTES, 'UTF-8' );
+            $precision = $quote['precision'] ?? ( class_exists( Currency::class ) ? Currency::precision( $currency ) : 2 );
+            $amount    = number_format_i18n( $total, $precision );
+
+            if ( $symbol !== $currency ) {
+                $amount = 'after' === directorist_get_currency_position() ? $amount . $symbol : $symbol . $amount;
+            }
+
+            $orders[] = [
+                'id'       => (int) $order->id,
+                'type'     => PlanType::PAY_PER_LISTING === $order->plan_type
+                    ? __( 'Pay per listing', 'directorist-pricing-plans' )
+                    : __( 'Pricing plan', 'directorist-pricing-plans' ),
+                'plan'     => $order->plan_title,
+                'amount'   => $amount,
+                'currency' => $currency,
+                'url'      => directorist_get_checkout_page_url( 'payment', [ 'order_id' => (int) $order->id ] ),
+            ];
+        }
+
+        return View::get(
+            'pending-orders-notice',
+            [
+                'orders'      => $orders,
+                'history_url' => directorist_permalink()->get_dashboard_page_link() . '#order_history',
+            ]
+        );
+    }
+
     protected function next_template( string $template, string $directory_type_slug, array $data ) {
         if ( ! isset( $_GET['plan_id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             do_action( 'directorist_before_pricing_plan_page', $data );
@@ -326,16 +466,24 @@ class ListingFormManager implements Provider {
             ]
         );
 
-        return $this->notice_with_actions(
-            __( 'Redirecting to checkout...', 'directorist-pricing-plans' ),
+        return $this->redirect_notice(
             $checkout_url,
-            __( 'Continue to checkout', 'directorist-pricing-plans' ),
+            __( 'Redirecting to checkout...', 'directorist-pricing-plans' ),
+            __( 'Continue to checkout', 'directorist-pricing-plans' )
+        );
+    }
+
+    private function redirect_notice( string $url, string $message, string $label ): string {
+        return $this->notice_with_actions(
+            $message,
+            $url,
+            $label,
             '',
             '',
             'info'
         ) . sprintf(
             '<script>window.location.href = %s;</script>',
-            wp_json_encode( $checkout_url )
+            wp_json_encode( $url )
         );
     }
 

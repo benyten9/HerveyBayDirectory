@@ -47,6 +47,7 @@ class Updater {
 
 	public function delete_transients() {
 		$this->delete_transient( $this->response_transient_key );
+		$this->clean_get_version_cache();
 	}
 
 	private function maybe_delete_transients() {

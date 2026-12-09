@@ -25,6 +25,10 @@ class ListingDashboardServiceProvider implements Provider {
     }
 
     public function add_listing_plan_header(): void {
+        if ( directorist_pricing_plans_excludes_user( get_current_user_id() ) ) {
+            return;
+        }
+
         printf(
             '<th class="directorist-table-listing-plan">%s</th>',
             esc_html__( 'Plan', 'directorist-pricing-plans' )
@@ -32,6 +36,10 @@ class ListingDashboardServiceProvider implements Provider {
     }
 
     public function add_listing_plan_column(): void {
+        if ( directorist_pricing_plans_excludes_user( get_current_user_id() ) ) {
+            return;
+        }
+
         $plan_title = $this->get_listing_plan_title( get_the_ID() );
 
         if ( null === $plan_title ) {
@@ -49,6 +57,10 @@ class ListingDashboardServiceProvider implements Provider {
     }
 
     public function add_listing_action_items( array $items, int $post_id ) {
+        if ( directorist_pricing_plans_excludes_listing( $post_id ) && directorist_pricing_plans_excludes_user( get_current_user_id() ) ) {
+            return $items;
+        }
+
         $new_items                = [];
         $package                  = directorist_get_listing_package( $post_id );
         $assigned_plan_id         = (int) get_post_meta( $post_id, directorist_plan_key(), true );
@@ -185,6 +197,10 @@ class ListingDashboardServiceProvider implements Provider {
     }
 
     public function directorist_dashboard_tabs( $tabs ): array {
+        if ( directorist_pricing_plans_excludes_user( get_current_user_id() ) ) {
+            return (array) $tabs;
+        }
+
         $new_tabs = [
             'packages' => [
                 'title'   => __( 'Packages', 'directorist-pricing-plans' ),

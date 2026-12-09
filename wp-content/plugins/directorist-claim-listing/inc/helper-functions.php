@@ -405,7 +405,7 @@ function directorist_render_claim_listing( int $listing_id, array $args = [] ): 
 	<div class="directorist-modal directorist-modal-js directorist-fade directorist-claim-listing-modal directorist-claimer">
 		<div class="directorist-modal__dialog directorist-modal__dialog-lg">
 			<div class="directorist-modal__content">
-				<form id="directorist-claimer__form" class="directorist-claimer__form">
+				<form id="directorist-claimer__form" class="directorist-claimer__form" data-listing-id="<?php echo esc_attr( $listing_id ); ?>">
 					<div class="directorist-modal__header">
 						<h3 class="directorist-modal-title" id="directorist-claim-label"><?php _e( 'Claim This Listing', 'directorist-claim-listing' ); ?></h3>
 						<a href="#" class="directorist-modal-close directorist-modal-close-js"><span aria-hidden="true">&times;</span></a>
@@ -424,72 +424,7 @@ function directorist_render_claim_listing( int $listing_id, array $args = [] ): 
 							<textarea class="directorist-form-element" id="directorist-claimer__details" name="claimer_details" autocomplete="off" rows="3" placeholder="<?php _e( 'Details description about your business', 'directorist-claim-listing' ); ?>..." required></textarea>
 						</div>
 						<div class="directorist-form-group">
-							<?php
-							$claim_charge_by = get_directorist_option( 'claim_charge_by' );
-							$charged_by      = get_post_meta( $listing_id, '_claim_fee', true );
-							$directory_type  = get_post_meta( $listing_id, '_directory_type', true );
-							$charged_by      = ( '' !== $charged_by ) ? $charged_by : $claim_charge_by;
-							$has_plans       = is_pricing_plans_active();
-
-							if ( ! empty( $has_plans ) && 'pricing_plan' === $charged_by ) {
-								$metas = [];
-								$metas['exclude'] = [
-									'relation' => 'OR',
-									[ 'key' => '_hide_from_plans', 'compare' => 'NOT EXISTS' ],
-									[ 'key' => '_hide_from_plans', 'value' => 'yes', 'compare' => '!=' ],
-								];
-								if ( ! empty( $directory_type ) ) {
-									$metas['directory'] = [
-										'key'     => '_assign_to_directory',
-										'value'   => $directory_type,
-										'compare' => '=',
-									];
-								}
-
-								if ( class_exists( 'ATBDP_Pricing_Plans' ) ) {
-									$query_args = [
-										'post_type'      => 'atbdp_pricing_plans',
-										'posts_per_page' => -1,
-										'status'         => 'publish',
-										'meta_query'     => array_merge( [ 'relation' => 'AND' ], $metas ),
-									];
-								} else {
-									$wc_metas            = $metas;
-									$wc_metas['exclude'] = [
-										'relation' => 'OR',
-										[ 'key' => '_hide_from_plans', 'compare' => 'NOT EXISTS' ],
-										[ 'key' => '_hide_from_plans', 'value' => 1, 'compare' => '!=' ],
-									];
-									$query_args = [
-										'post_type'  => 'product',
-										'tax_query'  => [ [ 'taxonomy' => 'product_type', 'field' => 'slug', 'terms' => 'listing_pricing_plans' ] ],
-										'meta_query' => array_merge( [ 'relation' => 'AND' ], $wc_metas ),
-									];
-								}
-
-								$atbdp_query = new \WP_Query( $query_args );
-								if ( $atbdp_query->have_posts() ) {
-									$plans     = $atbdp_query->posts;
-									$is_native = class_exists( 'ATBDP_Pricing_Plans' );
-									printf( '<label for="select_plans">%s</label>', __( 'Select Plan', 'directorist-claim-listing' ) );
-									printf( '<select id="directorist-claimer_plan">' );
-									printf( '<option>%s</option>', __( 'Select Plan', 'directorist-claim-listing' ) );
-									foreach ( $plans as $plan ) {
-										$active_plan = subscribed_package_or_PPL_plans( get_current_user_id(), 'completed', $plan->ID );
-										$plan_type   = get_post_meta( $plan->ID, 'plan_type', true );
-										$is_active   = ! empty( $active_plan ) && 'package' === $plan_type;
-										$class_attr  = $is_active ? ( $is_native ? 'class="directorist__active-plan"' : 'class="directorist__active-plan" selected' ) : '';
-										$badge       = $is_active ? '<span class="atbd_badge">' . __( '- Active', 'directorist-claim-listing' ) . '</span>' : '';
-										printf( '<option %s value="%s">%s %s</option>', $class_attr, esc_attr( $plan->ID ), esc_html( $plan->post_title ), $badge );
-									}
-									printf( '</select>' );
-									?>
-									<div id="directorist__plan-allowances" data-author_id="<?php echo get_current_user_id(); ?>"></div>
-									<?php
-									printf( '<a target="_blank" href="%s" class="directorist__plans">%s</a>', esc_url( \ATBDP_Permalink::get_fee_plan_page_link() ), __( 'Show plan details', 'directorist-claim-listing' ) );
-								}
-							}
-							?>
+							<?php include DCL_TEMPLATES_DIR . 'partials/plan-selector.php'; ?>
 						</div>
 						<div id="directorist-claimer__submit-notification"></div>
 						<div id="directorist-claimer__warning-notification"></div>
@@ -553,9 +488,10 @@ function directorist_claim_verify_nonce( $nonce_field = 'nonce' ) {
  *
  * @return boolean
  */
-function directorist_is_claimable_with_plan() {
+function directorist_is_claimable_with_plan( int $listing_id = 0 ) {
     if ( ! is_pricing_plans_active() ) {
-        return false;
+        $directory_id = $listing_id ? (int) directorist_get_listings_directory_type( $listing_id ) : 0;
+        return DCL_Claim_WooCommerce::active() && ( ! $listing_id || $directory_id ) && ! empty( DCL_Claim_WooCommerce::plans( $directory_id ) );
     }
 
     $plans = directorist_pricing_plan_repository()

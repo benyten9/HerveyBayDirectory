@@ -1,0 +1,11 @@
+/.idea
+/node_modules
+/package-lock.json
+.DS_Store
+__*/
+/.vscode
+/.cache/*
+*.map
+/vendor
+/spec
+/tests

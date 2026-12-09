@@ -2,6 +2,8 @@
 
 namespace DirectoristPricingPlan\App\MCP;
 
+use DirectoristPricingPlan;
+
 defined( 'ABSPATH' ) || exit;
 
 /** Register before core seals its inventory, independently of the connected user. */
@@ -18,7 +20,7 @@ final class Integration {
     }
 
     public static function available(): bool {
-        return did_action( 'after_load_directorist_pricing_plans' ) > 0 && function_exists( 'directorist_user_package_repository' ) && defined( 'ATBDP_VERSION' ) && version_compare( ATBDP_VERSION, '8.9.4', '>=' );
+        return did_action( 'after_load_directorist_pricing_plans' ) > 0 && function_exists( 'directorist_user_package_repository' ) && defined( 'ATBDP_VERSION' ) && version_compare( ATBDP_VERSION, DirectoristPricingPlan::MINIMUM_DIRECTORIST_VERSION, '>=' );
     }
 
     public static function admission( int $user_id ): bool {
@@ -49,8 +51,8 @@ final class Integration {
     public static function register( $registry ): void {
         $ok = $registry->register_extension( [
             'owner' => self::OWNER, 'plugin' => plugin_basename( DIRECTORIST_PRICING_PLANS_FILE ),
-            'label' => 'Directorist Pricing Plans', 'version' => '4.3.0', 'contract_version' => self::CONTRACT,
-            'api_version' => 1, 'capability' => 'read', 'requires_core' => '8.9.4',
+            'label' => 'Directorist Pricing Plans', 'version' => '4.3.1', 'contract_version' => self::CONTRACT,
+            'api_version' => 1, 'capability' => 'read', 'requires_core' => DirectoristPricingPlan::MINIMUM_DIRECTORIST_VERSION,
             'requires' => [ 'directorist/directorist-base.php' ],
             'availability' => [ self::class, 'available' ], 'admission' => [ self::class, 'admission' ],
         ] );

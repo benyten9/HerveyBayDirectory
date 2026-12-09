@@ -5,6 +5,11 @@ $post_meta = get_post_meta($post->ID) ? get_post_meta($post->ID) : '';
 $post_id = $post->ID;
 $claimed_listing = get_post_meta($post->ID, '_claimed_listing', true);
 $claimer_phone = get_post_meta($post->ID, '_claimer_phone', true);
+$woo_order = false;
+if ( function_exists( 'wc_get_order' ) && 'woocommerce' === get_post_meta( $post_id, '_dcl_plan_provider', true ) ) {
+    $woo_order_id = (int) ( get_post_meta( $post_id, '_dcl_woo_entitlement_order', true ) ?: get_post_meta( $post_id, '_dcl_woo_order_id', true ) );
+    $woo_order = $woo_order_id ? wc_get_order( $woo_order_id ) : false;
+}
 ?>
 <table class="atbdp-input widefat" id="atbdp-field-details">
 
@@ -69,6 +74,16 @@ $claimer_phone = get_post_meta($post->ID, '_claimer_phone', true);
             </select>
         </td>
     </tr>
+
+    <?php if ( $woo_order ) : ?>
+        <tr>
+            <td class="label"><?php esc_html_e( 'WooCommerce order', 'directorist-claim-listing' ); ?></td>
+            <td>
+                <a href="<?php echo esc_url( $woo_order->get_edit_order_url() ); ?>"><?php echo esc_html( '#' . $woo_order->get_order_number() ); ?></a>
+                <?php echo esc_html( wc_get_order_status_name( $woo_order->get_status() ) ); ?>
+            </td>
+        </tr>
+    <?php endif; ?>
 
     <tr class="field-instructions">
         <td class="label">

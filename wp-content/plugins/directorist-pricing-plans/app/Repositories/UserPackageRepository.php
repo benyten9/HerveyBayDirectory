@@ -13,6 +13,7 @@ use Directorist\DBModels\Order;
 use Directorist\Enums\Order\Status as OrderStatus;
 use Directorist\Repositories\OrderRepository;
 
+use DirectoristPricingPlan\App\MCP\Reader;
 use DirectoristPricingPlan\App\Services\PackageRepairService;
 use DirectoristPricingPlan\WpMVC\Exceptions\Exception;
 use DirectoristPricingPlan\WpMVC\Database\Query\Builder;
@@ -29,13 +30,17 @@ use DirectoristPricingPlan\App\DTO\PackageOrder\Read as PackageOrderRead;
 use DirectoristPricingPlan\App\DTO\PackageOrder\DTO as PackageOrderDTO;
 use DirectoristPricingPlan\App\DTO\PlanOrderMeta\DTO as PlanOrderMetaDTO;
 use DirectoristPricingPlan\App\DTO\UserPackage\DTO as UserPackageDTO;
+use DirectoristPricingPlan\App\Models\PackageOrder;
 use DirectoristPricingPlan\App\Models\Plan;
 use DirectoristPricingPlan\App\Models\UserPackage;
+use DirectoristPricingPlan\App\Services\PlanOrderEligibility;
 use DirectoristPricingPlan\App\Repositories\Admin\PlanRepository;
 use DirectoristPricingPlan\App\Repositories\PackageOrderRepository;
 use DirectoristPricingPlan\App\Repositories\PlanOrderMetaRepository;
 
 class UserPackageRepository extends Repository {
+    public const LISTING_PACKAGE_META_KEY = '_directorist_listing_package_id';
+
     public PackageOrderRepository $package_order_repository;
 
     public OrderRepository $order_repository;
@@ -208,7 +213,7 @@ class UserPackageRepository extends Repository {
     public function create_renewal_order_by_subscription_id( string $subscription_id ): ?OrderDTO {
         $package = $this->get_by_subscription_id( $subscription_id );
 
-        if ( ! $package ) {
+        if ( ! $package || is_wp_error( directorist_pricing_plans_singleton( PlanOrderEligibility::class )->renewal_error( $package ) ) ) {
             return null;
         }
 
@@ -245,9 +250,17 @@ class UserPackageRepository extends Repository {
 
         $listing_plan_id = (int) get_post_meta( $listing_id, directorist_plan_key(), true );
 
+        $assigned_package_id = (int) get_post_meta( $listing_id, self::LISTING_PACKAGE_META_KEY, true );
+        if ( $listing_plan_id && $assigned_package_id ) {
+            $assigned = $this->get_package_for_listing_plan( $author_id, $listing_plan_id, $assigned_package_id );
+            if ( $assigned && (int) $assigned->directory_type_id === (int) directorist_get_listings_directory_type( $listing_id ) ) {
+                return Reader::active( $assigned ) ? $assigned : null;
+            }
+        }
+
         if ( directorist_is_listing_plan_meta_migrated() ) {
             return $listing_plan_id
-                ? $this->get_active_package_for_listing_plan( $author_id, $listing_plan_id )
+                ? $this->get_package_for_listing_plan( $author_id, $listing_plan_id )
                 : null;
         }
 
@@ -270,8 +283,8 @@ class UserPackageRepository extends Repository {
         return $active_packages[0] ?? null;
     }
 
-    private function get_active_package_for_listing_plan( int $user_id, int $plan_id ): ?stdClass {
-        $package = $this->get_query_builder()
+    private function get_package_for_listing_plan( int $user_id, int $plan_id, int $package_id = 0 ): ?stdClass {
+        $query = $this->get_query_builder()
             ->select(
                 'package.*',
                 'plan.title as plan_title',
@@ -280,12 +293,15 @@ class UserPackageRepository extends Repository {
             )
             ->join( Plan::get_table_name() . ' as plan', 'package.plan_id', '=', 'plan.id' )
             ->where( 'package.user_id', $user_id )
-            ->where( 'package.plan_id', $plan_id )
-            ->where_in( 'package.status', [ UserPackageStatus::ACTIVE, UserPackageStatus::CANCELLED_AT_PERIOD_END ] )
-            ->order_by_desc( 'package.id' )
-            ->first();
+            ->where( 'package.plan_id', $plan_id );
 
-        return $package ?: null;
+        if ( $package_id ) {
+            $query->where( 'package.id', $package_id );
+        } else {
+            $query->where_in( 'package.status', [ UserPackageStatus::ACTIVE, UserPackageStatus::CANCELLED_AT_PERIOD_END ] );
+        }
+
+        return $query->order_by_desc( 'package.id' )->first() ?: null;
     }
 
     /**
@@ -502,7 +518,8 @@ class UserPackageRepository extends Repository {
 
         $current_period_end = $this->resolve_current_period_end_from_interval(
             $activation_dto->get_interval_count(),
-            $activation_dto->get_interval_type()
+            $activation_dto->get_interval_type(),
+            $activation_dto->get_extension_days()
         );
 
         if ( null !== $current_period_end ) {
@@ -518,46 +535,23 @@ class UserPackageRepository extends Repository {
 
         return $this->resolve_current_period_end_from_interval(
             (int) $plan->interval_count,
-            $plan->interval_type
+            $plan->interval_type,
+            $activation_dto->get_extension_days()
         );
     }
 
-    private function resolve_current_period_end_from_interval( ?int $interval_count, ?string $interval_type ): ?DateTime {
+    private function resolve_current_period_end_from_interval( ?int $interval_count, ?string $interval_type, int $extension_days = 0 ): ?DateTime {
         if ( null === $interval_count || null === $interval_type ) {
             return null;
         }
 
-        $current_period_end = directorist_get_expiry_date( $interval_count, $interval_type );
+        $current_period_end = directorist_get_expiry_date( $interval_count, $interval_type, $extension_days );
 
         return $current_period_end ? new DateTime( $current_period_end ) : null;
     }
 
     public function set_package( UserPackageDTO $package_dto, ?int $order_id = null ): UserPackageDTO {
         \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
-        if ( ! $package_dto->is_is_legacy() && ! directorist_allow_multiple_plans_per_directory_type() ) {
-            $previous_packages = $this->get_query_builder()
-                ->where( 'user_id', $package_dto->get_user_id() )
-                ->where( 'directory_type_id', $package_dto->get_directory_type_id() )
-                ->where( 'plan_id', '!=', $package_dto->get_plan_id() )
-                ->where_in( 'package.status', [ UserPackageStatus::ACTIVE, UserPackageStatus::CANCELLED_AT_PERIOD_END ] )
-                ->get();
-
-            foreach ( $previous_packages as $previous_package ) {
-                $previous_package_dto = ( new UserPackageDTO() )
-                    ->set_id( $previous_package->id )
-                    ->set_status( UserPackageStatus::ARCHIVED )
-                    ->set_cancelled_at( directorist_now() );
-
-                $this->update( $previous_package_dto );
-
-                $updated_dto = $this->to_dto( $previous_package )
-                    ->set_status( $previous_package_dto->get_status() )
-                    ->set_cancelled_at( $previous_package_dto->get_created_at() );
-
-                do_action( 'directorist_package_updated', $updated_dto, $this->to_dto( $previous_package ) );
-            }
-        }
-
         $existing_package_query = $this->get_query_builder()
             ->where( 'user_id', $package_dto->get_user_id() )
             ->where( 'directory_type_id', $package_dto->get_directory_type_id() )
@@ -577,6 +571,7 @@ class UserPackageRepository extends Repository {
         $old_package = $existing_package_query->first();
 
         $create_new_package = true;
+        $archived_trial = null;
 
         if ( $old_package ) {
             $user_package_id = $old_package->id;
@@ -593,7 +588,11 @@ class UserPackageRepository extends Repository {
                     ->set_status( $old_package_dto->get_status() )
                     ->set_cancelled_at( $old_package_dto->get_created_at() );
 
-                do_action( 'directorist_package_updated', $updated_dto, $this->to_dto( $old_package ) );
+                if ( $package_dto->is_is_recurring() && ! $package_dto->is_is_trial() ) {
+                    $archived_trial = $updated_dto;
+                } else {
+                    do_action( 'directorist_package_updated', $updated_dto, $this->to_dto( $old_package ) );
+                }
             } else {
                 $create_new_package = false;
 
@@ -613,7 +612,13 @@ class UserPackageRepository extends Repository {
             }
 
             $package_dto->set_id( $user_package_id );
-            
+
+            if ( $archived_trial ) {
+                // Move the trial's listing assignments before either package's expiry hooks run.
+                $this->move_trial_listing_assignments( $archived_trial, $package_dto );
+                do_action( 'directorist_package_updated', $archived_trial, $this->to_dto( $old_package ) );
+            }
+
             do_action( 'directorist_package_created', $package_dto );
         }
 
@@ -622,6 +627,42 @@ class UserPackageRepository extends Repository {
         }
 
         return $package_dto;
+    }
+
+    public function get_linked_package_for_order( int $order_id, int $user_id, int $plan_id ): ?stdClass {
+        return $this->get_package_by_order( $order_id, $user_id, $plan_id );
+    }
+
+    public function archive_switched_package( stdClass $source ): void {
+        $previous = $this->to_dto( $source );
+        $updated  = ( new UserPackageDTO() )
+            ->set_id( (int) $source->id )
+            ->set_status( UserPackageStatus::ARCHIVED )
+            ->set_cancelled_at( directorist_now() );
+
+        if ( ! $this->update( $updated ) ) {
+            throw new Exception( __( 'The source package could not be replaced.', 'directorist-pricing-plans' ), 409 );
+        }
+
+        do_action( 'directorist_package_updated', $this->to_dto( $source )->set_status( $updated->get_status() )->set_cancelled_at( $updated->get_cancelled_at() ), $previous );
+    }
+
+    private function move_trial_listing_assignments( UserPackageDTO $trial, UserPackageDTO $replacement ): void {
+        $plan_repository = directorist_pricing_plans_singleton( PlanRepository::class );
+        $statuses = array_keys( directorist_get_listing_statuses() );
+        $listing_ids = $plan_repository->get_belonging_listing_ids( $trial->get_user_id(), $trial->get_plan_id(), $statuses, -1, $trial->get_id() );
+
+        foreach ( $listing_ids as $listing_id ) {
+            if ( $trial->get_directory_type_id() !== (int) directorist_get_listings_directory_type( $listing_id )
+                || $trial->get_id() !== (int) get_post_meta( $listing_id, self::LISTING_PACKAGE_META_KEY, true ) ) {
+                continue;
+            }
+
+            update_post_meta( $listing_id, self::LISTING_PACKAGE_META_KEY, $replacement->get_id(), $trial->get_id() );
+            if ( $replacement->get_id() !== (int) get_post_meta( $listing_id, self::LISTING_PACKAGE_META_KEY, true ) ) {
+                throw new Exception( __( 'Could not move the listing to its paid package. Please try again.', 'directorist-pricing-plans' ), 503 );
+            }
+        }
     }
 
     public function link_package_order( int $package_id, int $order_id ) {
@@ -641,6 +682,112 @@ class UserPackageRepository extends Repository {
             ->set_package_id( $package_id );
 
         $this->package_order_repository->create( $package_order_dto );
+    }
+
+    public function has_package_order( int $package_id, int $order_id ): bool {
+        return (bool) $this->package_order_repository->get_query_builder()
+            ->where( 'package_id', $package_id )
+            ->where( 'order_id', $order_id )
+            ->first();
+    }
+
+    public function get_package_by_order( int $order_id, int $user_id, int $plan_id ): ?stdClass {
+        return $this->get_query_builder()
+            ->select( 'package.*' )
+            ->join( PackageOrder::get_table_name() . ' as purchase', 'purchase.package_id', '=', 'package.id' )
+            ->where( 'purchase.order_id', $order_id )
+            ->where( 'package.user_id', $user_id )
+            ->where( 'package.plan_id', $plan_id )
+            ->order_by_desc( 'package.id' )
+            ->first() ?: null;
+    }
+
+    public function get_package_acquisition_order_id( stdClass $package ): int {
+        // A package's activation changes on purchase, while renewals update its last order.
+        $order = $this->package_order_repository->get_query_builder()
+            ->select( 'd_order.id' )
+            ->join( Order::get_table_name() . ' as d_order', 'package_order.order_id', '=', 'd_order.id' )
+            ->where( 'package_order.package_id', (int) $package->id )
+            ->where( 'd_order.created_at', '<=', $package->started_at )
+            ->order_by_desc( 'd_order.id' )
+            ->first();
+
+        return (int) ( $order->id ?? 0 );
+    }
+
+    public function get_listing_usage_for_package( stdClass $package, stdClass $plan, int $exclude_listing_id = 0 ): array {
+        global $wpdb;
+        $user_id      = (int) $package->user_id;
+        $plan_id      = (int) $package->plan_id;
+        $package_id   = (int) $package->id;
+        $directory_id = (int) $package->directory_type_id;
+        $default      = $this->get_package_for_listing_plan( $user_id, $plan_id );
+        $this->check_listing_usage_read();
+
+        $include_unassigned = false;
+        if ( ! directorist_is_listing_plan_meta_migrated() ) {
+            $directory_packages = $this->get_active_packages_for_directory( $user_id, $directory_id );
+            $this->check_listing_usage_read();
+            $include_unassigned = $package_id === (int) ( $directory_packages[0]->id ?? 0 );
+        }
+
+        // Before packages were stored on listings, the newest matching package owned their quota.
+        $package_table = $wpdb->prefix . UserPackage::get_table_name();
+        $counts = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT COUNT(DISTINCT listing.ID) AS total,
+                        COUNT(DISTINCT CASE WHEN featured.post_id IS NOT NULL THEN listing.ID END) AS featured
+                 FROM {$wpdb->posts} AS listing
+                 LEFT JOIN {$wpdb->postmeta} AS listing_plan
+                    ON listing_plan.post_id = listing.ID AND listing_plan.meta_key = %s
+                 LEFT JOIN {$wpdb->postmeta} AS listing_package
+                    ON listing_package.post_id = listing.ID AND listing_package.meta_key = %s
+                 LEFT JOIN {$package_table} AS assigned
+                    ON assigned.id = listing_package.meta_value AND assigned.user_id = listing.post_author
+                    AND assigned.plan_id = listing_plan.meta_value AND assigned.directory_type_id = %d
+                 LEFT JOIN {$wpdb->postmeta} AS featured
+                    ON featured.post_id = listing.ID AND featured.meta_key = '_featured' AND featured.meta_value = '1'
+                 WHERE listing.post_type = %s AND listing.post_status = 'publish'
+                    AND listing.post_author = %d AND listing.ID <> %d
+                    AND (
+                        (listing_plan.meta_value = %d AND (assigned.id = %d OR (assigned.id IS NULL AND %d = 1)))
+                        OR (%d = 1 AND COALESCE(listing_plan.meta_value, '') IN ('', '0') AND EXISTS (
+                            SELECT 1 FROM {$wpdb->postmeta} AS directory
+                            WHERE directory.post_id = listing.ID AND directory.meta_key = '_directory_type' AND directory.meta_value = %d
+                        ))
+                    )",
+                directorist_plan_key(), self::LISTING_PACKAGE_META_KEY, $directory_id,
+                ATBDP_POST_TYPE, $user_id, $exclude_listing_id, $plan_id, $package_id,
+                $package_id === (int) ( $default->id ?? 0 ) ? 1 : 0, (int) $include_unassigned, $directory_id
+            )
+        );
+        $this->check_listing_usage_read();
+
+        $usage = directorist_package_usage();
+        $total_allowed    = $usage->get_plan_allowed_listings( $plan );
+        $featured_allowed = $usage->get_plan_allowed_featured_listings( $plan );
+        $total_used       = (int) $counts->total;
+        $featured_used    = (int) $counts->featured;
+
+        return [
+            'listings' => [
+                'allowed'   => $total_allowed,
+                'used'      => $total_used,
+                'remaining' => -1 === $total_allowed ? -1 : max( 0, $total_allowed - $total_used ),
+            ],
+            'featured_listings' => [
+                'allowed'   => $featured_allowed,
+                'used'      => $featured_used,
+                'remaining' => -1 === $featured_allowed ? -1 : max( 0, $featured_allowed - $featured_used ),
+            ],
+        ];
+    }
+
+    private function check_listing_usage_read(): void {
+        global $wpdb;
+        if ( '' !== $wpdb->last_error ) {
+            throw new Exception( __( 'Could not verify the listing package quota. Please try again.', 'directorist-pricing-plans' ), 503 );
+        }
     }
 
     private function create_renewal_order( stdClass $package, string $status ): int {
@@ -769,6 +916,13 @@ class UserPackageRepository extends Repository {
             throw new Exception( 'Package not found', 404 );
         }
 
+        $order = $order_id ? $this->order_repository->get_by_id( $order_id ) : $this->get_prepaid_order_for_package( $package_id );
+        $eligibility = directorist_pricing_plans_singleton( PlanOrderEligibility::class );
+        $error = $eligibility->renewal_error( $old_package, $order );
+        if ( is_wp_error( $error ) ) {
+            throw new Exception( $error->get_error_message(), 409 );
+        }
+
         $plan = directorist_get_pricing_plan_by_id( (int) $old_package->plan_id );
 
         if ( ! $plan ) {
@@ -780,8 +934,7 @@ class UserPackageRepository extends Repository {
         }
 
         if ( ! $order_id ) {
-            $prepaid_order = $this->get_prepaid_order_for_package( $package_id );
-            $order_id      = $prepaid_order ? (int) $prepaid_order->id : $this->create_renewal_order( $old_package, OrderStatus::PAID );
+            $order_id = $order ? (int) $order->id : $this->create_renewal_order( $old_package, OrderStatus::PAID );
         }
 
         if ( ! $order_id ) {
@@ -824,7 +977,9 @@ class UserPackageRepository extends Repository {
                 (int) $old_package->user_id,
                 (int) $old_package->plan_id,
                 $period_end->format( 'Y-m-d H:i:s' ),
-                $limit
+                $limit,
+                [ 'publish', 'expired' ],
+                (int) $old_package->id
             );
         }
 
@@ -965,7 +1120,10 @@ class UserPackageRepository extends Repository {
         }
 
         try {
-            $item->uses = $package_usage->get_uses_by_plan( $item->user_id, $plan );
+            $item->uses = PlanType::PACKAGE === $plan->type && directorist_is_listing_plan_meta_migrated()
+                && directorist_is_package_active( $item )
+                ? $this->get_listing_usage_for_package( $item, $plan )
+                : $package_usage->get_uses_by_plan( $item->user_id, $plan );
         } catch ( Exception $e ) {
             $item->uses = null;
         }

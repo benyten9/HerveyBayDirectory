@@ -1,5 +1,7 @@
 <?php
-    $listing_id           = get_the_ID();
+    $field_data           = $field_data ?? $section_data ?? [];
+    $field_data          += [ 'icon' => '', 'label' => '', 'custom_block_classes' => '' ];
+    $listing_id           = (int) ( $listing->id ?? get_the_ID() );
     $admin_only_claimable = get_directorist_option( 'admin_only_claimable', false );
     
     if ( ! empty( $admin_only_claimable ) && ! directorist_is_listing_created_by_admin( $listing_id ) ) return; // vBail if not created by admin

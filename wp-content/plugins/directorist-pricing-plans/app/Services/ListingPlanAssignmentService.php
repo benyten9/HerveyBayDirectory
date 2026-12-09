@@ -11,9 +11,95 @@ use DirectoristPricingPlan\App\Enums\Plan\FeeType as PlanFeeType;
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
 use DirectoristPricingPlan\App\Jobs\UnassignedPlanOrderQueue;
 use DirectoristPricingPlan\App\Models\Plan;
+use DirectoristPricingPlan\App\Providers\CheckoutServiceProvider;
+use DirectoristPricingPlan\App\MCP\Reader;
+use DirectoristPricingPlan\App\Repositories\UserPackageRepository;
 use DirectoristPricingPlan\WpMVC\Exceptions\Exception;
 
 class ListingPlanAssignmentService {
+    /**
+     * Resolve an already owned package for a free or fixed-fee claim.
+     *
+     * Passing an expected package ID revalidates that decision on recovery.
+     */
+    public function get_claim_transfer_package( WP_Post $listing, int $claimant, int $previous_plan_id, int $expected_package_id = 0 ): ?array {
+        $plan = directorist_get_pricing_plan_by_id( $previous_plan_id );
+        $this->check_claim_package_read();
+        $directory_id = (int) directorist_get_listings_directory_type( $listing->ID );
+        if ( PlanType::PACKAGE !== ( $plan->type ?? null ) || (int) $plan->directory_type_id !== $directory_id ) {
+            return null;
+        }
+
+        $repository = directorist_user_package_repository();
+        $packages = $repository->get_active_packages_for_directory( $claimant, $directory_id );
+        $this->check_claim_package_read();
+
+        $featured = '1' === (string) get_post_meta( $listing->ID, '_featured', true );
+        $eligible = [];
+        foreach ( $packages as $package ) {
+            if ( $previous_plan_id !== (int) $package->plan_id
+                || ( $expected_package_id && $expected_package_id !== (int) $package->id )
+                || ! Reader::active( $package ) ) {
+                continue;
+            }
+
+            $usage = $repository->get_listing_usage_for_package( $package, $plan, (int) $listing->ID );
+            if ( 0 === $usage['listings']['remaining'] || ( $featured && 0 === $usage['featured_listings']['remaining'] ) ) {
+                continue;
+            }
+
+            $acquisition_order = $repository->get_package_acquisition_order_id( $package );
+            $this->check_claim_package_read();
+            $eligible[] = [
+                'package_id' => (int) $package->id,
+                'plan_id'    => $previous_plan_id,
+                'expires_at' => (string) ( $package->current_period_end ?? '' ),
+                'started_at' => (string) $package->started_at,
+                'order_id'   => $acquisition_order,
+            ];
+        }
+
+        usort( $eligible, static function ( array $left, array $right ): int {
+            return strcmp( $right['started_at'], $left['started_at'] )
+                ?: $right['order_id'] <=> $left['order_id']
+                ?: $right['package_id'] <=> $left['package_id'];
+        } );
+
+        return $eligible[0] ?? null;
+    }
+
+    public static function claim_plan_purchase_required( WP_Post $listing ): bool {
+        return (bool) apply_filters( 'directorist_pricing_plans_claim_plan_purchase_required', false, $listing );
+    }
+
+    public function apply_claim_plan_purchase( WP_Post $listing, stdClass $package, stdClass $plan ): void {
+        $this->apply_claim_plan( $listing, $package, $plan );
+    }
+
+    private function apply_claim_plan( WP_Post $listing, stdClass $package, stdClass $plan ): void {
+        \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
+        $this->validate_plan_quota( $listing, $plan, $package );
+        if ( PlanType::PACKAGE === $plan->type ) {
+            $package_key = UserPackageRepository::LISTING_PACKAGE_META_KEY;
+            update_post_meta( $listing->ID, $package_key, (int) $package->id );
+            if ( (int) get_post_meta( $listing->ID, $package_key, true ) !== (int) $package->id ) {
+                throw new Exception( __( 'The package assignment could not be saved. Please try again.', 'directorist-pricing-plans' ), 503 );
+            }
+        }
+        $this->apply_assignment( $listing->ID, $package, $plan, true );
+        if ( 'publish' !== get_post_status( $listing->ID )
+            || (int) ( directorist_get_listing_package( $listing->ID )->id ?? 0 ) !== (int) $package->id ) {
+            throw new Exception( __( 'The plan could not be applied to the claimed listing.', 'directorist-pricing-plans' ), 409 );
+        }
+    }
+
+    private function check_claim_package_read(): void {
+        global $wpdb;
+        if ( '' !== $wpdb->last_error ) {
+            throw new Exception( __( 'Could not verify the listing package. Try the claim approval again.', 'directorist-pricing-plans' ), 503 );
+        }
+    }
+
     /**
      * Return published plans grouped by whether the listing owner has an active package.
      *
@@ -139,6 +225,7 @@ class ListingPlanAssignmentService {
             throw new Exception( esc_html__( 'The listing could not be expired after removing its plan.', 'directorist-pricing-plans' ), 400 );
         }
 
+        delete_post_meta( $listing_id, UserPackageRepository::LISTING_PACKAGE_META_KEY );
         directorist_pricing_plan_set_listing_expiry_date( $listing_id, current_time( 'mysql' ) );
         update_post_meta( $listing_id, '_listing_status', 'post_status' );
 
@@ -256,11 +343,18 @@ class ListingPlanAssignmentService {
         $allow_multiple       = directorist_allow_multiple_plans_per_directory_type();
         $is_expired           = 'expired' === $listing->post_status;
         $packages_by_plan     = [];
-        $show_available_plans = $allow_multiple || ( $is_expired && empty( $packages ) );
-        $show_my_plans        = $allow_multiple || ! $show_available_plans;
+        $purchase_required    = self::claim_plan_purchase_required( $listing );
+        $show_available_plans = $purchase_required || $allow_multiple || ( $is_expired && empty( $packages ) );
+        $show_my_plans        = $purchase_required || $allow_multiple || ! $show_available_plans;
 
         foreach ( $packages as $package ) {
-            $packages_by_plan[ (int) $package->plan_id ] = $package;
+            if ( $purchase_required ) {
+                if ( Reader::active( $package ) ) {
+                    $packages_by_plan[ (int) $package->plan_id ] ??= $package;
+                }
+            } else {
+                $packages_by_plan[ (int) $package->plan_id ] = $package;
+            }
         }
 
         $plans = Plan::query()
@@ -280,12 +374,8 @@ class ListingPlanAssignmentService {
             $active_package = $packages_by_plan[ $plan_id ] ?? null;
 
             if ( PlanType::PACKAGE === $plan_type && $active_package ) {
-                $my_plans[] = $this->build_owned_plan_option(
-                    $listing,
-                    $plan,
-                    $current_plan_id,
-                    $is_featured
-                );
+                $package = $purchase_required ? ( $this->get_claim_dashboard_package( $listing, $plan ) ?? $active_package ) : null;
+                $my_plans[] = $this->build_owned_plan_option( $listing, $plan, $current_plan_id, $is_featured, $package );
                 continue;
             }
 
@@ -313,7 +403,7 @@ class ListingPlanAssignmentService {
                         [
                             'plan_id'           => $plan_id,
                             'listing_id'        => $listing_id,
-                            'plan_reassignment' => '1',
+                            'plan_reassignment' => $purchase_required ? CheckoutServiceProvider::CLAIM_PLAN_REASSIGNMENT : '1',
                             'is_featured'       => ! empty( $plan->is_featured ) ? '1' : '0',
                         ]
                     ),
@@ -352,9 +442,10 @@ class ListingPlanAssignmentService {
      */
     public function assign( int $listing_id, int $plan_id, ?int $requesting_user_id = null, bool $is_admin = false ): array {
         \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
-        $listing    = $this->get_listing( $listing_id, $requesting_user_id );
-        $compatible = $this->get_compatible_plans( $listing_id, $requesting_user_id );
-        $target     = null;
+        $listing           = $this->get_listing( $listing_id, $requesting_user_id );
+        $purchase_required = self::claim_plan_purchase_required( $listing );
+        $compatible        = $this->get_compatible_plans( $listing_id, $requesting_user_id );
+        $target            = null;
 
         foreach ( $compatible as $candidate ) {
             if ( (int) $candidate['id'] === $plan_id ) {
@@ -368,10 +459,18 @@ class ListingPlanAssignmentService {
         }
 
         $plan    = directorist_get_pricing_plan_by_id( $plan_id );
-        $package = directorist_user_package_repository()->get_package_by_plan( (int) $listing->post_author, $plan_id );
+        $package = $purchase_required && $plan
+            ? $this->get_claim_dashboard_package( $listing, $plan )
+            : directorist_user_package_repository()->get_package_by_plan( (int) $listing->post_author, $plan_id );
 
         if ( ! $plan || ! $package ) {
             throw new Exception( esc_html__( 'No active package was found for the selected plan.', 'directorist-pricing-plans' ), 404 );
+        }
+
+        if ( $purchase_required ) {
+            $this->apply_claim_plan( $listing, $package, $plan );
+            do_action( 'directorist_pricing_plans_claim_plan_assigned', $listing_id );
+            return [ 'changed' => true, 'requires_payment' => false ];
         }
 
         if ( PlanType::PAY_PER_LISTING === ( $plan->type ?? PlanType::PACKAGE ) ) {
@@ -437,6 +536,9 @@ class ListingPlanAssignmentService {
     public function apply_assignment( int $listing_id, stdClass $package, stdClass $plan, bool $is_admin = false ): void {
         \DirectoristPricingPlan\App\MCP\NativeSafety::lock();
         update_post_meta( $listing_id, directorist_plan_key(), (int) $plan->id );
+        if ( (int) get_post_meta( $listing_id, UserPackageRepository::LISTING_PACKAGE_META_KEY, true ) !== (int) $package->id ) {
+            delete_post_meta( $listing_id, UserPackageRepository::LISTING_PACKAGE_META_KEY );
+        }
 
         if ( PlanType::PAY_PER_LISTING === ( $plan->type ?? PlanType::PACKAGE ) ) {
             directorist_set_listing_featured( $listing_id, ! empty( $plan->is_featured ) );
@@ -451,10 +553,16 @@ class ListingPlanAssignmentService {
         \DirectoristPricingPlan\App\MCP\Outbox::assignment_event( $listing_id, (int) $plan->id, (int) $package->id );
     }
 
-    private function build_owned_plan_option( WP_Post $listing, stdClass $plan, int $current_plan_id, bool $is_featured ): array {
-        $usage              = directorist_package_usage();
-        $total              = $usage->get_total_uses( (int) $listing->post_author, $plan );
-        $featured           = $usage->get_featured_uses( (int) $listing->post_author, $plan );
+    private function build_owned_plan_option( WP_Post $listing, stdClass $plan, int $current_plan_id, bool $is_featured, ?stdClass $package = null ): array {
+        if ( $package ) {
+            $usage = directorist_user_package_repository()->get_listing_usage_for_package( $package, $plan, (int) $listing->ID );
+            $total = $usage['listings'];
+            $featured = $usage['featured_listings'];
+        } else {
+            $usage = directorist_package_usage();
+            $total = $usage->get_total_uses( (int) $listing->post_author, $plan );
+            $featured = $usage->get_featured_uses( (int) $listing->post_author, $plan );
+        }
         $remaining          = (int) $total['remaining'];
         $featured_remaining = (int) $featured['remaining'];
         $is_current         = (int) $plan->id === $current_plan_id;
@@ -515,7 +623,13 @@ class ListingPlanAssignmentService {
         return in_array( $status, [ 'publish', 'pending' ], true ) ? $status : 'pending';
     }
 
-    private function validate_plan_quota( WP_Post $listing, stdClass $plan ): void {
+    private function get_claim_dashboard_package( WP_Post $listing, stdClass $plan ): ?stdClass {
+        $match = $this->get_claim_transfer_package( $listing, (int) $listing->post_author, (int) $plan->id );
+
+        return $match ? directorist_user_package_repository()->get_query_builder()->where( 'id', $match['package_id'] )->first() : null;
+    }
+
+    private function validate_plan_quota( WP_Post $listing, stdClass $plan, ?stdClass $package = null ): void {
         if ( ! directorist_plan_has_listing_quota( $plan ) ) {
             throw new Exception( esc_html( directorist_plan_no_listing_quota_message() ), 400 );
         }
@@ -524,8 +638,13 @@ class ListingPlanAssignmentService {
             return;
         }
 
-        $usage = directorist_package_usage();
-        $total = $usage->get_total_uses( (int) $listing->post_author, $plan );
+        if ( $package ) {
+            $uses = directorist_user_package_repository()->get_listing_usage_for_package( $package, $plan, (int) $listing->ID );
+            $total = $uses['listings'];
+        } else {
+            $usage = directorist_package_usage();
+            $total = $usage->get_total_uses( (int) $listing->post_author, $plan );
+        }
 
         if ( 0 === (int) $total['remaining'] ) {
             throw new Exception( esc_html__( 'The selected plan has no remaining listing quota.', 'directorist-pricing-plans' ), 400 );
@@ -535,7 +654,7 @@ class ListingPlanAssignmentService {
             return;
         }
 
-        $featured = $usage->get_featured_uses( (int) $listing->post_author, $plan );
+        $featured = $package ? $uses['featured_listings'] : $usage->get_featured_uses( (int) $listing->post_author, $plan );
 
         if ( 0 === (int) $featured['remaining'] ) {
             throw new Exception( esc_html__( 'The selected plan has no remaining featured listing quota.', 'directorist-pricing-plans' ), 400 );

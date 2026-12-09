@@ -6,6 +6,7 @@ defined( 'ABSPATH' ) || exit;
 
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
 use DirectoristPricingPlan\App\Enums\UserPackage\Status as UserPackageStatus;
+use DirectoristPricingPlan\App\Repositories\Admin\PlanRepository;
 use DirectoristPricingPlan\App\Repositories\UserPackageRepository;
 use DirectoristPricingPlan\WpMVC\Exceptions\Exception;
 
@@ -264,11 +265,9 @@ class ExpiredListingRenewalService {
             return $this->invalid_context( $throw, __( 'This package cannot renew listings in bulk.', 'directorist-pricing-plans' ), 400 );
         }
 
-        $usage              = directorist_package_usage( ! empty( $package->is_legacy ) );
-        $listing_usage      = $usage->get_total_uses( (int) $package->user_id, $plan );
-        $featured_usage     = $usage->get_featured_uses( (int) $package->user_id, $plan );
-        $remaining          = (int) $listing_usage['remaining'];
-        $featured_remaining = (int) $featured_usage['remaining'];
+        $usage              = $this->get_package_usage( $package, $plan );
+        $remaining          = (int) $usage['listings']['remaining'];
+        $featured_remaining = (int) $usage['featured_listings']['remaining'];
 
         if ( 0 === $remaining ) {
             return $this->invalid_context( $throw, __( 'This package has no remaining listing quota.', 'directorist-pricing-plans' ), 409 );
@@ -355,17 +354,15 @@ class ExpiredListingRenewalService {
         $featured_remaining = -1;
 
         if ( PlanType::PACKAGE === ( $plan->type ?? PlanType::PACKAGE ) ) {
-            $usage         = directorist_package_usage( ! empty( $package->is_legacy ) );
-            $listing_usage = $usage->get_total_uses( (int) $listing->post_author, $plan );
-            $remaining     = (int) $listing_usage['remaining'];
+            $usage     = $this->get_package_usage( $package, $plan );
+            $remaining = (int) $usage['listings']['remaining'];
 
             if ( 0 === $remaining ) {
                 return $this->invalid_context( $throw, __( 'The assigned package has no remaining listing quota.', 'directorist-pricing-plans' ), 409 );
             }
 
             if ( $was_featured ) {
-                $featured_usage     = $usage->get_featured_uses( (int) $listing->post_author, $plan );
-                $featured_remaining = (int) $featured_usage['remaining'];
+                $featured_remaining = (int) $usage['featured_listings']['remaining'];
 
                 if ( 0 === $featured_remaining ) {
                     $will_be_featured = false;
@@ -396,34 +393,21 @@ class ExpiredListingRenewalService {
      * @return int[]
      */
     private function get_expired_listing_ids( object $package ): array {
-        $meta_query = [
-            [
-                'key'     => directorist_plan_key(),
-                'value'   => (int) $package->plan_id,
-                'compare' => '=',
-                'type'    => 'NUMERIC',
-            ],
-        ];
-
-        $listing_ids = array_map(
-            'intval',
-            get_posts(
-                [
-                    'post_type'      => ATBDP_POST_TYPE,
-                    'post_status'    => 'expired',
-                    'author'         => (int) $package->user_id,
-                    'fields'         => 'ids',
-                    'posts_per_page' => -1,
-                    'orderby'        => [
-                        'date' => 'DESC',
-                        'ID'   => 'DESC',
-                    ],
-                    'meta_query'     => $meta_query,
-                ]
-            )
+        return directorist_pricing_plans_singleton( PlanRepository::class )->get_belonging_listing_ids(
+            (int) $package->user_id,
+            (int) $package->plan_id,
+            [ 'expired' ],
+            -1,
+            (int) $package->id
         );
+    }
 
-        return $listing_ids;
+    private function get_package_usage( object $package, object $plan ): array {
+        if ( directorist_is_listing_plan_meta_migrated() ) {
+            return $this->package_repository->get_listing_usage_for_package( $package, $plan );
+        }
+
+        return directorist_package_usage( ! empty( $package->is_legacy ) )->get_uses_by_plan( (int) $package->user_id, $plan );
     }
 
     /**

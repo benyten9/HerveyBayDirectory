@@ -19,6 +19,7 @@ use DirectoristPricingPlan\App\Models\UserPackage;
 
 use DirectoristPricingPlan\App\Repositories\Admin\PlanFeatureRepository;
 use DirectoristPricingPlan\App\Repositories\Admin\PlanAppConfigurationRepository;
+use DirectoristPricingPlan\App\Repositories\UserPackageRepository;
 
 class PlanRepository extends Repository {
     public PlanFeatureRepository $plan_feature_repository;
@@ -403,7 +404,7 @@ class PlanRepository extends Repository {
         $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Already prepared above.
     }
 
-    public function get_belonging_listing_ids( int $listing_owner_id, int $plan_id, array $post_statuses = [], int $limit = -1 ): array {
+    public function get_belonging_listing_ids( int $listing_owner_id, int $plan_id, array $post_statuses = [], int $limit = -1, int $package_id = 0 ): array {
         $args = [
             'post_type'      => ATBDP_POST_TYPE,
             'post_status'    => $post_statuses ?: 'any',
@@ -424,17 +425,93 @@ class PlanRepository extends Repository {
             ],
         ];
 
+        if ( $package_id ) {
+            $package_match = [
+                'key'   => UserPackageRepository::LISTING_PACKAGE_META_KEY,
+                'value' => $package_id,
+                'type'  => 'NUMERIC',
+            ];
+            $matching_packages = directorist_user_package_repository()->get_query_builder()
+                ->select( 'id' )
+                ->where( 'user_id', $listing_owner_id )
+                ->where( 'plan_id', $plan_id );
+            $newer_package = ( clone $matching_packages )
+                ->where( 'id', '>', $package_id )
+                ->where_in( 'status', [ UserPackageStatus::ACTIVE, UserPackageStatus::CANCELLED_AT_PERIOD_END ] )
+                ->first();
+
+            if ( $newer_package ) {
+                $args['meta_query'][] = $package_match;
+            } else {
+                // The newest matching package also handles listings with no valid pin.
+                $matching_ids = array_map( 'intval', wp_list_pluck( $matching_packages->get(), 'id' ) );
+                $args['meta_query'][] = [
+                    'relation' => 'OR',
+                    $package_match,
+                    [ 'key' => UserPackageRepository::LISTING_PACKAGE_META_KEY, 'compare' => 'NOT EXISTS' ],
+                    [
+                        'key'     => UserPackageRepository::LISTING_PACKAGE_META_KEY,
+                        'value'   => $matching_ids ?: [ $package_id ],
+                        'compare' => 'NOT IN',
+                        'type'    => 'NUMERIC',
+                    ],
+                ];
+            }
+        }
+
         return array_map( 'intval', get_posts( $args ) );
     }
 
-    public function reassign_belonging_listings( int $listing_owner_id, int $old_plan_id, int $new_plan_id ): int {
-        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $old_plan_id );
+    public function reassign_belonging_listings( int $listing_owner_id, int $old_plan_id, int $new_plan_id, int $source_package_id = 0, int $destination_package_id = 0 ): int {
+        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $old_plan_id, [], -1, $source_package_id );
 
         foreach ( $listing_ids as $listing_id ) {
             update_post_meta( $listing_id, directorist_plan_key(), $new_plan_id );
+
+            if ( $destination_package_id ) {
+                update_post_meta( $listing_id, UserPackageRepository::LISTING_PACKAGE_META_KEY, $destination_package_id );
+            } else {
+                delete_post_meta( $listing_id, UserPackageRepository::LISTING_PACKAGE_META_KEY );
+            }
         }
 
         return count( $listing_ids );
+    }
+
+    public function apply_fallback_listing_limits( int $listing_owner_id, int $plan_id, int $package_id, ?int $listing_limit, ?int $featured_limit ): void {
+        if ( null === $listing_limit && null === $featured_limit ) {
+            return;
+        }
+
+        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $plan_id, [ 'publish' ], -1, $package_id );
+        // Preserve the existing preference for listings with newer IDs.
+        rsort( $listing_ids, SORT_NUMERIC );
+
+        if ( null !== $listing_limit ) {
+            foreach ( array_slice( $listing_ids, max( 0, $listing_limit ) ) as $listing_id ) {
+                directorist_set_listing_status( $listing_id, 'private' );
+            }
+        }
+
+        if ( null === $featured_limit ) {
+            return;
+        }
+
+        update_meta_cache( 'post', $listing_ids );
+
+        foreach ( $listing_ids as $listing_id ) {
+            if ( ! directorist_is_listing_featured( $listing_id ) ) {
+                continue;
+            }
+
+            if ( $featured_limit > 0 && 'publish' === get_post_status( $listing_id ) ) {
+                --$featured_limit;
+                continue;
+            }
+
+            // A listing made private by the total limit cannot keep a featured slot.
+            directorist_set_listing_featured( $listing_id, false );
+        }
     }
 
     public function assign_directory_listings_to_plan( int $listing_owner_id, int $directory_type_id, int $plan_id ): int {
@@ -470,12 +547,12 @@ class PlanRepository extends Repository {
         return $assigned;
     }
 
-    public function renew_belonging_listings_expiration( int $listing_owner_id, int $plan_id, string $expiry_date, int $limit = -1, array $post_statuses = [ 'publish', 'expired' ] ): int {
+    public function renew_belonging_listings_expiration( int $listing_owner_id, int $plan_id, string $expiry_date, int $limit = -1, array $post_statuses = [ 'publish', 'expired' ], int $package_id = 0 ): int {
         if ( empty( $expiry_date ) ) {
             return 0;
         }
 
-        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $plan_id, $post_statuses, $limit );
+        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $plan_id, $post_statuses, $limit, $package_id );
 
         $renewed = 0;
 
@@ -492,13 +569,19 @@ class PlanRepository extends Repository {
         return $renewed;
     }
 
-    public function expire_belonging_listings( int $listing_owner_id, int $plan_id ): int {
-        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $plan_id );
+    public function expire_belonging_listings( int $listing_owner_id, int $plan_id, int $package_id = 0 ): int {
+        $listing_ids = $this->get_belonging_listing_ids( $listing_owner_id, $plan_id, [], -1, $package_id );
         $expiry_date = current_time( 'mysql' );
 
         foreach ( $listing_ids as $listing_id ) {
             directorist_pricing_plan_set_listing_expiry_date( $listing_id, $expiry_date );
-            directorist_set_listing_status( $listing_id, 'expired' );
+            wp_update_post(
+                [
+                    'ID'          => $listing_id,
+                    'post_status' => 'expired',
+                    'meta_input'  => [ '_featured' => 0 ],
+                ]
+            );
         }
 
         return count( $listing_ids );

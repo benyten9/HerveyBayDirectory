@@ -6,8 +6,11 @@ defined( "ABSPATH" ) || exit;
 
 use stdClass;
 use Directorist\Directorist_Listing_Form;
+use Directorist\Fields\Conditional_Logic;
 use Directorist\Fields\Fields;
+use Directorist\Fields\Taxonomy_Field;
 use DirectoristPricingPlan\App\Fields\ImageUploadField;
+use DirectoristPricingPlan\App\Fields\PlanDescriptionField;
 use DirectoristPricingPlan\WpMVC\Contracts\Provider;
 use DirectoristPricingPlan\App\Repositories\Admin\PlanFeatureRepository;
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
@@ -50,8 +53,11 @@ class FormFields implements Provider {
 
     public function boot() {
         Fields::register( new ImageUploadField() );
+        Fields::register( new PlanDescriptionField() );
         add_filter( 'directorist_listing_form_fields_class_map', [ $this, 'image_upload_field_class_map' ] );
+        add_filter( 'directorist_listing_form_fields_class_map', [ $this, 'description_field_class_map' ] );
         add_filter( 'directorist_submission_form_fields', [ $this, 'submission_form_fields' ], 10, 2 );
+        add_filter( 'directorist_submission_form_fields', [ $this, 'validate_submission_category_exclusions' ], PHP_INT_MAX, 2 );
         add_filter( 'directorist_form_field_data', [ $this, 'directorist_form_field_data' ], 10, 1 );
         add_filter( 'get_terms_args', [ $this, 'filter_excluded_category_terms' ], 10, 2 );
         add_filter( "directorist_rest_" . ATBDP_CATEGORY . "_query", [ $this, 'filter_rest_category_query' ], 10, 1 );
@@ -75,12 +81,22 @@ class FormFields implements Provider {
         return $map;
     }
 
+    public function description_field_class_map( array $map ): array {
+        $map['description'] = $map['description'] ?? PlanDescriptionField::TYPE;
+
+        return $map;
+    }
+
     /**
      * Resolve image entitlements from the assigned plan on edits, or the selected plan on submission.
      */
     public function get_image_upload_feature( array $posted_data ): ?stdClass {
         $directory_type_id = (int) ( $posted_data['directory_id'] ?? 0 );
         $listing_id        = (int) ( $posted_data['listing_id'] ?? 0 );
+
+        if ( $this->is_pricing_excluded_for_submission( $listing_id ) ) {
+            return null;
+        }
 
         if ( $listing_id ) {
             $owner_id = (int) get_post_field( 'post_author', $listing_id );
@@ -100,6 +116,12 @@ class FormFields implements Provider {
         }
 
         return null;
+    }
+
+    private function is_pricing_excluded_for_submission( int $listing_id ): bool {
+        return $listing_id
+            ? directorist_pricing_plans_excludes_listing( $listing_id )
+            : directorist_pricing_plans_excludes_user( get_current_user_id() );
     }
 
     public function clear_plan_feature_cache(): void {
@@ -146,14 +168,22 @@ class FormFields implements Provider {
             return $form_fields;
         }
 
-        if ( 'listing_submission_form' !== $context['type'] ) {
+        $is_validation = 'listing_submission_validation' === $context['type'];
+        if ( ! $is_validation && 'listing_submission_form' !== $context['type'] ) {
             return $form_fields;
         }
 
+        $posted_data       = $context['posted_data'] ?? [];
         $directory_type_id = ! empty( $context['directory_type_id'] ) ? (int) $context['directory_type_id'] : 0;
         $listing_owner_id  = ! empty( $context['listing_owner_id'] ) ? (int) $context['listing_owner_id'] : get_current_user_id();
-        $listing_id        = ! empty( $context['listing_id'] ) ? (int) $context['listing_id'] : $this->get_edit_listing_id();
-        $is_edit_mode      = $this->is_edit_mode();
+        // A create must stay a create even when the request also contains an edit URL hint.
+        $listing_id   = $is_validation ? (int) ( $context['listing_id'] ?? 0 ) : ( ! empty( $context['listing_id'] ) ? (int) $context['listing_id'] : $this->get_edit_listing_id() );
+        $is_edit_mode = $is_validation ? $listing_id > 0 : $this->is_edit_mode();
+
+        if ( $this->is_pricing_excluded_for_submission( $listing_id ) ) {
+            $this->pending_category_exclude_ids = [];
+            return $form_fields;
+        }
 
         if ( $is_edit_mode && $listing_id && ! directorist_get_listing_package( $listing_id ) ) {
             $this->pending_category_exclude_ids = [];
@@ -168,7 +198,9 @@ class FormFields implements Provider {
         }
 
         if ( empty( $plan_features ) ) {
-            $current_plan = $this->get_current_plan( $directory_type_id );
+            $current_plan = $is_validation
+                ? $this->get_validation_plan( $directory_type_id, $posted_data )
+                : $this->get_current_plan( $directory_type_id );
 
             if ( ! $current_plan ) {
                 return [];
@@ -193,7 +225,14 @@ class FormFields implements Provider {
             }
 
             if ( 'pricing' === $field_key ) {
-                if ( ! $this->apply_pricing_feature_to_field( $form_fields['fields'][ $key ], $plan_features ) ) {
+                $pricing_enabled = $this->apply_pricing_feature_to_field( $form_fields['fields'][ $key ], $plan_features );
+                $pricing_type    = $pricing_enabled ? $form_fields['fields'][ $key ]['pricing_type'] : '';
+
+                if ( $is_validation && $this->has_disabled_pricing_input( $posted_data, $pricing_type ) ) {
+                    $this->reject_disabled_field( $field, __( 'Pricing', 'directorist-pricing-plans' ) );
+                }
+
+                if ( ! $pricing_enabled ) {
                     unset( $form_fields['fields'][ $key ] );
                     $excluded_form_fields[] = $key;
                 }
@@ -210,6 +249,10 @@ class FormFields implements Provider {
             $current_feature = $plan_features[ $feature_index ];
 
             if ( ! $current_feature->is_enabled ) {
+                if ( $is_validation && $this->has_submitted_field_value( $field, $field_key, $posted_data ) ) {
+                    $this->reject_disabled_field( $field, $field_key );
+                }
+
                 unset( $form_fields['fields'][ $key ] );
                 $excluded_form_fields[] = $key;
                 continue;
@@ -217,11 +260,15 @@ class FormFields implements Provider {
 
             if ( 'admin_category_select[]' === $field_key ) {
                 $this->apply_category_feature_to_field( $form_fields['fields'][ $key ], $current_feature );
+                $excluded_ids = is_array( $current_feature->data ) ? ( $current_feature->data['exclude'] ?? [] ) : [];
+                if ( ! $is_validation && ! empty( $excluded_ids ) && is_array( $excluded_ids ) ) {
+                    $this->pending_category_exclude_ids = array_map( 'intval', $excluded_ids );
+                }
                 continue;
             }
 
             if ( $this->supports_submission_limit( $field_key ) ) {
-                $this->apply_submission_limit_to_field( $form_fields['fields'][ $key ], $current_feature );
+                $this->apply_submission_limit_to_field( $form_fields['fields'][ $key ], $current_feature, $is_validation );
             }
         }
 
@@ -237,6 +284,154 @@ class FormFields implements Provider {
         }
 
         return $form_fields;
+    }
+
+    public function validate_submission_category_exclusions( array $form_fields, array $context ): array {
+        if ( 'listing_submission_validation' !== ( $context['type'] ?? '' ) ) {
+            return $form_fields;
+        }
+
+        // The native writer needs to see terms that the form hides.
+        $this->pending_category_exclude_ids = [];
+
+        $posted_data = $context['posted_data'] ?? [];
+        if ( empty( $posted_data['tax_input'][ ATBDP_CATEGORY ] ) ) {
+            return $form_fields;
+        }
+
+        $listing_id = (int) ( $context['listing_id'] ?? 0 );
+        if ( $this->is_pricing_excluded_for_submission( $listing_id ) ) {
+            return $form_fields;
+        }
+
+        // Core evaluates conditional rules using the fields present in the filtered form groups.
+        $fields = [];
+        foreach ( $form_fields['groups'] ?? [] as $group ) {
+            foreach ( $group['fields'] ?? [] as $key ) {
+                $fields[ $key ] = $form_fields['fields'][ $key ] ?? [];
+            }
+        }
+
+        if ( empty( $fields['category'] ) ) {
+            return $form_fields;
+        }
+
+        $field         = Fields::create( $fields['category'] );
+        $choice_fields = directorist_get_choice_fields( $fields );
+        if ( $field->is_admin_only() || ! Conditional_Logic::should_show_field( $field->get_props(), $posted_data, $choice_fields ) ) {
+            return $form_fields;
+        }
+
+        $directory_type_id = (int) $context['directory_type_id'];
+        $listing_owner_id  = (int) ( $context['listing_owner_id'] ?? get_current_user_id() );
+
+        if ( ! $listing_id && ! is_scalar( $posted_data['plan_id'] ?? 0 ) ) {
+            return $form_fields;
+        }
+
+        $plan = $listing_id
+            ? $this->get_plan_for_listing( $listing_id, $listing_owner_id, $directory_type_id )
+            : $this->get_plan_from_submission_data( $posted_data );
+
+        if ( ! $plan || (int) $plan->directory_type_id !== $directory_type_id ) {
+            return $form_fields;
+        }
+
+        $feature      = array_column( $this->get_plan_features( $plan ), null, 'key' )['admin_category_select[]'] ?? null;
+        $excluded_ids = ! empty( $feature->is_enabled ) ? wp_parse_id_list( $feature->data['exclude'] ?? [] ) : [];
+
+        if ( ! $excluded_ids ) {
+            return $form_fields;
+        }
+
+        foreach ( $field->get_value( $posted_data ) as $category ) {
+            $category_id = (int) $category;
+            $excluded    = in_array( $category_id, $excluded_ids, true );
+
+            if ( ! $excluded && $field->user_can_create() && ( ! $category_id || ! get_term( $category_id, ATBDP_CATEGORY ) ) ) {
+                $excluded = in_array( $this->get_existing_category_id_by_name( (string) $category ), $excluded_ids, true );
+            }
+
+            if ( $excluded ) {
+                throw new \InvalidArgumentException( __( 'This category is unavailable for your plan.', 'directorist-pricing-plans' ), 400 );
+            }
+        }
+
+        return $form_fields;
+    }
+
+    /**
+     * Find the existing top-level category that wp_insert_term() would reuse.
+     */
+    private function get_existing_category_id_by_name( string $category ): ?int {
+        $name = wp_unslash( sanitize_term_field( 'name', $category, 0, ATBDP_CATEGORY, 'db' ) );
+        if ( '' === $name ) {
+            return null;
+        }
+
+        $terms = get_terms(
+            [
+                'taxonomy'               => ATBDP_CATEGORY,
+                'name'                   => $name,
+                'hide_empty'             => false,
+                'parent'                 => 0,
+                'update_term_meta_cache' => false,
+            ]
+        );
+        if ( is_wp_error( $terms ) ) {
+            return null;
+        }
+
+        // WordPress checks the name again in PHP because the database may ignore accents.
+        $names = wp_list_pluck( $terms, 'name' );
+        $match = array_search( strtolower( $name ), array_map( 'strtolower', $names ), true );
+        if ( false === $match ) {
+            return null;
+        }
+
+        if ( in_array( $name, $names, true ) ) {
+            return (int) $terms[ $match ]->term_id;
+        }
+
+        $slug = sanitize_title( $name );
+        $term = get_term_by( 'slug', $slug, ATBDP_CATEGORY );
+
+        return $term && 0 === (int) $term->parent && $slug === $term->slug ? (int) $term->term_id : null;
+    }
+
+    private function has_submitted_field_value( array $field, string $field_key, array $posted_data ): bool {
+        if ( ! empty( $posted_data[ $field_key ] ) || ! empty( $posted_data[ $field_key . '_old' ] ) ) {
+            return true;
+        }
+
+        $submission_field = Fields::create( $field );
+
+        return $submission_field instanceof Taxonomy_Field && ! $submission_field->is_value_empty( $posted_data );
+    }
+
+    private function has_disabled_pricing_input( array $posted_data, string $pricing_type ): bool {
+        if ( 'both' === $pricing_type ) {
+            return false;
+        }
+
+        $selected_type = $posted_data['atbd_listing_pricing'] ?? '';
+        $has_price     = 'price' === $selected_type || '' !== ( $posted_data['price'] ?? '' );
+        $has_range     = 'range' === $selected_type || '' !== ( $posted_data['price_range'] ?? '' );
+
+        return ( 'price_unit' !== $pricing_type && $has_price )
+            || ( 'price_range' !== $pricing_type && $has_range )
+            || ( '' === $pricing_type && '' !== $selected_type );
+    }
+
+    private function reject_disabled_field( array $field, string $fallback_label ): void {
+        throw new \InvalidArgumentException(
+            sprintf(
+                /* translators: %s: Listing field label. */
+                __( '%s is not available for the selected plan.', 'directorist-pricing-plans' ),
+                ! empty( $field['label'] ) ? $field['label'] : $fallback_label
+            ),
+            400
+        );
     }
 
     /**
@@ -312,7 +507,7 @@ class FormFields implements Provider {
     }
 
     /**
-     * Apply category feature limit and exclude data directly to the field definition.
+     * Apply the category feature limit to the field definition.
      *
      * @param array    $field           Reference to the field definition array.
      * @param stdClass $feature        The category plan feature object.
@@ -323,11 +518,6 @@ class FormFields implements Provider {
         // Apply max limit when not unlimited
         if ( empty( $data['is_unlimited'] ) && ! empty( $data['limit'] ) && (int) $data['limit'] > 0 ) {
             $field['max'] = (int) $data['limit'];
-        }
-
-        // Store excluded IDs for later application via get_terms_args filter
-        if ( ! empty( $data['exclude'] ) && is_array( $data['exclude'] ) ) {
-            $this->pending_category_exclude_ids = array_map( 'intval', $data['exclude'] );
         }
     }
 
@@ -347,7 +537,7 @@ class FormFields implements Provider {
         return strpos( $field_key, 'custom-textarea' ) === 0;
     }
 
-    protected function apply_submission_limit_to_field( array &$field, stdClass $feature ): void {
+    protected function apply_submission_limit_to_field( array &$field, stdClass $feature, bool $is_validation = false ): void {
         $data = is_array( $feature->data ) ? $feature->data : [];
 
         if ( ! empty( $data['is_unlimited'] ) || empty( $data['limit'] ) || (int) $data['limit'] < 1 ) {
@@ -362,6 +552,10 @@ class FormFields implements Provider {
         }
 
         $field['max'] = $limit;
+
+        if ( $is_validation && 'listing_content' === ( $field['field_key'] ?? '' ) && 'wp_editor' === ( $field['type'] ?? '' ) ) {
+            $field['directorist_plan_count_description_text'] = true;
+        }
     }
 
     public function directorist_form_field_data( array $field_data ): array {
@@ -441,6 +635,10 @@ class FormFields implements Provider {
         $directory_type_id = ! empty( $data['directory_type_id'] ) ? (int) $data['directory_type_id'] : 0;
         $listing_owner_id  = ! empty( $data['listing_owner_id'] ) ? (int) $data['listing_owner_id'] : get_current_user_id();
         $listing_id        = ! empty( $data['listing_id'] ) ? (int) $data['listing_id'] : 0;
+
+        if ( $this->is_administrator_owned_unassigned_listing( $listing_id ) ) {
+            return $single_listings_contents;
+        }
 
         $plan_features = $this->get_plan_features_for_listing( $listing_id, $listing_owner_id, $directory_type_id );
 
@@ -534,6 +732,10 @@ class FormFields implements Provider {
         $directory_type_id = ! empty( $data['directory_type_id'] ) ? (int) $data['directory_type_id'] : 0;
         $listing_id        = ! empty( $data['listing_id'] ) ? (int) $data['listing_id'] : 0;
 
+        if ( $this->is_administrator_owned_unassigned_listing( $listing_id ) ) {
+            return $header_data;
+        }
+
         $plan_features = $this->get_plan_features_for_listing( $listing_id, $author_id, $directory_type_id );
 
         if ( null === $plan_features ) {
@@ -614,6 +816,10 @@ class FormFields implements Provider {
             return $thumbnail_images;
         }
 
+        if ( $this->is_administrator_owned_unassigned_listing( $listing_id ) ) {
+            return $thumbnail_images;
+        }
+
         $author_id         = (int) get_post_field( 'post_author', $listing_id );
         $directory_type_id = (int) get_post_meta( $listing_id, '_directory_type', true );
         $plan_features     = $this->get_plan_features_for_listing( $listing_id, $author_id, $directory_type_id );
@@ -653,7 +859,12 @@ class FormFields implements Provider {
     }
 
     public function image_upload_config( $config, Directorist_Listing_Form $listing_form ) {
-        $listing_id        = (int) $listing_form->get_add_listing_id();
+        $listing_id = (int) $listing_form->get_add_listing_id();
+
+        if ( $this->is_pricing_excluded_for_submission( $listing_id ) ) {
+            return $config;
+        }
+
         $directory_type_id = (int) $listing_form->get_current_listing_type();
         $plan              = $listing_id ? null : $this->get_current_plan( $directory_type_id );
         $current_feature   = $this->get_image_upload_feature(
@@ -829,6 +1040,10 @@ class FormFields implements Provider {
 
     public function directorist_field_template( $template, $field_data, $directory_type_id ) {
         if ( $this->is_listing_type_field( $field_data ) ) {
+            if ( ! $this->is_edit_mode() && directorist_pricing_plans_excludes_user( get_current_user_id() ) ) {
+                return '';
+            }
+
             if ( $this->is_edit_mode() ) {
                 return '';
             }
@@ -883,6 +1098,40 @@ class FormFields implements Provider {
         $id = empty( $id ) && ! empty( $_REQUEST['edit'] ) ? absint( $_REQUEST['edit'] ) : $id; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
         return (int) $id;
+    }
+
+    /**
+     * Resolve a submitted plan independently of render URL state.
+     *
+     * Unpublished plans remain available to their existing active package owners.
+     * Listing edits resolve their assigned package before reaching this fallback.
+     *
+     * @throws \InvalidArgumentException When the selected plan is unavailable.
+     */
+    protected function get_validation_plan( int $directory_type_id, array $posted_data ): ?stdClass {
+        if ( isset( $posted_data['plan_id'] ) && ! is_scalar( $posted_data['plan_id'] ) ) {
+            throw new \InvalidArgumentException( __( 'The selected plan is not available for this directory.', 'directorist-pricing-plans' ), 400 );
+        }
+
+        $selected_id = isset( $posted_data['plan_id'] ) ? absint( $posted_data['plan_id'] ) : 0;
+        $packages    = directorist_user_package_repository()->get_active_packages_for_directory( get_current_user_id(), $directory_type_id );
+        $owned_plan  = null;
+
+        foreach ( $packages as $package ) {
+            if ( ! $selected_id || (int) $package->plan_id === $selected_id ) {
+                $owned_plan = directorist_get_pricing_plan_by_id( (int) $package->plan_id );
+                break;
+            }
+        }
+
+        $plan = $selected_id ? directorist_get_pricing_plan_by_id( $selected_id ) : $owned_plan;
+
+        if ( ! $plan || (int) $plan->directory_type_id !== $directory_type_id
+            || ( empty( $plan->is_published ) && ( ! $owned_plan || (int) $owned_plan->id !== (int) $plan->id ) ) ) {
+            throw new \InvalidArgumentException( __( 'The selected plan is not available for this directory.', 'directorist-pricing-plans' ), 400 );
+        }
+
+        return $plan;
     }
 
     protected function get_current_plan( int $directory_type_id ): ?stdClass {
@@ -1077,5 +1326,13 @@ class FormFields implements Provider {
          */
         $plan_features_repository = directorist_pricing_plans_singleton( PlanFeatureRepository::class );
         return $plan_features_repository->get( $plan );
+    }
+
+    protected function is_administrator_owned_unassigned_listing( int $listing_id ): bool {
+        if ( ! $listing_id || directorist_get_listing_package( $listing_id ) ) {
+            return false;
+        }
+
+        return directorist_pricing_plans_excludes_listing( $listing_id );
     }
 }

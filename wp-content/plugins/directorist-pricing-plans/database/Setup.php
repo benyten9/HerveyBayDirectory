@@ -169,7 +169,10 @@ class Setup {
                 $table->tiny_integer( "is_trial" )->default( 0 );
                 $table->enum( "interval_type", PlanInterval::all() )->nullable();
                 $table->integer( "interval_count" )->nullable();
+                $table->integer( "extension_days" )->default( 0 );
                 $table->timestamp( "current_period_end" )->nullable();
+                $table->unsigned_big_integer( "switch_source_package_id" )->nullable();
+                $table->index( [ 'switch_source_package_id' ], 'idx_dpp_plan_order_switch_source' );
                 $table->unique( "order_id", "unique_{$prefix}plan_order_meta_order_id" );
             }
         );

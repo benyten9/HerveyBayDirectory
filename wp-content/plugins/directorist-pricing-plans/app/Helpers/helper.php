@@ -5,12 +5,14 @@ defined( 'ABSPATH' ) || exit;
 use Directorist\Repositories\OrderRepository;
 use Directorist\Enums\Order\Status as OrderStatus;
 use Directorist\Contracts\PaymentInterface;
+use Directorist\Utils\Database\Query\Builder;
 
 use DirectoristPricingPlan\DI\Container;
 use DirectoristPricingPlan\WpMVC\App;
 use DirectoristPricingPlan\App\Providers\ShortcodeServiceProvider;
 use DirectoristPricingPlan\App\Contracts\PackageUsageInterface;
 use DirectoristPricingPlan\App\Repositories\UsesRepository;
+use DirectoristPricingPlan\App\Services\ListingPlanAssignmentService;
 use DirectoristPricingPlan\App\Repositories\LegacyUsesRepository;
 use DirectoristPricingPlan\App\Repositories\PreMigrationUsesRepository;
 use DirectoristPricingPlan\App\Enums\Plan\Interval;
@@ -18,6 +20,7 @@ use DirectoristPricingPlan\App\Enums\Plan\FeeType as PlanFeeType;
 use DirectoristPricingPlan\App\Enums\Plan\TaxType as PlanTaxType;
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
 use DirectoristPricingPlan\App\Repositories\Admin\PlanRepository;
+use DirectoristPricingPlan\App\Repositories\PlanOrderMetaRepository;
 use DirectoristPricingPlan\App\DTO\UserPackage\Activation as UserPackageActivationDTO;
 use DirectoristPricingPlan\App\DTO\UserPackage\DTO as UserPackageDTO;
 use DirectoristPricingPlan\App\Repositories\UserPackageRepository;
@@ -144,6 +147,27 @@ function directorist_is_listing_plan_meta_migrated(): bool {
     return is_array( $migrations ) && in_array( 'listing-plan-meta-v4-0-2', $migrations, true );
 }
 
+/**
+ * Whether a user is opted out of pricing plans. Never infer the owner from the viewer.
+ */
+function directorist_pricing_plans_excludes_user( int $user_id ): bool {
+    return $user_id > 0
+        && (bool) get_directorist_option( 'exclude_admin_from_pricing_plans', false )
+        && user_can( $user_id, 'manage_options' );
+}
+
+/**
+ * Resolve existing listing ownership from the database, not submitted form data.
+ */
+function directorist_pricing_plans_excludes_listing( int $listing_id ): bool {
+    $listing = $listing_id ? get_post( $listing_id ) : null;
+
+    return $listing
+        && ( defined( 'ATBDP_POST_TYPE' ) ? ATBDP_POST_TYPE : 'at_biz_dir' ) === $listing->post_type
+        && directorist_pricing_plans_excludes_user( (int) $listing->post_author )
+        && ! ListingPlanAssignmentService::claim_plan_purchase_required( $listing );
+}
+
 function directorist_is_listing_display_priority_enabled(): bool {
     $enabled = function_exists( 'get_directorist_option' )
         ? (bool) get_directorist_option( 'enable_listing_display_priority', false )
@@ -182,7 +206,7 @@ function directorist_is_package_active( stdClass $package ) {
     return in_array( $package->status, [ UserPackageStatus::ACTIVE, UserPackageStatus::CANCELLED_AT_PERIOD_END ] );
 }
 
-function directorist_get_expiry_date( int $interval_count, string $interval_type ): ?string {
+function directorist_get_expiry_date( int $interval_count, string $interval_type, int $extension_days = 0 ): ?string {
     if ( $interval_count <= 0 ) {
         return null;
     }
@@ -205,6 +229,10 @@ function directorist_get_expiry_date( int $interval_count, string $interval_type
     $date       = new DateTime( $start_date );
 
     $date->add( new DateInterval( "P{$duration}{$interval_period}" ) );
+
+    if ( $extension_days > 0 ) {
+        $date->add( new DateInterval( "P{$extension_days}D" ) );
+    }
 
     return $date->format( 'Y-m-d H:i:s' );
 }
@@ -264,7 +292,36 @@ function directorist_to_timestamp( string $date_time ): ?int {
     return $datetime->getTimestamp();
 }
 
-function directorist_get_user_pending_order( int $user_id, ?int $directory_type_id = null, ?int $plan_id = null ): ?stdClass {
+function directorist_get_plan_order_payment_error( object $order ): ?WP_Error {
+    if ( function_exists( 'directorist_get_order_payment_error' ) ) {
+        return directorist_get_order_payment_error( $order );
+    }
+
+    return apply_filters( 'directorist_order_payment_error', null, $order, null );
+}
+
+function directorist_get_user_pending_order( int $user_id, ?int $directory_type_id = null, ?int $plan_id = null, ?string $plan_type = null ): ?stdClass {
+    $orders = directorist_pending_plan_order_query( $user_id, $directory_type_id, $plan_id, $plan_type )->get();
+    foreach ( $orders as $order ) {
+        if ( ! directorist_get_plan_order_payment_error( $order ) ) {
+            return $order;
+        }
+    }
+
+    return null;
+}
+
+function directorist_get_user_pending_orders_for_directory( int $user_id, int $directory_type_id ): array {
+    $orders = directorist_pending_plan_order_query( $user_id, $directory_type_id )
+        ->select( 'd_order.*', 'plan.title as plan_title', 'plan.type as plan_type' )
+        ->get();
+
+    return array_values( array_filter( $orders, static function ( $order ) {
+        return ! directorist_get_plan_order_payment_error( $order );
+    } ) );
+}
+
+function directorist_pending_plan_order_query( int $user_id, ?int $directory_type_id = null, ?int $plan_id = null, ?string $plan_type = null ): Builder {
     /**
      * @var OrderRepository
      */
@@ -286,15 +343,85 @@ function directorist_get_user_pending_order( int $user_id, ?int $directory_type_
         $pending_order_query->where( 'plan.id', $plan_id );
     }
 
-    $pending_order = $pending_order_query->order_by_desc( 'd_order.id' )->first();
+    if ( null !== $plan_type ) {
+        $pending_order_query->where( 'plan.type', $plan_type );
+    }
 
-    return $pending_order ? $pending_order : null;
+    return $pending_order_query->order_by_desc( 'd_order.id' );
 }
 
 function directorist_user_has_pending_order( int $user_id, ?int $directory_type_id = null, ?int $plan_id = null ): bool {
     $pending_order = directorist_get_user_pending_order( $user_id, $directory_type_id, $plan_id );
 
     return $pending_order ? true : false;
+}
+
+function directorist_get_pending_plan_payment_url( int $plan_id, array $context = [] ): string {
+    if ( ! is_user_logged_in() || $plan_id < 1 ) {
+        return '';
+    }
+
+    $plan = directorist_get_pricing_plan_by_id( $plan_id );
+
+    if ( ! $plan || PlanType::PAY_PER_LISTING === $plan->type ) {
+        return '';
+    }
+
+    $order = directorist_get_user_pending_order( get_current_user_id(), null, $plan_id );
+
+    return $order && directorist_pending_plan_order_matches_context( $order, $context )
+        ? directorist_get_checkout_page_url( 'payment', [ 'order_id' => (int) $order->id ] ) : '';
+}
+
+/**
+ * Keep a resumed order's saved listing and checkout purpose intact.
+ */
+function directorist_pending_plan_order_matches_context( stdClass $order, array $context ): bool {
+    $order_meta = directorist_pricing_plans_singleton( PlanOrderMetaRepository::class )->get_by_order_id( (int) $order->id );
+    $is_trial = 1 === (int) ( $context['is_trial'] ?? 0 );
+    if ( $is_trial !== (bool) ( $order_meta->is_trial ?? false ) ) {
+        return false;
+    }
+
+    $source_id = (int) ( $order_meta->switch_source_package_id ?? 0 );
+    $renewal = $source_id ? null : directorist_user_package_repository()->get_linked_package_for_order( (int) $order->id, (int) $order->user_id, (int) $order->ref );
+    if ( $source_id !== (int) ( $context['switch_package_id'] ?? 0 ) || (int) ( $renewal->id ?? 0 ) !== (int) ( $context['renew_package_id'] ?? 0 ) ) {
+        return false;
+    }
+
+    $listing_id = (int) ( $context['listing_id'] ?? 0 );
+    if ( $listing_id !== (int) ( $order->listing_id ?? 0 ) ) {
+        return false;
+    }
+
+    $meta_keys  = [
+        'plan_reassignment' => \DirectoristPricingPlan\App\Providers\CheckoutServiceProvider::REASSIGNMENT_META_KEY,
+        'listing_renewal'   => \DirectoristPricingPlan\App\Providers\CheckoutServiceProvider::RENEWAL_META_KEY,
+    ];
+
+    if ( ! $listing_id ) {
+        return '1' !== (string) ( $context['plan_reassignment'] ?? '0' )
+            && '1' !== (string) ( $context['listing_renewal'] ?? '0' );
+    }
+
+    if ( isset( $context['is_featured'] )
+        && ( '1' === (string) $context['is_featured'] ) !== (bool) $order->is_featured_listing
+    ) {
+        return false;
+    }
+
+    foreach ( $meta_keys as $key => $meta_key ) {
+        $meta             = get_post_meta( $listing_id, $meta_key, true );
+        $is_saved_context = is_array( $meta )
+            && (int) ( $meta['order_id'] ?? 0 ) === (int) $order->id
+            && (int) ( $meta['plan_id'] ?? 0 ) === (int) $order->ref;
+
+        if ( ( '1' === (string) ( $context[$key] ?? '0' ) ) !== $is_saved_context ) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 function directorist_current_user_has_pending_order( ?int $directory_type_id = null, ?int $plan_id = null ): bool {

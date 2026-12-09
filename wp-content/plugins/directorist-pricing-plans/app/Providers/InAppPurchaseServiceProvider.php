@@ -16,11 +16,14 @@ use WP_REST_Request;
 class InAppPurchaseServiceProvider implements Provider {
     const PAYMENT_METHOD = 'apple_in_app_purchase';
 
+    private ?array $verified_payment_hooks = null;
+
     public function boot() {
         add_filter( 'directorist_app_toolkit_iap_plan_context', [ $this, 'get_plan_context' ], 10, 3 );
         add_filter( 'directorist_app_toolkit_iap_create_pending_order', [ $this, 'create_pending_order' ], 10, 3 );
         add_filter( 'directorist_app_toolkit_iap_complete_order', [ $this, 'complete_order' ], 10, 5 );
         add_action( 'directorist_app_toolkit_iap_fail_order', [ $this, 'fail_order' ], 10, 1 );
+        add_filter( 'directorist_order_activity_actor', [ $this, 'order_activity_actor' ], 10, 2 );
         add_filter( 'directorist_option', [ $this, 'get_payment_method_title' ], 10, 2 );
     }
 
@@ -100,21 +103,38 @@ class InAppPurchaseServiceProvider implements Provider {
             return $completed;
         }
 
-        $payment_id = directorist_payment_repository()->create(
-            ( new PaymentDTO() )
-                ->set_order_id( (int) $pending['order_id'] )
-                ->set_amount( (float) $verification['amount'] )
-                ->set_currency( $verification['currency'] )
-                ->set_status( PaymentStatus::PAID )
-                ->set_method( self::PAYMENT_METHOD )
-                ->set_transaction_id( $verification['transaction_id'] )
-        );
+        global $wp_current_filter;
+
+        $previous_hooks              = $this->verified_payment_hooks;
+        $this->verified_payment_hooks = (array) $wp_current_filter;
+        try {
+            $payment_id = directorist_payment_repository()->create(
+                ( new PaymentDTO() )
+                    ->set_order_id( (int) $pending['order_id'] )
+                    ->set_amount( (float) $verification['amount'] )
+                    ->set_currency( $verification['currency'] )
+                    ->set_status( PaymentStatus::PAID )
+                    ->set_method( self::PAYMENT_METHOD )
+                    ->set_transaction_id( $verification['transaction_id'] )
+            );
+        } finally {
+            $this->verified_payment_hooks = $previous_hooks;
+        }
 
         if ( ! $payment_id ) {
             return new WP_Error( 'directorist_iap_payment_create_failed', __( 'The store purchase was verified, but the Directorist payment could not be recorded.', 'directorist-pricing-plans' ), [ 'status' => 500 ] );
         }
 
         return directorist_order_repository()->single( (int) $pending['order_id'] );
+    }
+
+    public function order_activity_actor( $actor, array $context = [] ) {
+        // Repository callbacks, including post-commit actions, run on a deeper hook stack.
+        if ( null !== $this->verified_payment_hooks && $this->verified_payment_hooks === ( $context['hooks'] ?? null ) ) {
+            return 'payment_gateway';
+        }
+
+        return $actor;
     }
 
     public function fail_order( array $pending ) {

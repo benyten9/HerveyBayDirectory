@@ -107,8 +107,12 @@ class ListingsController extends Controller {
 
         $listing = get_post( $listing_id );
 
-        if ( ! $listing ) {
+        if ( ! $listing || ATBDP_POST_TYPE !== $listing->post_type ) {
             throw new Exception( esc_html__( 'The listing was not found', 'directorist-pricing-plans' ), 404 );
+        }
+
+        if ( (int) $listing->post_author !== get_current_user_id() && ! current_user_can( 'edit_post', $listing_id ) ) {
+            throw new Exception( esc_html__( 'You are not allowed to change the featured status of this listing.', 'directorist-pricing-plans' ), 403 );
         }
 
         if ( $listing->post_status !== 'publish' ) {

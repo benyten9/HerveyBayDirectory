@@ -3,7 +3,7 @@
  * Plugin Name: Directorist - Claim Listing
  * Plugin URI:  https://directorist.com/product/directorist-claim-listing
  * Description: Enable business owners to claim and verify their listings for credibility and trust.
- * Version: 2.6.2
+ * Version: 2.6.3
  * Author: wpWax
  * Author URI: https://wpwax.com
  * License: GPLv2 or later
@@ -16,6 +16,7 @@ defined('ABSPATH') || die('No direct script access allowed!');
 
 use Directorist\DTO\Order\DTO as OrderDTO;
 use Directorist\Enums\Order\Status as OrderStatus;
+use Directorist\Order\Mutation;
 use DirectoristPricingPlan\App\Enums\Plan\Type as PlanType;
 
 if (!class_exists('DCL_Base')){
@@ -96,7 +97,8 @@ if (!class_exists('DCL_Base')){
                 add_action( 'directorist_checkout_table', array( self::$instance, 'dcl_render_checkout_table' ), 10, 4 );
                 add_filter( 'directorist_checkout_subtotal', array( self::$instance, 'dcl_calculate_checkout_subtotal' ), 10, 3 );
                 add_action( 'directorist_checkout_create_order', array( self::$instance, 'dcl_create_checkout_order' ), 10, 3 );
-                add_action( 'directorist_after_order_update', array( self::$instance, 'dcl_handle_order_update' ), 10, 1 );
+                add_action( 'directorist_after_order_update', array( self::$instance, 'dcl_handle_order_update' ), 10, 2 );
+                add_action( 'directorist_order_paid_after_commit', array( self::$instance, 'dcl_handle_order_update' ), 10, 1 );
                 add_filter( 'directorist_payment_receipt_order_items', array( self::$instance, 'dcl_payment_receipt_items' ), 10, 2 );
                 add_filter( 'directorist_order_data', array( self::$instance, 'dcl_order_data' ) );
 
@@ -116,7 +118,13 @@ if (!class_exists('DCL_Base')){
                 // Pricing plan integration
                 add_filter( 'directorist_pricing_plans_registered_features', array( self::$instance, 'register_pricing_plan_feature' ) );
                 add_filter( 'directorist_pricing_plans_features_keys', array( self::$instance, 'pricing_plans_features_keys_alias' ), 10, 2 );
-                add_filter( 'directorist_pricing_plans_can_purchase_plan_for_listing', array( self::$instance, 'allow_pending_claimer_to_purchase_plan' ), 10, 4 );
+                add_filter( 'directorist_pricing_plans_checkout_claim_id', [ DCL_Claim_Service::class, 'checkout_claim_id' ], 10, 4 );
+                add_filter( 'directorist_pricing_plans_claim_plan_purchase_required', [ DCL_Claim_Service::class, 'plan_purchase_required' ], 10, 2 );
+                add_action( 'directorist_pricing_plans_claim_plan_purchased', [ DCL_Claim_Service::class, 'complete_plan_purchase' ] );
+                add_action( 'directorist_pricing_plans_claim_plan_assigned', [ DCL_Claim_Service::class, 'complete_plan_purchase' ] );
+                add_filter( 'directorist_pricing_plans_claim_order_settled', [ DCL_Claim_Service::class, 'checkout_order_settled' ], 10, 2 );
+                add_filter( 'directorist_pricing_plans_bound_claim_settlement_block', [ DCL_Claim_Service::class, 'bound_claim_settlement_block' ], 10, 4 );
+                add_filter( 'directorist_pricing_plans_can_purchase_plan_for_listing', [ self::$instance, 'allow_pending_claimer_to_purchase_plan' ], 10, 4 );
 
             }
 
@@ -169,7 +177,8 @@ if (!class_exists('DCL_Base')){
          * @return bool
          */
         public function allow_pending_claimer_to_purchase_plan( $can_purchase, $listing_id, $user_id, $listing ) {
-            if ( $can_purchase || ! $listing_id || ! $user_id || ! $listing instanceof WP_Post ) {
+            if ( $can_purchase || method_exists( \DirectoristPricingPlan\App\Providers\CheckoutServiceProvider::class, 'get_order_claim_id' )
+                || ! $listing_id || ! $user_id || ! $listing instanceof WP_Post ) {
                 return $can_purchase;
             }
 
@@ -668,7 +677,7 @@ if (!class_exists('DCL_Base')){
                 $result = DCL_Claim_Service::submit( $args );
                 wp_send_json( $result + [ 'error' => false, 'message' => __( 'Your claim submitted successfully.', 'directorist-claim-listing' ), 'take_payment' => $result['checkout_required'] ] );
             } catch ( Throwable $error ) {
-                wp_send_json( [ 'error' => true, 'error_msg' => __( 'Claim could not be submitted. Check eligibility, required fields and purchase references.', 'directorist-claim-listing' ) ] );
+                wp_send_json( [ 'error' => true, 'error_msg' => DCL_Claim_Service::error_message( $error ) ] );
             }
         }
 
@@ -1115,6 +1124,7 @@ if (!class_exists('DCL_Base')){
         {
             require_once DCL_INC_DIR . 'helper-functions.php';
             require_once DCL_INC_DIR . 'class-claim-service.php';
+            require_once DCL_INC_DIR . 'class-claim-woocommerce.php';
             require_once DCL_INC_DIR . 'class-claim-outbox.php';
             require_once DCL_INC_DIR . 'class-claim-native.php';
             require_once DCL_INC_DIR . 'class-mcp.php';
@@ -1369,20 +1379,40 @@ if (!class_exists('DCL_Base')){
          * Handle order update after payment.
          *
          * @since 2.5.2
-         * @param OrderDTO $dto $dto Order DTO.
+         * @param OrderDTO     $dto       Updated order.
+         * @param object|null $old_order Order before the update, when available.
          * @return void
          */
-        public function dcl_handle_order_update( OrderDTO $dto ) {
-            // A checkout callback supplies a reference only. Resolve the persisted order again.
-            if ( $dto->get_id() && OrderStatus::PAID === $dto->get_status() ) {
-                DCL_Claim_Native::paid_order( (int) $dto->get_id() );
+        public function dcl_handle_order_update( OrderDTO $dto, $old_order = null ) {
+            $order_id = (int) $dto->get_id();
+            if ( ! $order_id || OrderStatus::PAID !== $dto->get_status()
+                || ! $dto->is_initialized( 'ref_type' ) || 'pricing_plan' !== $dto->get_ref_type() ) {
+                return;
             }
+
+            if ( ! class_exists( Mutation::class ) || ! Mutation::in_transaction() ) {
+                DCL_Claim_Native::paid_order( $order_id );
+                return;
+            }
+
+            // Core already dispatches a post-commit hook for transitions to paid.
+            if ( OrderStatus::PAID !== ( $old_order->status ?? null ) ) {
+                return;
+            }
+
+            if ( ! method_exists( Mutation::class, 'defer_until_commit' ) ) {
+                return;
+            }
+
+            Mutation::defer_until_commit( 'claim_listing:paid_order:' . $order_id, static function () use ( $order_id ) {
+                DCL_Claim_Native::paid_order( $order_id );
+            } );
         }
 
         public function dcl_send_claim_approval_email( $listing_id, $claimer_id ) {
             $claim_id = (int) get_post_meta( (int) $listing_id, '_dcl_approved_claim', true );
             if ( ! $claim_id || 'approved' !== get_post_meta( $claim_id, '_claim_status', true ) || (int) get_post_meta( $claim_id, '_listing_claimer', true ) !== (int) $claimer_id ) { return false; }
-            DCL_Claim_Service::atomic( static function () use ( $claim_id ): array {
+            DCL_Claim_Service::write( static function () use ( $claim_id ): array {
                 DCL_Claim_Outbox::enqueue( $claim_id, 'approved' );
                 return [];
             } );
@@ -1495,7 +1525,7 @@ if (!class_exists('DCL_Base')){
                 return;
             }
 
-            $required_version = '8.11';
+            $required_version = '8.12.4';
             $current_version  = defined( 'ATBDP_VERSION' ) ? ATBDP_VERSION : '0';
 
             if ( version_compare( $current_version, $required_version, '<' ) ) {

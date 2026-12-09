@@ -3,12 +3,12 @@
 *  Plugin Name: Download Plugin
 *  Plugin URI: http://metagauss.com
 *  Description: Download any plugin from your WordPress admin panel's Plugins page by just one click! Now, download themes, users, blog posts, pages, custom posts, comments, attachments and much more.
-*  Version: 2.4.6
+*  Version: 2.4.7
 *  Author: Download Plugin
 *  Author URI: https://profiles.wordpress.org/downloadplugin/
 *  Text Domain: download-plugin
 *  Requires at least: 4.8
-*  Tested up to: 7.0
+*  Tested up to: 7.1
 *  Requires PHP: 5.6
 */
 
@@ -19,7 +19,7 @@ if ( !defined( 'ABSPATH' ) ) {
 if( !is_admin() ) return;
 
 // plugin version
-define('DPWAP_VERSION', '2.4.6');
+define('DPWAP_VERSION', '2.4.7');
 // directory separator
 if ( !defined( 'DS' ) ) define( 'DS', DIRECTORY_SEPARATOR );
 // plugin file name
@@ -426,8 +426,20 @@ function add_download_button_to_user_row($actions, $user) {
 }
 add_filter('user_row_actions', 'add_download_button_to_user_row', 10, 2);
 
+/**
+ * Whether the current user may use the bulk export actions.
+ *
+ * @return bool
+ */
+function dpwap_user_can_export() {
+	return current_user_can( 'manage_options' );
+}
+
 // Add bulk action for exporting comments
 function dpwap_register_comment_bulk_action($bulk_actions) {
+	if ( ! dpwap_user_can_export() ) {
+		return $bulk_actions;
+	}
     $bulk_actions['export_comments_to_csv'] = __('Download', 'dpwap');
     return $bulk_actions;
 }
@@ -435,8 +447,16 @@ add_filter('bulk_actions-edit-comments', 'dpwap_register_comment_bulk_action');
 
 // Handle the bulk action for comments
 function dpwap_handle_comment_bulk_action($redirect_to, $doaction, $comment_ids) {
-    if ($doaction === 'export_comments_to_csv') {
-        dpwap_export_comments($comment_ids, ($doaction === 'export_comments_to_csv') ? 'csv' : 'json');
+	if ( 'export_comments_to_csv' === $doaction ) {
+		if ( ! dpwap_user_can_export() ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'bulk-comments' );
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $comment_ids ) ) ) );
+		if ( empty( $ids ) ) {
+			return $redirect_to;
+		}
+		dpwap_export_comments( $ids, 'csv' );
     }
     return $redirect_to;
 }
@@ -444,6 +464,9 @@ add_filter('handle_bulk_actions-edit-comments', 'dpwap_handle_comment_bulk_actio
 
 // Add bulk action for exporting users
 function dpwap_register_user_bulk_action($bulk_actions) {
+	if ( ! dpwap_user_can_export() ) {
+		return $bulk_actions;
+	}
     $bulk_actions['export_users_to_csv'] = __('Download', 'dpwap');
     return $bulk_actions;
 }
@@ -451,18 +474,32 @@ add_filter('bulk_actions-users', 'dpwap_register_user_bulk_action');
 
 // Handle the bulk action for users
 function dpwap_handle_user_bulk_action($redirect_to, $doaction, $user_ids) {
-    if ($doaction === 'export_users_to_csv') {
-        dpwap_export_users($user_ids);
+	if ( 'export_users_to_csv' === $doaction ) {
+		if ( ! dpwap_user_can_export() ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'bulk-users' );
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $user_ids ) ) ) );
+		if ( empty( $ids ) ) {
+			return $redirect_to;
+		}
+		dpwap_export_users( $ids );
     }
     return $redirect_to;
 }
 add_filter('handle_bulk_actions-users', 'dpwap_handle_user_bulk_action', 10, 3);
 
 function dpwap_export_users($user_ids) {
+	if ( ! dpwap_user_can_export() ) {
+		wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
+	}
     $data = [];
 
     foreach ($user_ids as $user_id) {
         $user = get_userdata($user_id);
+		if ( ! $user || ! current_user_can( 'edit_user', $user_id ) ) {
+			continue;
+		}
         $meta = get_user_meta($user_id);
 
         $data[] = [
@@ -470,6 +507,9 @@ function dpwap_export_users($user_ids) {
             'meta' => $meta,
         ];
     }
+	if ( empty( $data ) ) {
+		return;
+	}
     dpwap_export_users_csv($data);
 }
 
@@ -479,10 +519,16 @@ function dpwap_export_users($user_ids) {
 
 
 function dpwap_export_comments($comment_ids) {
+	if ( ! dpwap_user_can_export() ) {
+		wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
+	}
     $data = [];
 
     foreach ($comment_ids as $comment_id) {
         $comment = get_comment($comment_id);
+		if ( ! $comment || ! current_user_can( 'edit_comment', $comment_id ) ) {
+			continue;
+		}
         $meta = get_comment_meta($comment_id);
 
         $data[] = [
@@ -491,6 +537,9 @@ function dpwap_export_comments($comment_ids) {
         ];
     }
 
+	if ( empty( $data ) ) {
+		return;
+	}
     dpwap_export_comments_csv($data);
 }
 

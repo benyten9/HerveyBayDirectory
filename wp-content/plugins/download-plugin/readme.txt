@@ -2,8 +2,8 @@
 Contributors: metagauss
 Tags: plugin, plugins, download-plugin, download-plugin-zip, plugin-zip, download, zip, wordpress, admin, download-plugin-from-wordpress-admin-panel, code, development, plugin-download
 Requires at least: 2.7
-Tested up to: 7.0
-Stable tag: 2.4.6
+Tested up to: 7.1
+Stable tag: 2.4.7
 License: GPLv3
 
 Download any plugin from your WordPress admin panel's Plugins page by just one click! Now, download themes, users, blog posts, pages, custom posts, comments, attachments and much more.
@@ -86,7 +86,15 @@ If you DIY type and made modifications to plugin files to suit your requirements
 
 1. Download link below each plugin name. Click on any of them and that plugin's zip will be downloaded to your computer.
 
+== Upgrade Notice ==
+
+= 2.4.7 =
+Security hardening: bulk Download actions for comments and users now require administrator permission. Recommended update for all sites.
+
 == Changelog ==
+
+= 2.4.7: December 8, 2026 =
+* Security: hardened permission checks on bulk Download actions for comments and users.
 
 = 2.4.6: July 24, 2026 =
 * Fixed: Minor issue.

@@ -1,4 +1,4 @@
-/*! elementor-pro - v4.4.0 - 24-11-2026 */
+/*! elementor-pro - v4.4.0 - 08-12-2026 */
 (function(_elementor_frontend_handlers) {
 	//#endregion
 	//#region node_modules/dompurify/dist/purify.es.mjs

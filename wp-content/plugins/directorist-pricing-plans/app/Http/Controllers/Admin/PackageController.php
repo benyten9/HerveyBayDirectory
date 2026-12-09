@@ -203,7 +203,11 @@ class PackageController extends Controller {
             throw new Exception( esc_html__( 'This user already has an active plan in the selected directory type.', 'directorist-pricing-plans' ), 400 );
         }
 
-        if ( directorist_user_has_pending_order( $user_id, $directory_type_id ) ) {
+        if ( PlanType::PAY_PER_LISTING !== $plan->type && directorist_user_has_pending_order(
+            $user_id,
+            $directory_type_id,
+            directorist_allow_multiple_plans_per_directory_type() ? $plan_id : null
+        ) ) {
             throw new Exception( esc_html__( 'This user already has a pending order in the selected directory type.', 'directorist-pricing-plans' ), 400 );
         }
 

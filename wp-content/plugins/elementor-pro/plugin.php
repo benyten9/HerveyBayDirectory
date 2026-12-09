@@ -214,6 +214,12 @@ class Plugin {
 			return;
 		}
 
+		$this->enqueue_pro_frontend_script();
+
+		wp_enqueue_script( 'pro-elements-handlers' );
+	}
+
+	private function enqueue_pro_frontend_script(): void {
 		$suffix = $this->get_assets_suffix();
 
 		wp_enqueue_script(
@@ -225,8 +231,6 @@ class Plugin {
 		);
 
 		wp_set_script_translations( 'elementor-pro-frontend', 'elementor-pro', ELEMENTOR_PRO_PATH . 'languages' );
-
-		wp_enqueue_script( 'pro-elements-handlers' );
 
 		$assets_url = ELEMENTOR_PRO_ASSETS_URL;
 
@@ -389,6 +393,14 @@ class Plugin {
 		// Core already attached `elementorFrontendConfig` to this handle in `print_config()`.
 		// Atomic forms read `urls.ajaxurl` and `nonces.atomicFormsSendForm` from it.
 		wp_enqueue_script( 'elementor-frontend' );
+
+		// Popup and off-canvas URL actions are registered by `pro-elements-handlers`,
+		// which relies on `elementorProFrontend` from `elementor-pro-frontend`.
+		if ( wp_script_is( 'elementor-v2-action-link-handlers', 'enqueued' ) ) {
+			$this->enqueue_pro_frontend_script();
+
+			wp_enqueue_script( 'pro-elements-handlers' );
+		}
 	}
 
 	private function get_frontend_depends() {

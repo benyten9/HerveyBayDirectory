@@ -135,7 +135,7 @@ if( ! class_exists( 'Directorist_Claim_Listing_API' ) ):
                 $result = DCL_Claim_Service::submit( $args );
                 return new WP_REST_Response( $result + [ 'error' => false, 'message' => 'Your claim submitted successfully.', 'take_payment' => $result['checkout_required'] ], 201 );
             } catch ( Throwable $error ) {
-                return new WP_Error( 'directorist_rest_claim_rejected', 'Claim could not be submitted. Check eligibility, required fields and purchase references.', [ 'status' => 400 ] );
+                return new WP_Error( 'directorist_rest_claim_rejected', DCL_Claim_Service::error_message( $error ), [ 'status' => 400 ] );
             }
         }
 

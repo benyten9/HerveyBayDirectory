@@ -2,46 +2,58 @@
 # This file is distributed under the GPL v3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Directorist - Pricing Plans 4.3.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-pricing-plans\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-04T11:10:39+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-05T14:35:43+00:00\n"
+"Project-Id-Version: Directorist - Pricing Plans 4.3.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/directorist-pricing-plans\n"
 "X-Domain: directorist-pricing-plans\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: directorist-pricing-plans.php
+#: directorist-pricing-plans.php:9
 msgid "Directorist - Pricing Plans"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: directorist-pricing-plans.php
+#: directorist-pricing-plans.php:18
 msgid "https://directorist.com/product/directorist-pricing-plans"
 msgstr ""
 
 #. Description of the plugin
-#: directorist-pricing-plans.php
+#: directorist-pricing-plans.php:10
 msgid "Allow you to monetize your directory by creating and selling unlimited subscription plans."
 msgstr ""
 
 #. Author of the plugin
-#: directorist-pricing-plans.php
+#: directorist-pricing-plans.php:16
 msgid "wpWax"
 msgstr ""
 
 #. Author URI of the plugin
-#: directorist-pricing-plans.php
+#: directorist-pricing-plans.php:17
 msgid "https://wpwax.com"
 msgstr ""
 
 #: app/Fields/ImageUploadField.php:25
 msgid "Images are not allowed by your plan."
 msgstr ""
+
+#: app/Fields/PlanDescriptionField.php:23
+msgid "Invalid description."
+msgstr ""
+
+#. translators: %1$s: Maximum description length.
+#: app/Fields/PlanDescriptionField.php:37
+#, php-format
+msgid "Only %1$s character is allowed."
+msgid_plural "Only %1$s characters are allowed."
+msgstr[0] ""
+msgstr[1] ""
 
 #: app/Helpers/EDDPluginUpdaterPricingPlan.php:249
 #, php-format
@@ -61,51 +73,51 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
-#: app/Helpers/helper.php:104
+#: app/Helpers/helper.php:107
 msgid "This plan has no listing quota and cannot be purchased. Please choose another plan or contact the site administrator."
 msgstr ""
 
-#: app/Helpers/helper.php:316
+#: app/Helpers/helper.php:443
 msgid "Privacy Policy"
 msgstr ""
 
-#: app/Helpers/helper.php:379
+#: app/Helpers/helper.php:506
 msgid "Related Listings"
 msgstr ""
 
-#: app/Helpers/helper.php:490
+#: app/Helpers/helper.php:617
 msgid "days"
 msgstr ""
 
-#: app/Helpers/helper.php:490
+#: app/Helpers/helper.php:617
 msgid "day"
 msgstr ""
 
-#: app/Helpers/helper.php:492
+#: app/Helpers/helper.php:619
 msgid "weeks"
 msgstr ""
 
-#: app/Helpers/helper.php:492
+#: app/Helpers/helper.php:619
 msgid "week"
 msgstr ""
 
-#: app/Helpers/helper.php:494
+#: app/Helpers/helper.php:621
 msgid "months"
 msgstr ""
 
-#: app/Helpers/helper.php:494
+#: app/Helpers/helper.php:621
 msgid "month"
 msgstr ""
 
-#: app/Helpers/helper.php:496
+#: app/Helpers/helper.php:623
 msgid "years"
 msgstr ""
 
-#: app/Helpers/helper.php:496
+#: app/Helpers/helper.php:623
 msgid "year"
 msgstr ""
 
-#: app/Helpers/helper.php:498
+#: app/Helpers/helper.php:625
 #: app/Http/Controllers/Legacy/PlanController.php:427
 #: assets/build/js/app.js:2958
 #: assets/build/js/frontend/listing-owner-dashboard.js:171
@@ -113,7 +125,7 @@ msgstr ""
 msgid "Lifetime"
 msgstr ""
 
-#: app/Helpers/helper.php:510
+#: app/Helpers/helper.php:637
 msgid "Invalid tax type."
 msgstr ""
 
@@ -149,7 +161,7 @@ msgstr ""
 
 #: app/Http/Controllers/Admin/DirectoryController.php:124
 #: app/Http/Controllers/Admin/PackageController.php:189
-#: app/Providers/ListingFormManager.php:273
+#: app/Providers/ListingFormManager.php:413
 msgid "Invalid plan selected."
 msgstr ""
 
@@ -225,39 +237,39 @@ msgstr ""
 msgid "This user already has an active plan in the selected directory type."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:207
+#: app/Http/Controllers/Admin/PackageController.php:211
 msgid "This user already has a pending order in the selected directory type."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:217
+#: app/Http/Controllers/Admin/PackageController.php:221
 msgid "Failed to create order for the selected plan."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:227
+#: app/Http/Controllers/Admin/PackageController.php:231
 msgid "Plan was assigned successfully."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:228
+#: app/Http/Controllers/Admin/PackageController.php:232
 msgid "Pending order was created successfully."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:247
-#: app/Http/Controllers/Admin/PackageController.php:289
-#: app/Http/Controllers/Admin/PackageController.php:330
-#: app/Http/Controllers/Admin/PackageController.php:361
-#: app/Http/Controllers/Admin/PackageController.php:403
-#: app/Http/Controllers/Admin/PackageController.php:419
-#: app/Http/Controllers/Admin/PackageController.php:461
+#: app/Http/Controllers/Admin/PackageController.php:251
+#: app/Http/Controllers/Admin/PackageController.php:293
+#: app/Http/Controllers/Admin/PackageController.php:334
+#: app/Http/Controllers/Admin/PackageController.php:365
+#: app/Http/Controllers/Admin/PackageController.php:407
+#: app/Http/Controllers/Admin/PackageController.php:423
+#: app/Http/Controllers/Admin/PackageController.php:465
 #: app/Http/Controllers/PackageController.php:97
 #: app/Http/Controllers/PackageController.php:120
 #: app/Http/Controllers/PackageController.php:155
 #: app/Http/Controllers/PackageController.php:201
-#: app/Services/ExpiredListingRenewalService.php:246
+#: app/Services/ExpiredListingRenewalService.php:247
 #: app/Services/SubscriptionPaymentService.php:50
 msgid "Package not found."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:271
+#: app/Http/Controllers/Admin/PackageController.php:275
 #: app/Http/Controllers/PackageController.php:79
 #, php-format
 msgid "%d listing renewed successfully."
@@ -265,69 +277,69 @@ msgid_plural "%d listings renewed successfully."
 msgstr[0] ""
 msgstr[1] ""
 
-#: app/Http/Controllers/Admin/PackageController.php:338
+#: app/Http/Controllers/Admin/PackageController.php:342
 msgid "The payment gateway could not cancel the subscription. The package was not changed. Check the PHP error log for details."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:346
+#: app/Http/Controllers/Admin/PackageController.php:350
 #: app/Http/Controllers/PackageController.php:221
 msgid "Package was cancelled."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:368
+#: app/Http/Controllers/Admin/PackageController.php:372
 #: app/Http/Controllers/PackageController.php:166
 msgid "Cancel at period end is not applicable for pay per listing packages."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:372
+#: app/Http/Controllers/Admin/PackageController.php:376
 #: app/Http/Controllers/PackageController.php:170
 msgid "Cancel at period end is not applicable for lifetime packages."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:380
+#: app/Http/Controllers/Admin/PackageController.php:384
 msgid "The payment gateway could not schedule cancellation at period end. The package was not changed. Check the PHP error log for details."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:388
+#: app/Http/Controllers/Admin/PackageController.php:392
 #: app/Http/Controllers/PackageController.php:186
 msgid "Package was scheduled for cancellation."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:425
-#: app/Http/Controllers/Admin/PackageController.php:467
+#: app/Http/Controllers/Admin/PackageController.php:429
+#: app/Http/Controllers/Admin/PackageController.php:471
 #: app/Services/ListingOrderService.php:98
 msgid "The plan associated with this package is not available anymore."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:429
+#: app/Http/Controllers/Admin/PackageController.php:433
 msgid "Only expired packages can be renewed."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:435
+#: app/Http/Controllers/Admin/PackageController.php:439
 msgid "This package type cannot be renewed manually."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:442
+#: app/Http/Controllers/Admin/PackageController.php:446
 msgid "Package renewed successfully."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:471
+#: app/Http/Controllers/Admin/PackageController.php:475
 msgid "Only active packages can be updated."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:477
+#: app/Http/Controllers/Admin/PackageController.php:481
 msgid "This package type does not support manual next billing date updates."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:500
+#: app/Http/Controllers/Admin/PackageController.php:504
 msgid "Next billing date updated successfully."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:515
+#: app/Http/Controllers/Admin/PackageController.php:519
 msgid "Please select a valid date and time."
 msgstr ""
 
-#: app/Http/Controllers/Admin/PackageController.php:519
+#: app/Http/Controllers/Admin/PackageController.php:523
 msgid "Next billing date must be in the future."
 msgstr ""
 
@@ -496,41 +508,45 @@ msgid "The listing was not found"
 msgstr ""
 
 #: app/Http/Controllers/ListingsController.php:115
+msgid "You are not allowed to change the featured status of this listing."
+msgstr ""
+
+#: app/Http/Controllers/ListingsController.php:119
 msgid "The listing is not published yet"
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:121
+#: app/Http/Controllers/ListingsController.php:125
 msgid "No active plan was found"
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:127
+#: app/Http/Controllers/ListingsController.php:131
 msgid "The plan associated with your package is not available anymore."
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:132
-#: app/Http/Controllers/ListingsController.php:159
+#: app/Http/Controllers/ListingsController.php:136
+#: app/Http/Controllers/ListingsController.php:163
 msgid "Your package does not support featured listings, please upgrade your plan."
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:140
-#: app/Http/Controllers/ListingsController.php:180
+#: app/Http/Controllers/ListingsController.php:144
+#: app/Http/Controllers/ListingsController.php:184
 msgid "The listing was marked as featured successfully"
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:149
-#: app/Http/Controllers/ListingsController.php:189
+#: app/Http/Controllers/ListingsController.php:153
+#: app/Http/Controllers/ListingsController.php:193
 msgid "The listing was marked as regular successfully"
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:163
+#: app/Http/Controllers/ListingsController.php:167
 msgid "Your package does not support regular listings, please upgrade your plan."
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:169
+#: app/Http/Controllers/ListingsController.php:173
 msgid "You have no remaining quota for featured listings"
 msgstr ""
 
-#: app/Http/Controllers/ListingsController.php:172
+#: app/Http/Controllers/ListingsController.php:176
 msgid "You have no remaining quota for regular listings"
 msgstr ""
 
@@ -621,14 +637,14 @@ msgstr ""
 
 #: app/Providers/Admin/ListingPlanColumnProvider.php:34
 #: app/Providers/Admin/ListingPlanMetaboxProvider.php:44
-#: app/Providers/ListingDashboardServiceProvider.php:30
+#: app/Providers/ListingDashboardServiceProvider.php:34
 #: assets/build/js/admin/listing-table-notice.js:1327
 #: assets/build/js/app.js:3190
 msgid "Plan"
 msgstr ""
 
 #: app/Providers/Admin/ListingPlanColumnProvider.php:51
-#: app/Providers/ListingDashboardServiceProvider.php:40
+#: app/Providers/ListingDashboardServiceProvider.php:48
 msgid "No plan assigned"
 msgstr ""
 
@@ -656,7 +672,7 @@ msgid "Package"
 msgstr ""
 
 #: app/Providers/Admin/ListingPlanMetaboxProvider.php:92
-#: app/Providers/ListingDashboardServiceProvider.php:84
+#: app/Providers/ListingDashboardServiceProvider.php:96
 msgid "Renew Listing"
 msgstr ""
 
@@ -692,7 +708,7 @@ msgid "Removing this listing from its plan will expire the listing. Continue?"
 msgstr ""
 
 #: app/Providers/Admin/ListingPlanMetaboxProvider.php:302
-#: app/Providers/ListingDashboardServiceProvider.php:152
+#: app/Providers/ListingDashboardServiceProvider.php:164
 #: assets/build/js/frontend/listing-owner-dashboard.js:2155
 msgid "Remove from plan"
 msgstr ""
@@ -750,7 +766,7 @@ msgid "Available Plans"
 msgstr ""
 
 #: app/Providers/Admin/MenuServiceProvider.php:41
-#: app/Providers/ListingDashboardServiceProvider.php:190
+#: app/Providers/ListingDashboardServiceProvider.php:206
 #: assets/build/js/app.js:3297
 msgid "Packages"
 msgstr ""
@@ -769,31 +785,39 @@ msgstr ""
 msgid "You can Customize all the settings of Pricing Plans Extension here"
 msgstr ""
 
-#: app/Providers/Admin/MenuServiceProvider.php:75
+#: app/Providers/Admin/MenuServiceProvider.php:76
 msgid "Direct Plan Purchase"
 msgstr ""
 
-#: app/Providers/Admin/MenuServiceProvider.php:81
+#: app/Providers/Admin/MenuServiceProvider.php:82
 msgid "Allow Multiple Plans per Directory Type"
 msgstr ""
 
-#: app/Providers/Admin/MenuServiceProvider.php:82
+#: app/Providers/Admin/MenuServiceProvider.php:83
 msgid "Allow users to purchase and use more than one active plan in the same directory type."
 msgstr ""
 
-#: app/Providers/Admin/MenuServiceProvider.php:88
-msgid "Enable Listing Display Priority"
-msgstr ""
-
 #: app/Providers/Admin/MenuServiceProvider.php:89
-msgid "Sort listings by the display priority configured for their pricing plan. Featured listings remain at the top. Enabling this option adds priority sorting to listing queries and may increase database query time on large directories."
+msgid "Exclude Admin from Pricing Plans System"
 msgstr ""
 
-#: app/Providers/Admin/MenuServiceProvider.php:94
-msgid "Pricing Plans Page"
+#: app/Providers/Admin/MenuServiceProvider.php:90
+msgid "When enabled, administrators can create and publish their own listings without choosing or purchasing a plan, and pricing-plan controls are hidden from their user dashboard. Other users continue to follow pricing-plan requirements."
 msgstr ""
 
 #: app/Providers/Admin/MenuServiceProvider.php:96
+msgid "Enable Listing Display Priority"
+msgstr ""
+
+#: app/Providers/Admin/MenuServiceProvider.php:97
+msgid "Sort listings by the display priority configured for their pricing plan. Featured listings remain at the top. Enabling this option adds priority sorting to listing queries and may increase database query time on large directories."
+msgstr ""
+
+#: app/Providers/Admin/MenuServiceProvider.php:102
+msgid "Pricing Plans Page"
+msgstr ""
+
+#: app/Providers/Admin/MenuServiceProvider.php:104
 #, php-format
 msgid "Following shortcode must be in the selected page %s"
 msgstr ""
@@ -1031,109 +1055,217 @@ msgid_plural "There was some issue while assigning plans to %d listing owners, p
 msgstr[0] ""
 msgstr[1] ""
 
-#: app/Providers/CheckoutServiceProvider.php:132
+#: app/Providers/CheckoutServiceProvider.php:161
 msgid "This payment processor does not support recurring payments."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:147
-#: app/Providers/ListingFormManager.php:135
-#: app/Providers/ListingFormManager.php:160
+#: app/Providers/CheckoutServiceProvider.php:181
+#: app/Providers/ListingFormManager.php:146
+#: app/Providers/ListingFormManager.php:179
 msgid "Invalid directory selected."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:167
-#: app/Providers/CheckoutServiceProvider.php:442
+#: app/Providers/CheckoutServiceProvider.php:201
+#: app/Providers/CheckoutServiceProvider.php:505
 msgid "You already have multiple active plans and cannot purchase or activate another one at this time."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:176
+#: app/Providers/CheckoutServiceProvider.php:210
 msgid "A plan is required to submit listing."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:195
-#: app/Providers/CheckoutServiceProvider.php:372
-#: app/Providers/CheckoutServiceProvider.php:543
-#: app/Providers/CheckoutServiceProvider.php:577
-#: app/Providers/CheckoutServiceProvider.php:596
-#: app/Providers/CheckoutServiceProvider.php:612
-#: app/Providers/TrialServiceProvider.php:280
+#: app/Providers/CheckoutServiceProvider.php:229
+#: app/Providers/CheckoutServiceProvider.php:426
+#: app/Providers/CheckoutServiceProvider.php:668
+#: app/Providers/CheckoutServiceProvider.php:711
+#: app/Providers/CheckoutServiceProvider.php:730
+#: app/Providers/CheckoutServiceProvider.php:880
+#: app/Providers/CheckoutServiceProvider.php:1003
+#: app/Providers/TrialServiceProvider.php:292
 msgid "Invalid plan id."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:199
-#: app/Providers/CheckoutServiceProvider.php:430
+#: app/Providers/CheckoutServiceProvider.php:233
+#: app/Providers/CheckoutServiceProvider.php:493
 msgid "The selected plan is not available."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:208
+#: app/Providers/CheckoutServiceProvider.php:242
+#: app/Providers/FormFields.php:1113
+#: app/Providers/FormFields.php:1131
 msgid "The selected plan is not available for this directory."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:233
-#: app/Providers/CheckoutServiceProvider.php:473
-#: app/Providers/CheckoutServiceProvider.php:634
+#: app/Providers/CheckoutServiceProvider.php:246
+msgid "Start a plan switch from your dashboard to change this package."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:271
+#: app/Providers/CheckoutServiceProvider.php:537
+#: app/Providers/CheckoutServiceProvider.php:908
 msgid "You have a pending order. Please wait for the payment to be completed."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:329
+#: app/Providers/CheckoutServiceProvider.php:367
 msgid "This free plan has already been used and cannot be activated again."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:389
+#: app/Providers/CheckoutServiceProvider.php:450
 msgid "A listing is required for plan reassignment."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:401
+#: app/Providers/CheckoutServiceProvider.php:462
 msgid "A listing renewal cannot also be a plan reassignment."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:438
-#: app/Providers/CheckoutServiceProvider.php:835
+#: app/Providers/CheckoutServiceProvider.php:501
 msgid "You must cancel your existing subscription before switching plans."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:458
+#: app/Providers/CheckoutServiceProvider.php:521
 msgid "You are not allowed to switch plans while on the Pay-Per-Listing plan. Please cancel your current package before switching to a different plan."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:462
+#: app/Providers/CheckoutServiceProvider.php:525
 msgid "You are not allowed to switch to the Pay-Per-Listing plan from your current package. Please cancel your existing package or wait until it expires before switching to another plan."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:480
+#: app/Providers/CheckoutServiceProvider.php:543
+#: app/Providers/CheckoutServiceProvider.php:848
+msgid "Your pending order is for a different listing or checkout. Please complete or cancel it before continuing."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:551
+msgid "This plan has no room for the featured listing. Choose a plan with available listing and featured slots."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:553
 msgid "You have reached the maximum number of allowed listings."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:664
+#: app/Providers/CheckoutServiceProvider.php:579
+msgid "A checkout cannot be both a switch and a renewal."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:587
+msgid "This package cannot be renewed from this checkout."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:593
+msgid "You already have an active package in this directory. Start a plan switch or renew an eligible subscription."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:835
+msgid "Another checkout is in progress for this plan. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:852
+msgid "You already have a pending order for this plan. Please complete its payment."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:957
 msgid "Failed to create order."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1033
+#: app/Providers/CheckoutServiceProvider.php:1057
+msgid "Failed to save the plan for this order."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1065
+msgid "Failed to link this order to the package being renewed."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1119
+#: app/Providers/CheckoutServiceProvider.php:2004
+msgid "This listing no longer needs a claim plan purchase."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1169
+msgid "The order could not be linked to your claim. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1319
+msgid "Could not preserve the cancelled listing order. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1348
+msgid "Payment received for a claim plan that is no longer available."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1385
+msgid "Payment received for a cancelled or superseded Assign Plan checkout."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1435
+msgid "The paid claim cannot replace an existing subscription."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1450
+msgid "The paid claim no longer has the required package quota."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1473
+msgid "Could not verify the package for the paid claim. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1614
+msgid "You already have an order for this listing. Continue payment from My Orders."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1642
+msgid "Could not check existing orders for this listing. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1661
+msgid "You already have an order for this claim. Check its status or continue payment from My Orders."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1669
+msgid "Could not preserve the cancelled claim order. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1686
+msgid "Payment received for a cancelled or superseded claim checkout."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1739
+msgid "The claim checkout could not be fulfilled."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1750
+msgid "Could not preserve the rejected claim checkout. Please try again."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:1884
 #, php-format
 msgid "Pricing Plan - %s"
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1034
+#: app/Providers/CheckoutServiceProvider.php:1885
 msgid "Pricing Plan"
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1137
-#: app/Services/ExpiredListingRenewalService.php:313
-#: app/Services/ListingPlanAssignmentService.php:549
+#: app/Providers/CheckoutServiceProvider.php:2008
+msgid "Open plan checkout again from your claim or from Assign Plan on the listing dashboard."
+msgstr ""
+
+#: app/Providers/CheckoutServiceProvider.php:2022
+#: app/Services/ExpiredListingRenewalService.php:312
+#: app/Services/ListingPlanAssignmentService.php:668
 msgid "The listing was not found."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1162
+#: app/Providers/CheckoutServiceProvider.php:2050
 msgid "You are not allowed to purchase a plan for this listing."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1166
+#: app/Providers/CheckoutServiceProvider.php:2054
 msgid "The selected plan is not available for this listing directory."
 msgstr ""
 
-#: app/Providers/CheckoutServiceProvider.php:1254
-#: app/Providers/PaymentCheckoutServiceProvider.php:199
-#: app/Providers/TrialServiceProvider.php:214
+#: app/Providers/CheckoutServiceProvider.php:2147
+#: app/Providers/PaymentCheckoutServiceProvider.php:354
+#: app/Providers/TrialServiceProvider.php:226
 msgid "Invalid payment gateway."
 msgstr ""
 
@@ -1141,19 +1273,33 @@ msgstr ""
 msgid "Submit Listing"
 msgstr ""
 
-#: app/Providers/InAppPurchaseServiceProvider.php:51
+#: app/Providers/FormFields.php:232
+msgid "Pricing"
+msgstr ""
+
+#: app/Providers/FormFields.php:356
+msgid "This category is unavailable for your plan."
+msgstr ""
+
+#. translators: %s: Listing field label.
+#: app/Providers/FormFields.php:430
+#, php-format
+msgid "%s is not available for the selected plan."
+msgstr ""
+
+#: app/Providers/InAppPurchaseServiceProvider.php:54
 msgid "This plan is not configured for the selected app store."
 msgstr ""
 
-#: app/Providers/InAppPurchaseServiceProvider.php:81
+#: app/Providers/InAppPurchaseServiceProvider.php:84
 msgid "Failed to create the pending Directorist order."
 msgstr ""
 
-#: app/Providers/InAppPurchaseServiceProvider.php:114
+#: app/Providers/InAppPurchaseServiceProvider.php:125
 msgid "The store purchase was verified, but the Directorist payment could not be recorded."
 msgstr ""
 
-#: app/Providers/InAppPurchaseServiceProvider.php:133
+#: app/Providers/InAppPurchaseServiceProvider.php:153
 msgid "Apple in-app Purchase"
 msgstr ""
 
@@ -1161,238 +1307,270 @@ msgstr ""
 msgid "Plan id."
 msgstr ""
 
-#: app/Providers/ListingDashboardServiceProvider.php:97
-#: app/Providers/ListingDashboardServiceProvider.php:137
+#: app/Providers/ListingDashboardServiceProvider.php:109
+#: app/Providers/ListingDashboardServiceProvider.php:149
 #: assets/build/js/app.js:3190
 #: assets/build/js/frontend/listing-owner-dashboard.js:2155
 msgid "Assign Plan"
 msgstr ""
 
-#: app/Providers/ListingDashboardServiceProvider.php:112
+#: app/Providers/ListingDashboardServiceProvider.php:124
 msgid "Mark as Regular"
 msgstr ""
 
-#: app/Providers/ListingDashboardServiceProvider.php:112
+#: app/Providers/ListingDashboardServiceProvider.php:124
 msgid "Mark as Featured"
 msgstr ""
 
-#: app/Providers/ListingDashboardServiceProvider.php:136
+#: app/Providers/ListingDashboardServiceProvider.php:148
 #: assets/build/js/frontend/listing-owner-dashboard.js:2155
 msgid "Switch Plan"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:70
+#: app/Providers/ListingFormManager.php:72
 msgid "Configure the Add Listing form and its pricing plan layout."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:78
+#: app/Providers/ListingFormManager.php:80
 msgid "Pricing Plan Columns"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:88
+#: app/Providers/ListingFormManager.php:90
 msgid "Choose how many pricing plans appear per row before the listing form."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:119
+#: app/Providers/ListingFormManager.php:130
 msgid "Remaining Character:"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:120
+#: app/Providers/ListingFormManager.php:131
 msgid "Max character limit reached!"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:189
-#: app/Providers/ListingFormManager.php:246
+#: app/Providers/ListingFormManager.php:210
+msgid "Redirecting to your pending order..."
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:211
+msgid "Pay pending order"
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:249
+#: app/Providers/ListingFormManager.php:306
 msgid "You have reached the maximum number of allowed listings. Please upgrade your plan to continue."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:206
+#: app/Providers/ListingFormManager.php:266
 msgid "You already have multiple active plans. You cannot purchase or activate a new plan at this time. Please select one of your existing plans to submit a listing."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:330
+#: app/Providers/ListingFormManager.php:355
+msgid "Redirecting to your active plan..."
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:356
+msgid "Continue to submission form"
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:384
+msgid "Pay per listing"
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:385
+msgid "Pricing plan"
+msgstr ""
+
+#: app/Providers/ListingFormManager.php:471
 msgid "Redirecting to checkout..."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:332
+#: app/Providers/ListingFormManager.php:472
 #: assets/build/js/frontend/listing-owner-dashboard.js:2155
 msgid "Continue to checkout"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:350
+#: app/Providers/ListingFormManager.php:498
 msgid "Site Maintenance in Progress"
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:351
+#: app/Providers/ListingFormManager.php:499
 msgid "We are currently updating our database to improve your experience. Listing submission is temporarily unavailable."
 msgstr ""
 
-#: app/Providers/ListingFormManager.php:352
+#: app/Providers/ListingFormManager.php:500
 msgid "We are sorry for the inconvenience. Please check back in a few minutes — this process will complete shortly."
 msgstr ""
 
-#: app/Providers/PaymentCheckoutServiceProvider.php:54
-msgid "This pricing plan is no longer available. Please cancel this order and choose another plan."
-msgstr ""
-
-#: app/Providers/PaymentCheckoutServiceProvider.php:274
-#: app/Providers/PaymentCheckoutServiceProvider.php:310
-#: resources/views/plan-summary.php:79
+#: app/Providers/PaymentCheckoutServiceProvider.php:429
+#: app/Providers/PaymentCheckoutServiceProvider.php:465
+#: resources/views/plan-summary.php:92
 msgid "Trial ends on"
 msgstr ""
 
-#: app/Providers/PaymentCheckoutServiceProvider.php:276
-#: app/Providers/PaymentCheckoutServiceProvider.php:312
-#: resources/views/plan-summary.php:47
+#: app/Providers/PaymentCheckoutServiceProvider.php:431
+#: app/Providers/PaymentCheckoutServiceProvider.php:467
+#: resources/views/plan-summary.php:43
 msgid "First renewal"
 msgstr ""
 
-#: app/Providers/PaymentCheckoutServiceProvider.php:278
-#: app/Providers/PaymentCheckoutServiceProvider.php:289
-#: app/Providers/PaymentCheckoutServiceProvider.php:314
-#: resources/views/plan-summary.php:49
+#: app/Providers/PaymentCheckoutServiceProvider.php:433
+#: app/Providers/PaymentCheckoutServiceProvider.php:444
+#: app/Providers/PaymentCheckoutServiceProvider.php:469
+#: resources/views/plan-summary.php:44
 msgid "Expires on"
 msgstr ""
 
-#: app/Providers/PaymentCheckoutServiceProvider.php:290
-#: resources/views/plan-summary.php:37
+#: app/Providers/PaymentCheckoutServiceProvider.php:445
+#: resources/views/plan-summary.php:35
 msgid "Never Expires"
 msgstr ""
 
-#: app/Providers/PaymentCheckoutServiceProvider.php:427
-#: app/Providers/TrialServiceProvider.php:128
+#: app/Providers/PaymentCheckoutServiceProvider.php:586
+#: app/Providers/TrialServiceProvider.php:140
 msgid "Start Trial"
 msgstr ""
 
-#: app/Providers/PlanServiceProvider.php:244
+#: app/Providers/PlanServiceProvider.php:249
 msgid "The listing data is temporarily unavailable."
 msgstr ""
 
-#: app/Providers/PlanServiceProvider.php:256
+#: app/Providers/PlanServiceProvider.php:261
 msgid "This listing does not have an active package and is currently unavailable to public visitors. Please purchase a plan to make the listing publicly visible."
 msgstr ""
 
-#: app/Providers/PlanServiceProvider.php:337
-#: app/Providers/PlanServiceProvider.php:650
+#: app/Providers/PlanServiceProvider.php:351
+#: app/Providers/PlanServiceProvider.php:695
 msgid "No active plan found."
 msgstr ""
 
-#: app/Providers/PlanServiceProvider.php:656
+#: app/Providers/PlanServiceProvider.php:701
 msgid "The plan associated with this package no longer exists."
 msgstr ""
 
-#: app/Providers/PlanServiceProvider.php:670
+#: app/Providers/PlanServiceProvider.php:715
 msgid "Payment is required for this listing."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:46
+#: app/Providers/TrialServiceProvider.php:58
 msgid "This payment processor does not support trials."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:76
+#: app/Providers/TrialServiceProvider.php:88
 msgid "Trial plan not found."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:81
+#: app/Providers/TrialServiceProvider.php:93
 msgid "Trial is not enabled for this plan."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:86
+#: app/Providers/TrialServiceProvider.php:98
 msgid "Free plans do not offer trials."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:90
+#: app/Providers/TrialServiceProvider.php:102
 msgid "You are not eligible for trial."
 msgstr ""
 
-#: app/Providers/TrialServiceProvider.php:105
+#: app/Providers/TrialServiceProvider.php:117
 msgid "You have already used a trial for this directory."
 msgstr ""
 
-#: app/Repositories/Admin/PlanRepository.php:147
+#: app/Repositories/Admin/PlanRepository.php:148
 msgid "Administrator access is required."
 msgstr ""
 
-#: app/Repositories/Admin/PlanRepository.php:152
+#: app/Repositories/Admin/PlanRepository.php:153
 msgid "This plan cannot be deleted because it is assigned to one or more user packages."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:77
-#: app/Services/ExpiredListingRenewalService.php:95
+#: app/Repositories/UserPackageRepository.php:644
+msgid "The source package could not be replaced."
+msgstr ""
+
+#: app/Repositories/UserPackageRepository.php:663
+msgid "Could not move the listing to its paid package. Please try again."
+msgstr ""
+
+#: app/Repositories/UserPackageRepository.php:789
+msgid "Could not verify the listing package quota. Please try again."
+msgstr ""
+
+#: app/Services/ExpiredListingRenewalService.php:78
+#: app/Services/ExpiredListingRenewalService.php:96
 msgid "This plan cannot renew the assigned listing."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:102
+#: app/Services/ExpiredListingRenewalService.php:103
 msgid "The listing could not be renewed after payment."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:127
+#: app/Services/ExpiredListingRenewalService.php:128
 msgid "Payment is required to renew this listing."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:135
+#: app/Services/ExpiredListingRenewalService.php:136
 msgid "The listing could not be renewed as a regular listing."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:143
+#: app/Services/ExpiredListingRenewalService.php:144
 msgid "The listing could not be renewed."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:250
+#: app/Services/ExpiredListingRenewalService.php:251
 msgid "You are not authorized to renew listings for this package."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:254
+#: app/Services/ExpiredListingRenewalService.php:255
 msgid "Only active packages can renew expired listings."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:258
+#: app/Services/ExpiredListingRenewalService.php:259
 msgid "This package has expired."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:264
+#: app/Services/ExpiredListingRenewalService.php:265
 msgid "This package cannot renew listings in bulk."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:274
+#: app/Services/ExpiredListingRenewalService.php:273
 msgid "This package has no remaining listing quota."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:280
+#: app/Services/ExpiredListingRenewalService.php:279
 msgid "This package has no expired listings to renew."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:317
+#: app/Services/ExpiredListingRenewalService.php:316
 msgid "You are not authorized to renew this listing."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:321
+#: app/Services/ExpiredListingRenewalService.php:320
 #: app/Services/ListingOrderService.php:58
 msgid "Only expired listings can be renewed."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:327
+#: app/Services/ExpiredListingRenewalService.php:326
 msgid "This listing does not have an assigned plan."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:333
+#: app/Services/ExpiredListingRenewalService.php:332
 msgid "The assigned plan does not have an active package."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:337
+#: app/Services/ExpiredListingRenewalService.php:336
 msgid "The assigned package has expired."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:341
+#: app/Services/ExpiredListingRenewalService.php:340
 msgid "The assigned package is not compatible with this listing directory."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:347
-#: app/Services/ListingPlanAssignmentService.php:126
+#: app/Services/ExpiredListingRenewalService.php:346
+#: app/Services/ListingPlanAssignmentService.php:212
 msgid "The assigned plan is not available anymore."
 msgstr ""
 
-#: app/Services/ExpiredListingRenewalService.php:363
+#: app/Services/ExpiredListingRenewalService.php:361
 msgid "The assigned package has no remaining listing quota."
 msgstr ""
 
@@ -1421,88 +1599,100 @@ msgid "Failed to create order for this listing."
 msgstr ""
 
 #: app/Services/ListingPlanAssignmentService.php:86
+msgid "The package assignment could not be saved. Please try again."
+msgstr ""
+
+#: app/Services/ListingPlanAssignmentService.php:92
+msgid "The plan could not be applied to the claimed listing."
+msgstr ""
+
+#: app/Services/ListingPlanAssignmentService.php:99
+msgid "Could not verify the listing package. Try the claim approval again."
+msgstr ""
+
+#: app/Services/ListingPlanAssignmentService.php:172
 msgid "This listing already has a plan assigned."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:103
-#: app/Services/ListingPlanAssignmentService.php:120
+#: app/Services/ListingPlanAssignmentService.php:189
+#: app/Services/ListingPlanAssignmentService.php:206
 msgid "This listing does not have a plan assigned."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:107
+#: app/Services/ListingPlanAssignmentService.php:193
 msgid "The selected plan is already assigned to this listing."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:130
+#: app/Services/ListingPlanAssignmentService.php:216
 msgid "Only package plan assignments can be removed."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:134
+#: app/Services/ListingPlanAssignmentService.php:220
 msgid "The listing could not be removed from its plan."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:139
+#: app/Services/ListingPlanAssignmentService.php:225
 msgid "The listing could not be expired after removing its plan."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:156
+#: app/Services/ListingPlanAssignmentService.php:243
 msgid "The selected plan is not available anymore."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:162
+#: app/Services/ListingPlanAssignmentService.php:249
 msgid "The selected plan does not belong to this listing directory."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:193
+#: app/Services/ListingPlanAssignmentService.php:280
 msgid "An active package already exists for this directory type."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:209
+#: app/Services/ListingPlanAssignmentService.php:296
 msgid "Failed to create a paid order for the selected plan."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:216
+#: app/Services/ListingPlanAssignmentService.php:303
 msgid "The new package could not be activated."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:309
-#: app/Services/ListingPlanAssignmentService.php:467
+#: app/Services/ListingPlanAssignmentService.php:399
+#: app/Services/ListingPlanAssignmentService.php:575
 msgid "Currently assigned"
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:367
+#: app/Services/ListingPlanAssignmentService.php:458
 msgid "The selected plan is not compatible with this listing or has no remaining quota."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:374
+#: app/Services/ListingPlanAssignmentService.php:467
 msgid "No active package was found for the selected plan."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:415
+#: app/Services/ListingPlanAssignmentService.php:514
 msgid "The prepaid order could not be assigned to this listing."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:434
+#: app/Services/ListingPlanAssignmentService.php:533
 msgid "This listing cannot be reassigned to the selected plan."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:469
+#: app/Services/ListingPlanAssignmentService.php:577
 msgid "No listing quota remaining"
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:471
+#: app/Services/ListingPlanAssignmentService.php:579
 msgid "No featured listing quota remaining"
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:531
+#: app/Services/ListingPlanAssignmentService.php:650
 msgid "The selected plan has no remaining listing quota."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:541
+#: app/Services/ListingPlanAssignmentService.php:660
 msgid "The selected plan has no remaining featured listing quota."
 msgstr ""
 
-#: app/Services/ListingPlanAssignmentService.php:553
+#: app/Services/ListingPlanAssignmentService.php:672
 msgid "You are not allowed to manage this listing plan."
 msgstr ""
 
@@ -1547,6 +1737,30 @@ msgstr ""
 msgid "The selected groups share listings or orders with conflicting plan assignments."
 msgstr ""
 
+#: app/Services/PlanOrderEligibility.php:39
+msgid "This switch order cannot be paid because the source package is no longer active."
+msgstr ""
+
+#: app/Services/PlanOrderEligibility.php:50
+msgid "This switch order cannot be paid with your current packages or directory settings."
+msgstr ""
+
+#: app/Services/PlanOrderEligibility.php:58
+msgid "The package linked to this renewal is no longer eligible for renewal."
+msgstr ""
+
+#: app/Services/PlanOrderEligibility.php:64
+msgid "Only recurring subscription packages can be renewed when multiple plans are disabled."
+msgstr ""
+
+#: app/Services/PlanOrderEligibility.php:92
+msgid "The plan for this order is no longer available."
+msgstr ""
+
+#: app/Services/PlanOrderEligibility.php:115
+msgid "This order cannot be paid because you already have an active package in this directory. Start a new plan switch if you want to change plans."
+msgstr ""
+
 #: app/Services/SubscriptionPaymentService.php:56
 msgid "Only recurring subscription packages can re-check payment."
 msgstr ""
@@ -1586,9 +1800,73 @@ msgid "Could not schedule the repaired package expiration."
 msgstr ""
 
 #. translators: 1: required version, 2: current version
-#: directorist-pricing-plans.php:93
+#: directorist-pricing-plans.php:95
 #, php-format
 msgid "<strong>Directorist Pricing Plans</strong> requires Directorist version <strong>%1$s</strong> or higher. You are running version <strong>%2$s</strong>. Please update Directorist to use this plugin."
+msgstr ""
+
+#. translators: %s: Number of pending orders.
+#: resources/views/pending-orders-notice.php:21
+msgid "You have a pending order"
+msgid_plural "You have %s pending orders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/views/pending-orders-notice.php:29
+msgid "Complete payment for this order before submitting a listing."
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:30
+msgid "Select the order you want to pay before submitting a listing."
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:39
+#: assets/build/js/app.js:3190
+msgid "Order ID"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:43
+msgid "Order type"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:47
+msgid "Plan name"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:51
+#: assets/build/js/app.js:3190
+msgid "Amount"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:57
+msgid "Choose an order"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:59
+msgid "Select a pending order"
+msgstr ""
+
+#. translators: 1: Order ID, 2: Order type, 3: Plan name, 4: Order amount, 5: Currency code.
+#: resources/views/pending-orders-notice.php:65
+#, php-format
+msgid "#%1$d · %2$s · %3$s · %4$s %5$s"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:82
+msgid "Select an order to continue to checkout."
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:85
+msgid "You’ll review this order at checkout."
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:90
+msgid "View Order History"
+msgstr ""
+
+#: resources/views/pending-orders-notice.php:94
+#: resources/views/pending-orders-notice.php:99
+msgid "Pay Now"
 msgstr ""
 
 #: resources/views/plan-due-summary.php:11
@@ -2252,14 +2530,6 @@ msgstr ""
 
 #: assets/build/js/app.js:3190
 msgid "Phone Number"
-msgstr ""
-
-#: assets/build/js/app.js:3190
-msgid "Order ID"
-msgstr ""
-
-#: assets/build/js/app.js:3190
-msgid "Amount"
 msgstr ""
 
 #: assets/build/js/app.js:3190

@@ -30,7 +30,7 @@ if (!get_chat_by_user($chat_listing_author, get_current_user_id(), get_the_ID())
         <!-- if user is not logged in -->
         <?php
         if (!atbdp_logged_in_user()) {
-            $login = ATBDP_Permalink::get_login_page_link();
+            $login = directorist_live_chat_login_url();
             $registration = ATBDP_Permalink::get_registration_page_link();
             ?>
             <div>

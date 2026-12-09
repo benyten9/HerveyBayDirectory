@@ -67,24 +67,39 @@ class DirectCheckout implements Provider {
     }
 
     public function get_plans_continue_url( string $url, array $query_args, stdClass $plan, WP_Term $directory_term ): string {
-        if ( ! directorist_direct_purchase() ) {
-            return $url;
-        }
-
-        if ( directorist_is_guest_submission_enabled() && ! is_user_logged_in() ) {
-            return $url;
-        }
-
         $active_packages = directorist_user_package_repository()->get_active_packages_for_directory(
             get_current_user_id(),
             $directory_term->term_id
         );
 
-        // If the selected plan is already among the user's active packages, no checkout needed.
+        $has_active_selected_package = false;
+
         foreach ( $active_packages as $pkg ) {
-            if ( (int) $pkg->plan_id === (int) $plan->id && directorist_is_package_active( $pkg ) ) {
+            if ( (int) $pkg->plan_id !== (int) $plan->id || ! directorist_is_package_active( $pkg ) ) {
+                continue;
+            }
+
+            $has_active_selected_package = true;
+
+            if ( directorist_plan_has_listing_quota( $plan )
+                && apply_filters( 'directorist_has_plan_remaining_quota', true, $plan, false )
+            ) {
                 return $url;
             }
+        }
+
+        $pending_payment_url = directorist_get_pending_plan_payment_url( (int) $plan->id, $query_args );
+
+        if ( $pending_payment_url ) {
+            return $pending_payment_url;
+        }
+
+        if ( $has_active_selected_package || ! directorist_direct_purchase() ) {
+            return $url;
+        }
+
+        if ( directorist_is_guest_submission_enabled() && ! is_user_logged_in() ) {
+            return $url;
         }
 
         // Users with multiple active packages cannot add a new one — keep the original URL

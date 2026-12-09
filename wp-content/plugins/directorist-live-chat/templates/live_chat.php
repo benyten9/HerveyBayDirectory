@@ -29,7 +29,7 @@ if ( ! get_chat_by_user( $chat_listing_author, get_current_user_id(), get_the_ID
         <!-- if user is not logged in -->
         <?php
         if (! is_user_logged_in()) {
-            $login = ATBDP_Permalink::get_login_page_link();
+            $login = directorist_live_chat_login_url();
             ?>
             <div>
                 <button type="submit" class="dcl_login_alert directorist-btn directorist-btn-primary"><?php directorist_icon( 'fas fa-comments' ); ?>

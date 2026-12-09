@@ -53,7 +53,7 @@ final class DCL_MCP {
             ];
             if ( $write ) {
                 $definition += [ 'preview_schema' => self::preview( $action ), 'tables' => DCL_Claim_Service::tables(), 'invalidate' => [ DCL_Claim_Service::class, 'invalidate' ], 'prepare' => static function ( array $args ) use ( $action ): array {
-                    return 'submit-claim' === $action ? DCL_Claim_Service::prepare_submit( $args ) : DCL_Claim_Service::prepare_review( $args );
+                    return 'submit-claim' === $action ? DCL_Claim_Service::prepare_submit( $args, true ) : DCL_Claim_Service::prepare_review( $args, false, true );
                 } ];
             } else { $definition['read'] = static function ( array $args ) use ( $action ): array { return self::read( $action, $args ); }; }
             $registry->register_tool( $definition );
