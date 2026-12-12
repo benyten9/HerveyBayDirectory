@@ -129,8 +129,8 @@ class WebhookReceived extends Trigger {
 			// A new contact gets this workflow's owner (see ContactEnrollment).
 			$contact = \DoubleScale\Pro\Core\UserRoles\PermissionsCompat::create_workflow_contact(
 				$automation,
-				static function () use ( $contact_data ) {
-					return ContactModel::createOrUpdate( $contact_data );
+				static function () use ( $contact_data, $automation ) {
+					return self::save_contact( $contact_data, $automation );
 				}
 			);
 			if ( ! $contact ) {
@@ -165,6 +165,38 @@ class WebhookReceived extends Trigger {
 		} catch ( \Exception $e ) {
 			error_log( 'Error creating contact: ' . $e->getMessage() );
 		}
+	}
+
+	/**
+	 * Find the contact the webhook is about, then update it safely or create it.
+	 *
+	 * With Free's ContactIdentityMatcher (added with this fix): the email decides alone;
+	 * phone / WhatsApp only match a payload without an email; a matched contact's
+	 * email, phone and WhatsApp are only filled when empty; a status never moves
+	 * out of unsubscribed / bounced / blocked or down from subscribed (an explicit
+	 * unsubscribed / bounced / blocked value is applied); a new contact never takes
+	 * a number someone else holds (it gets a note instead). Other mapped fields
+	 * (name, company…) still update the matched contact, as before.
+	 *
+	 * An older Free without the matcher keeps the previous createOrUpdate().
+	 *
+	 * @param array           $contact_data Mapped contact columns.
+	 * @param AutomationModel $automation   Workflow.
+	 * @return ContactModel|null
+	 */
+	private static function save_contact( array $contact_data, $automation ) {
+		$matcher = '\\DoubleScale\\Modules\\Contacts\\Services\\ContactIdentityMatcher';
+		if ( ! class_exists( $matcher ) || ! method_exists( $matcher, 'upsert' ) ) {
+			return ContactModel::createOrUpdate( $contact_data );
+		}
+
+		$result = $matcher::upsert(
+			$contact_data,
+			/* translators: %s: workflow name */
+			sprintf( __( 'Webhook received (%s)', 'doublescale' ), (string) ( $automation->name ?? '' ) )
+		);
+
+		return $result['contact'] ?? null;
 	}
 
 	/**

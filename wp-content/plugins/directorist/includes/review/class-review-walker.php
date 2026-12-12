@@ -143,7 +143,7 @@ class Walker extends Walker_Comment {
                                 ?>
                             </div>
                             <div class="directorist-review-single__author__details">
-                                <h2 class="fn"><?php comment_author_link(); ?> </h2>
+                                <h3 class="fn"><?php comment_author_link(); ?> </h3>
 
                                 <?php if ( $is_review && $rating ) : ?>
                                     <div class="directorist-review-meta directorist-flex">

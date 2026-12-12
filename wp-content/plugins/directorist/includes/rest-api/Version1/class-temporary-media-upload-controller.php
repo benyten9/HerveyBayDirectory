@@ -10,6 +10,7 @@ namespace Directorist\Rest_Api\Controllers\Version1;
 
 defined( 'ABSPATH' ) || exit;
 
+use Directorist\Fields\Fields;
 use WP_Error;
 use WP_REST_Server;
 
@@ -44,20 +45,14 @@ class Temporary_Media_Upload_Controller extends Abstract_Controller {
     }
 
     public function create_item_permissions_check( $request ) {
-        $nonce = $request->get_header( 'X-WP-Nonce' );
-
-        if ( ! empty( $nonce ) && wp_verify_nonce( $nonce, 'wp_rest' ) ) {
-            return true;
-        }
-
-        if ( current_user_can( 'upload_files' ) ) {
+        if ( \ATBDP_Add_Listing::current_user_can_upload_media() ) {
             return true;
         }
 
         return new WP_Error(
             'directorist_rest_cannot_create',
-            __( 'Invalid security token.', 'directorist' ),
-            array( 'status' => 403 )
+            __( 'You are not allowed to upload listing files.', 'directorist' ),
+            array( 'status' => rest_authorization_required_code() )
         );
     }
 
@@ -74,25 +69,23 @@ class Temporary_Media_Upload_Controller extends Abstract_Controller {
             return new WP_Error( 'invalid_field', __( 'Invalid field.', 'directorist' ), array( 'status' => 400 ) );
         }
 
-        $directory_id = 0;
-        if ( is_numeric( $directory ) ) {
-            $directory_id = (int) $directory;
-        } else {
-            $directory_term = get_term_by( 'slug', $directory, ATBDP_DIRECTORY_TYPE );
-            $directory_id   = $directory_term ? (int) $directory_term->term_id : 0;
-        }
+        $directory_term = get_term_by( is_numeric( $directory ) ? 'id' : 'slug', $directory, ATBDP_DIRECTORY_TYPE );
 
-        if ( empty( $directory_id ) ) {
+        if ( ! $directory_term ) {
             return new WP_Error( 'invalid_directory', __( 'Invalid directory.', 'directorist' ), array( 'status' => 400 ) );
         }
 
-        $field = wp_list_filter( directorist_get_listing_form_fields( (int) $directory_id ), array( 'field_key' => $field_key ) );
+        $field = wp_list_filter( directorist_get_listing_form_fields( (int) $directory_term->term_id ), array( 'field_key' => $field_key ) );
 
         if ( empty( $field ) ) {
             return new WP_Error( 'invalid_field', __( 'Invalid field.', 'directorist' ), array( 'status' => 400 ) );
         }
 
         $field = current( $field );
+
+        if ( ! in_array( Fields::create( $field )->type, array( 'file', 'image_upload' ), true ) ) {
+            return new WP_Error( 'invalid_field', __( 'Invalid field.', 'directorist' ), array( 'status' => 400 ) );
+        }
 
         // Get the file via $_FILES or raw data.
         $files   = $request->get_file_params();

@@ -158,6 +158,8 @@ return array(
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\ProposalConvertedToInvoice::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\InvoiceSent::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\InvoicePaid::class,
+		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\InvoiceDueSoon::class,
+		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\InvoiceOverdue::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\ContractSent::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\ContractSigned::class,
 		\DoubleScale\Pro\Modules\Automations\Triggers\Sales\CreditNoteSent::class,

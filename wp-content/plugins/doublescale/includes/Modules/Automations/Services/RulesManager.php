@@ -388,6 +388,8 @@ final class RulesManager {
 					'proposal_converted_to_invoice',
 					'invoice_sent',
 					'invoice_paid',
+					'invoice_due_soon',
+					'invoice_overdue',
 				),
 				'is_disabled' => ! doublescale_automation_modules_available( array( 'sales', 'documents' ) ),
 			),
@@ -398,6 +400,8 @@ final class RulesManager {
 				'triggers'    => array(
 					'invoice_sent',
 					'invoice_paid',
+					'invoice_due_soon',
+					'invoice_overdue',
 					'proposal_converted_to_invoice',
 				),
 				'is_disabled' => ! doublescale_automation_modules_available( array( 'sales', 'documents' ) ),

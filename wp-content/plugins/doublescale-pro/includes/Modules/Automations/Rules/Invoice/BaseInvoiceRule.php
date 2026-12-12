@@ -26,6 +26,8 @@ abstract class BaseInvoiceRule extends Rule {
 	public $required_triggers = array(
 		'invoice_sent',
 		'invoice_paid',
+		'invoice_due_soon',
+		'invoice_overdue',
 		'proposal_converted_to_invoice',
 	);
 

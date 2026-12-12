@@ -136,6 +136,28 @@ PHP;
 			return str_replace( $broken, $fixed, $contents );
 		},
 		/**
+		 * Fix how javanile/php-imap2 picks a password login method.
+		 *
+		 * It takes the first method in its list that the server offers, and:
+		 *  - DIGEST-MD5 came first but needs the PEAR Auth_SASL package, which
+		 *    is not bundled, so such a server could not be logged in to at all;
+		 *  - XOAUTH2 came last, so it was also the fallback when the server
+		 *    offered none of the list, sending the password as a token.
+		 * Leave both out: the fallback is then LOGIN. OAuth mailboxes ask for
+		 * XOAUTH2 outright and never reach this list.
+		 */
+		static function ( string $file_path, string $prefix, string $contents ): string {
+			if ( ! str_ends_with( str_replace( '\\', '/', $file_path ), 'javanile/php-imap2/src/Roundcube/ImapClient.php' ) ) {
+				return $contents;
+			}
+
+			return str_replace(
+				"array('DIGEST-MD5', 'CRAM-MD5', 'CRAM_MD5', 'PLAIN', 'LOGIN', 'XOAUTH2')",
+				"array('CRAM-MD5', 'CRAM_MD5', 'PLAIN', 'LOGIN')",
+				$contents
+			);
+		},
+		/**
 		 * Prefix dynamic class strings used by Brevo / SendGrid clients.
 		 */
 		static function ( string $file_path, string $prefix, string $contents ): string {

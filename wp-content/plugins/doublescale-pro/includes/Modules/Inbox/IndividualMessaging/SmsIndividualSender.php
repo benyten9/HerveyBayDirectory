@@ -15,6 +15,7 @@ use DoubleScale\Modules\Tracking\Models\CommunicationTrackingModel;
 use DoubleScale\Modules\Tracking\Sms;
 use DoubleScale\Core\Constants\CampaignChannel;
 use DoubleScale\Core\Validators\PhoneValidator;
+use DoubleScale\Modules\Contacts\Models\ContactModel;
 
 /**
  * SmsIndividualSender class
@@ -25,6 +26,57 @@ use DoubleScale\Core\Validators\PhoneValidator;
  * @since 1.0.0
  */
 class SmsIndividualSender extends AbstractIndividualMessageSender {
+
+	/**
+	 * Words that already tell the reader how to opt out (same list as campaigns).
+	 */
+	const OPT_OUT_KEYWORDS = array( 'STOP', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT' );
+
+	/**
+	 * Add the "Reply STOP to unsubscribe" line to the sent text, the way SMS
+	 * campaigns do, unless the message already mentions how to opt out. The
+	 * activity keeps the text as typed.
+	 *
+	 * @param string                     $message        Processed message.
+	 * @param ContactModel               $contact        Contact.
+	 * @param CommunicationTrackingModel $tracking_entry Tracking record.
+	 * @return string
+	 */
+	protected function add_tracking_elements( $message, $contact, $tracking_entry ) {
+		$message = parent::add_tracking_elements( $message, $contact, $tracking_entry );
+
+		/**
+		 * Whether a one-to-one SMS gets the opt-out line.
+		 *
+		 * @param bool         $add     Default true.
+		 * @param ContactModel $contact Contact.
+		 */
+		if ( ! apply_filters( 'doublescale_individual_sms_opt_out_footer', true, $contact ) ) {
+			return $message;
+		}
+
+		return self::with_opt_out_footer( (string) $message );
+	}
+
+	/**
+	 * Append the opt-out line unless the text already has an opt-out keyword.
+	 *
+	 * @param string $message Message.
+	 * @return string
+	 */
+	public static function with_opt_out_footer( $message ) {
+		$upper = strtoupper( $message );
+		foreach ( self::OPT_OUT_KEYWORDS as $keyword ) {
+			if ( false !== strpos( $upper, $keyword ) ) {
+				return $message;
+			}
+		}
+
+		/** This filter is documented in Free AbstractCampaignProcessing::add_opt_out_footer(). */
+		$footer = apply_filters( 'doublescale_message_opt_out_footer', __( 'Reply STOP to unsubscribe', 'doublescale' ), CampaignChannel::STR_SMS );
+
+		return '' === (string) $footer ? $message : $message . "\n\n" . $footer;
+	}
 
 	/**
 	 * Get channel type

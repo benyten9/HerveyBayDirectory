@@ -178,7 +178,7 @@ class RestSettingsController extends RestController {
 						),
 						'max_in_day'    => array(
 							'type'    => 'integer',
-							'default' => 10000,
+							'default' => 100000,
 						),
 					),
 				),

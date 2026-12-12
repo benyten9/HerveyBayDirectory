@@ -144,7 +144,12 @@ class RestPortalBootstrapController extends RestController {
 		/**
 		 * Filter the portal dashboard summary cards.
 		 *
-		 * Each card: array{ key:string, label:string, value:string|int, route?:string }.
+		 * Each card: array{ key:string, label:string, value:string|int, route?:string, icon?:string }.
+		 * `route` is a portal page (a section's slug); `icon` one of the portal's
+		 * icon names (home, ticket, calendar, document, folder, clock,
+		 * subscriptions, paperclip, user, book, records, shield, globe, chart,
+		 * activity). Cards the portal does not know stay on the dashboard next
+		 * to a project under way.
 		 *
 		 * @param array<int, array<string, mixed>>                 $cards   Summary cards.
 		 * @param \DoubleScale\Modules\Contacts\Models\ContactModel|null $contact Resolved contact.

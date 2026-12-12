@@ -110,13 +110,10 @@ class Scripts {
                 'type' => 'js',
                 'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/unpkg-libs',
             ],
-            'directorist-openstreet-leaflet-versions' => [
-                'type' => 'js',
-                'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/leaflet-versions',
-            ],
             'directorist-openstreet-libs-setup' => [
                 'type' => 'js',
-                'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/libs-setup',
+                'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/local-leaflet-extensions',
+                'dep' => [ 'directorist-openstreet-unpkg-libs' ],
             ],
             'directorist-openstreet-open-layers' => [
                 'type' => 'js',
@@ -125,10 +122,6 @@ class Scripts {
             'directorist-openstreet-crosshairs' => [
                 'type' => 'js',
                 'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/openlayers4jgsi/crosshairs',
-            ],
-            'directorist-openstreet-leaflet-markercluster-versions' => [
-                'type' => 'js',
-                'path' => DIRECTORIST_VENDOR_JS . 'openstreet-map/leaflet.markercluster-versions',
             ],
             'google-map-api' => [
                 'type' => 'js',
@@ -146,9 +139,6 @@ class Scripts {
                     'directorist-openstreet-layers',
                     'directorist-openstreet-unpkg',
                     'directorist-openstreet-unpkg-index',
-                    'directorist-openstreet-unpkg-libs',
-                    'directorist-openstreet-leaflet-versions',
-                    'directorist-openstreet-leaflet-markercluster-versions',
                     'directorist-openstreet-libs-setup',
                     'directorist-openstreet-open-layers',
                     'directorist-openstreet-crosshairs',
@@ -317,7 +307,7 @@ class Scripts {
             'directorist-formgent-integration' => [
                 'type' => 'js',
                 'path' => DIRECTORIST_BUILD_ASSETS . 'js/public/formgent-integration',
-                'dep' => ['wp-element', 'wp-api-fetch', 'wp-i18n'],
+                'dep' => ['jquery', 'wp-element', 'wp-api-fetch', 'wp-i18n'],
             ],
         ];
 

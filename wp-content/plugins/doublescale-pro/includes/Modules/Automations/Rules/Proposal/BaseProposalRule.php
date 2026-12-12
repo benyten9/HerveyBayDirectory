@@ -31,6 +31,8 @@ abstract class BaseProposalRule extends Rule {
 		'proposal_converted_to_invoice',
 		'invoice_sent',
 		'invoice_paid',
+		'invoice_due_soon',
+		'invoice_overdue',
 	);
 
 	/**

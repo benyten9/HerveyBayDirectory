@@ -35,6 +35,18 @@ $img_upload_data = apply_filters(
     $data
 );
 
+if ( ! is_user_logged_in() && directorist_is_guest_submission_enabled() ) {
+    $field = \Directorist\Fields\Fields::create( $data );
+    $guest_limits = ATBDP_Guest_Listing_Media::field_limits( $field, ATBDP_Guest_Listing_Media::request_limits() );
+    $limit = min( absint( $img_upload_data['max_num_of_img'] ?? 0 ) ?: $guest_limits['count'], $guest_limits['count'] );
+    $unlimited = false;
+    $per_file_kb = $guest_limits['per_file'] / KB_IN_BYTES;
+    $total_kb = min( $guest_limits['total'], $guest_limits['per_file'] * $limit ) / KB_IN_BYTES;
+    $img_upload_data['max_num_of_img'] = $limit;
+    $img_upload_data['max_size_per_img'] = min( (float) ( $img_upload_data['max_size_per_img'] ?? 0 ) ?: $per_file_kb, $per_file_kb );
+    $img_upload_data['max_total_img_size'] = min( (float) ( $img_upload_data['max_total_img_size'] ?? 0 ) ?: $total_kb, $total_kb );
+}
+
 $img_upload_data = wp_json_encode( $img_upload_data );
 
 // Get conditional logic attributes using centralized method
@@ -50,8 +62,10 @@ $conditional_logic_attr = $listing_form->get_conditional_logic_attributes( $data
             <?php
             if ( ! empty( $listing_img ) ) {
                 foreach ( $listing_img as $image ) {
-                    $url  = wp_get_attachment_image_url( $image, 'large' );
-                    $size = filesize( get_attached_file( $image ) );
+                    $url      = wp_get_attachment_image_url( $image, 'large' );
+                    $metadata = wp_get_attachment_metadata( $image );
+                    $path     = isset( $metadata['filesize'] ) ? false : get_attached_file( $image );
+                    $size     = $metadata['filesize'] ?? ( $path && is_file( $path ) ? filesize( $path ) : 0 );
                     ?>
                     <span class="ezmu__old-files-meta" data-attachment-id="<?php echo esc_attr( $image ); ?>" data-url="<?php echo esc_url( $url ); ?>" data-size="<?php echo esc_attr( $size / 1024 ); ?>" data-type="image"></span>
                     <?php

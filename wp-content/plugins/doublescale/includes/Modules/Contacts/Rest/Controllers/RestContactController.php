@@ -111,37 +111,7 @@ class RestContactController extends RestController {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_items' ),
 					'permission_callback' => array( $this, 'get_items_permissions_check' ),
-					'args'                => array(
-						'keywords'           => array(
-							'description' => __( 'Keyword to search.', 'doublescale' ),
-							'type'        => 'string',
-						),
-						'per_page'           => array(
-							'description' => __( 'Number of items to fetch.', 'doublescale' ),
-							'type'        => 'integer',
-						),
-						'page'               => array(
-							'description' => __( 'Page number.', 'doublescale' ),
-							'type'        => 'integer',
-						),
-						'filters'            => array(
-							'description' => __( 'Filters to apply.', 'doublescale' ),
-							'type'        => 'array',
-						),
-						'subscribed'         => array(
-							'description' => __( 'Subscribed contacts.', 'doublescale' ),
-							'type'        => 'boolean',
-						),
-						'campaign_type'      => array(
-							'description' => __( 'Campaign type for filtering contacts.', 'doublescale' ),
-							'type'        => 'string',
-							'enum'        => CampaignChannel::get_core_channel_strings(),
-						),
-						'has_whatsapp_phone' => array(
-							'description' => __( 'Filter contacts by WhatsApp phone presence.', 'doublescale' ),
-							'type'        => 'boolean',
-						),
-					) + $this->get_sorting_collection_params( self::SORTABLE_COLUMNS ),
+					'args'                => $this->get_list_query_args(),
 				),
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
@@ -170,6 +140,24 @@ class RestContactController extends RestController {
 							'default'     => false,
 						),
 					),
+				),
+			)
+		);
+
+		// The contact list with its parameters in the request body. Campaign
+		// audiences and saved filters can hold dozens of rules; in a GET query
+		// string they pass the web server's URL limit and the request fails
+		// before WordPress runs. Same handler, permissions and response as
+		// GET /contacts.
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/query',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'get_items' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => $this->get_list_query_args(),
 				),
 			)
 		);
@@ -2988,6 +2976,47 @@ class RestContactController extends RestController {
 		$filters = FiltersManager::instance()->get_groups();
 
 		return new WP_REST_Response( $filters, 200 );
+	}
+
+	/**
+	 * Parameters of the contact list (GET /contacts and POST /contacts/query).
+	 *
+	 * @since 1.11.3
+	 *
+	 * @return array
+	 */
+	private function get_list_query_args() {
+		return array(
+			'keywords'           => array(
+				'description' => __( 'Keyword to search.', 'doublescale' ),
+				'type'        => 'string',
+			),
+			'per_page'           => array(
+				'description' => __( 'Number of items to fetch.', 'doublescale' ),
+				'type'        => 'integer',
+			),
+			'page'               => array(
+				'description' => __( 'Page number.', 'doublescale' ),
+				'type'        => 'integer',
+			),
+			'filters'            => array(
+				'description' => __( 'Filters to apply.', 'doublescale' ),
+				'type'        => 'array',
+			),
+			'subscribed'         => array(
+				'description' => __( 'Subscribed contacts.', 'doublescale' ),
+				'type'        => 'boolean',
+			),
+			'campaign_type'      => array(
+				'description' => __( 'Campaign type for filtering contacts.', 'doublescale' ),
+				'type'        => 'string',
+				'enum'        => CampaignChannel::get_core_channel_strings(),
+			),
+			'has_whatsapp_phone' => array(
+				'description' => __( 'Filter contacts by WhatsApp phone presence.', 'doublescale' ),
+				'type'        => 'boolean',
+			),
+		) + $this->get_sorting_collection_params( self::SORTABLE_COLUMNS );
 	}
 
 	/**

@@ -74,7 +74,7 @@ class SubscriptionRenewalPaymentComplete extends Trigger
 	 */
 	public function load_hooks()
 	{
-		add_action('woocommerce_subscription_renewal_payment_complete', array($this, 'subscription_renewal_payment_complete'));
+		add_action('woocommerce_subscription_renewal_payment_complete', array($this, 'subscription_renewal_payment_complete'), 10, 2);
 	}
 
 	/**
@@ -86,10 +86,16 @@ class SubscriptionRenewalPaymentComplete extends Trigger
 	 * @param WC_Order        $last_order Last order object.
 	 * @return void
 	 */
-	public function subscription_renewal_payment_complete($subscription, $last_order)
+	public function subscription_renewal_payment_complete($subscription, $last_order = null)
 	{
 		if (! $subscription instanceof WC_Subscription) {
 			return;
+		}
+
+		// WCS passes the renewal order as the 2nd arg; fall back to the last renewal order.
+		if (! $last_order instanceof \WC_Order) {
+			$last_order = method_exists($subscription, 'get_last_order') ? $subscription->get_last_order('all', 'renewal') : null;
+			$last_order = $last_order instanceof \WC_Order ? $last_order : null;
 		}
 
 		$data = array(

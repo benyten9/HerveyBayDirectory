@@ -685,7 +685,7 @@ DoubleScale changelog
   * CRM with full activity timeline (emails, SMS, WhatsApp, deals, bookings, pageviews, form submits, automations — one chronological view)
   * Deals & pipelines (drag-and-drop kanban, weighted forecasting, multi-pipeline)
   * Email, SMS, and WhatsApp campaigns
-  * Email sequences (drip campaigns) with delays, conditional branches, and goal-based exits
+  * Email sequences (drip campaigns) with delays and goal-based exits
   * Booking (calendars, availability, embeddable pages)
   * Tasks (team task management linked to contacts and deals)
   * SMTP routing with 20+ providers and automatic failover

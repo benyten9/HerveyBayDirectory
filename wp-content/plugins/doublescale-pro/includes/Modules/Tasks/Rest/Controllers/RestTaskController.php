@@ -1276,7 +1276,7 @@ class RestTaskController extends RestController {
 
 			// Order by due date ascending (earliest first), then priority
 			// Tasks with a due date first (earliest first), the undated ones after them.
-			$query->orderByRaw( 'due_date IS NULL' )->orderBy( 'due_date', 'asc' )->byPriority();
+			$query->orderByRaw( 'due_date IS NULL' )->orderBy( 'due_date', 'asc' )->byPriority()->orderBy( 'id', 'asc' );
 
 			// Get total count before pagination
 			$total_count = $query->count();

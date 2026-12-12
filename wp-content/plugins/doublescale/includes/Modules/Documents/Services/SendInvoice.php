@@ -74,13 +74,8 @@ final class SendInvoice {
 	 * @return WP_Error|null Null when sending is allowed.
 	 */
 	public static function check_preconditions( InvoiceModel $invoice ): ?WP_Error {
-		if ( InvoiceStatus::PAID === (string) $invoice->status ) {
-			return new WP_Error(
-				'invalid_status',
-				__( 'Paid invoices cannot be sent.', 'doublescale' ),
-				array( 'status' => 400 )
-			);
-		}
+		// A paid invoice may be sent too: the customer gets a copy marked paid.
+		// finish() only moves a draft, so the paid status is never touched.
 
 		// Without the shortcode page the email would carry a link to nothing.
 		if ( '' === InvoiceUrl::get_page_url() ) {

@@ -15,6 +15,7 @@ namespace DoubleScale\Modules\Forms\Abstracts;
 defined( 'ABSPATH' ) || exit;
 
 use Exception;
+use DoubleScale\Modules\Activities\Models\ActivityModel;
 use DoubleScale\Modules\Contacts\Models\ContactModel;
 use DoubleScale\Modules\Contacts\Services\LeadRouter;
 use DoubleScale\Modules\Forms\Models\FormModel;
@@ -28,6 +29,23 @@ use DoubleScale\Modules\Automations\Services\RulesManager;
  * Form class
  */
 abstract class Form {
+
+	/**
+	 * "Find existing contacts by": the email alone; phone and WhatsApp count only when the
+	 * submission has no email. The default, also for connections saved before the setting.
+	 */
+	const MATCH_EMAIL = 'email';
+
+	/**
+	 * "Find existing contacts by": the email, then the phone, then the WhatsApp number.
+	 */
+	const MATCH_EMAIL_OR_PHONE = 'email_or_phone';
+
+	/**
+	 * Email statuses a form may move to "subscribed". Anything else (unsubscribed, bounced,
+	 * complained, spam, blocked, or already subscribed) is never changed by a form.
+	 */
+	const UPGRADABLE_EMAIL_STATUSES = array( '', 'unverified', 'pending' );
 
 	/**
 	 * Slug
@@ -242,34 +260,25 @@ abstract class Form {
 				$contact_data = array_filter( $contact_data );
 			}
 
-			if ( ! $update_existing ) {
-				$contact = ContactModel::get_by_email( $contact_data['email'] ?? '' );
-				if ( $contact ) {
-					// The contact's fields stay as they are, but the connection's lists and tags
-					// still apply (they used to be skipped for anyone already in the CRM).
-					if ( ! empty( $lists ) ) {
-						$contact->add_lists( $lists );
-					}
-					if ( ! empty( $tags ) ) {
-						$contact->add_tags( $tags );
-					}
-					$this->save_form_submission( $data, $contact->id );
-					return;
-				}
-			}
-
-			$contact = LeadRouter::with_context(
-				'form',
-				array(
-					'form_id'  => $this->form_data->id ?? null,
-					// Forms → this form → Assign to; none: the default rule.
-					'owner_id' => (int) ( $this->form_data->data['owner_id'] ?? 0 ),
-					'actor_id' => 0,
-				),
-				static function () use ( $contact_data ) {
-					return ContactModel::createOrUpdate( $contact_data );
-				}
+			$resolved = $this->resolve_contact(
+				$contact_data,
+				(string) ( $this->form_data->data['match_contacts_by'] ?? self::MATCH_EMAIL ),
+				(bool) $update_existing
 			);
+			$contact  = $resolved['contact'];
+
+			if ( $resolved['existing'] && ! $update_existing ) {
+				// The contact's fields stay as they are, but the connection's lists and tags
+				// still apply (they used to be skipped for anyone already in the CRM).
+				if ( ! empty( $lists ) ) {
+					$contact->add_lists( $lists );
+				}
+				if ( ! empty( $tags ) ) {
+					$contact->add_tags( $tags );
+				}
+				$this->save_form_submission( $data, $contact->id );
+				return;
+			}
 
 			if ( ! empty( $lists ) ) {
 				$contact->add_lists( $lists );
@@ -325,6 +334,212 @@ abstract class Form {
 
 
 	/**
+	 * Find the contact a connected form submission belongs to, then update or create it.
+	 *
+	 * - Email is matched first. Phone, then WhatsApp, are matched only when the submission
+	 *   has no email, or when the connection is set to "Email or phone".
+	 * - A matched contact's email, phone and WhatsApp number are only filled when empty and
+	 *   nobody else has them: a form never replaces them (a known phone number must not
+	 *   rewrite someone's email). A different email sent with a matched phone is kept as a
+	 *   note on the contact.
+	 * - A form never re-subscribes an unsubscribed, bounced or blocked email, and never
+	 *   moves a subscribed contact back to unverified.
+	 * - A new contact never takes a phone or WhatsApp number that belongs to someone else;
+	 *   it is created without it, with a note.
+	 *
+	 * @param array  $contact_data    Mapped contact fields (with email_status and source).
+	 * @param string $match_by        self::MATCH_EMAIL or self::MATCH_EMAIL_OR_PHONE.
+	 * @param bool   $update_existing Whether a matched contact gets the new answers.
+	 * @return array{contact: ContactModel, existing: bool}
+	 */
+	protected function resolve_contact( array $contact_data, $match_by, $update_existing ) {
+		$identifiers = array( 'email', 'phone', 'whatsapp_phone' );
+		$normalized  = ContactModel::normalize_contact_data( $contact_data );
+		$has_email   = ! empty( $normalized['email'] );
+		$by_phone    = ! $has_email || self::MATCH_EMAIL_OR_PHONE === $match_by;
+
+		$existing   = null;
+		$matched_on = '';
+		foreach ( $identifiers as $identifier ) {
+			if ( empty( $normalized[ $identifier ] ) || ( 'email' !== $identifier && ! $by_phone ) ) {
+				continue;
+			}
+			$existing = ContactModel::find_by_identifiers( array( $identifier => $normalized[ $identifier ] ) );
+			if ( $existing ) {
+				$matched_on = $identifier;
+				break;
+			}
+		}
+
+		if ( $existing ) {
+			if ( $update_existing ) {
+				$this->update_matched_contact( $existing, $normalized, $matched_on );
+			}
+			return array(
+				'contact'  => $existing,
+				'existing' => true,
+			);
+		}
+
+		// A phone or WhatsApp number that already belongs to someone stays theirs.
+		$kept_by = array();
+		foreach ( array( 'phone', 'whatsapp_phone' ) as $identifier ) {
+			if ( empty( $normalized[ $identifier ] ) ) {
+				continue;
+			}
+			$owner = ContactModel::find_by_identifiers( array( $identifier => $normalized[ $identifier ] ) );
+			if ( $owner ) {
+				$kept_by[ $identifier ] = array( $normalized[ $identifier ], $owner );
+				unset( $normalized[ $identifier ] );
+			}
+		}
+
+		$contact = LeadRouter::with_context(
+			'form',
+			array(
+				'form_id'  => $this->form_data->id ?? null,
+				// Forms → this form → Assign to; none: the default rule.
+				'owner_id' => (int) ( $this->form_data->data['owner_id'] ?? 0 ),
+				'actor_id' => 0,
+			),
+			static function () use ( $normalized ) {
+				return ContactModel::create( $normalized );
+			}
+		);
+
+		foreach ( $kept_by as $identifier => $pair ) {
+			list( $number, $owner ) = $pair;
+			$this->add_matching_note(
+				$contact,
+				sprintf(
+					/* translators: 1: "phone" or "WhatsApp number", 2: the number, 3: the other contact's name or email */
+					__( 'The form was sent with the %1$s %2$s, which belongs to %3$s, so it was not saved on this contact.', 'doublescale' ),
+					'phone' === $identifier ? __( 'phone', 'doublescale' ) : __( 'WhatsApp number', 'doublescale' ),
+					$number,
+					$this->contact_label( $owner )
+				)
+			);
+		}
+
+		return array(
+			'contact'  => $contact,
+			'existing' => false,
+		);
+	}
+
+	/**
+	 * Save a submission's answers on a matched contact, keeping its identifiers and its
+	 * subscription choices.
+	 *
+	 * @param ContactModel $contact    Matched contact.
+	 * @param array        $data       Normalized contact data.
+	 * @param string       $matched_on The identifier that matched (email, phone, whatsapp_phone).
+	 * @return void
+	 */
+	private function update_matched_contact( ContactModel $contact, array $data, $matched_on ) {
+		$apply = array();
+
+		foreach ( $data as $key => $value ) {
+			if ( 'email_status' === $key ) {
+				$current = (string) $contact->getAttribute( 'email_status' );
+				if ( 'subscribed' === $value && in_array( $current, self::UPGRADABLE_EMAIL_STATUSES, true ) ) {
+					$apply[ $key ] = $value;
+				}
+				continue;
+			}
+
+			if ( in_array( $key, array( 'email', 'phone', 'whatsapp_phone' ), true ) ) {
+				if ( null === $value || '' === $value || '' !== (string) $contact->getAttribute( $key ) ) {
+					continue;
+				}
+				if ( ContactModel::find_identifier_conflict( array( $key => $value ), (int) $contact->id ) ) {
+					continue;
+				}
+			}
+
+			if ( 'source' === $key && '' !== (string) $contact->getAttribute( 'source' ) ) {
+				continue;
+			}
+
+			$apply[ $key ] = $value;
+		}
+
+		$stored_email = (string) $contact->getAttribute( 'email' );
+		if ( 'email' !== $matched_on && ! empty( $data['email'] ) && '' !== $stored_email && $stored_email !== $data['email'] ) {
+			$this->add_matching_note(
+				$contact,
+				sprintf(
+					/* translators: 1: "phone" or "WhatsApp number", 2: the email sent with the form */
+					__( 'The form matched this contact by %1$s and was sent with another email, %2$s. The saved email was kept.', 'doublescale' ),
+					'phone' === $matched_on ? __( 'phone', 'doublescale' ) : __( 'WhatsApp number', 'doublescale' ),
+					$data['email']
+				)
+			);
+		}
+
+		if ( empty( $apply ) ) {
+			return;
+		}
+
+		$contact->fill( $apply );
+		$contact->save();
+	}
+
+	/**
+	 * Add a system note about how a submission was matched.
+	 *
+	 * @param ContactModel $contact Contact.
+	 * @param string       $text    Note text.
+	 * @return void
+	 */
+	private function add_matching_note( ContactModel $contact, $text ) {
+		if ( ! class_exists( ActivityModel::class ) || ! doublescale_table_exists( 'activities' ) ) {
+			return;
+		}
+		try {
+			ActivityModel::create(
+				array(
+					'contact_id'    => $contact->id,
+					'activity_type' => 'note',
+					'data'          => array(
+						/* translators: %s: form plugin name */
+						'title' => sprintf( __( 'Form submission (%s)', 'doublescale' ), $this->name ?: $this->slug ),
+						'type'  => 'system',
+						'note'  => $text,
+					),
+					'user_id'       => null,
+				)
+			);
+		} catch ( \Throwable $e ) {
+			doublescale_get_logger()->warning(
+				'Could not add a form matching note',
+				array(
+					'code'       => 'form_matching_note_failed',
+					'contact_id' => $contact->id,
+					'error'      => $e->getMessage(),
+				)
+			);
+		}
+	}
+
+	/**
+	 * A short name for a contact in a note: full name, else email, else #id.
+	 *
+	 * @param ContactModel $contact Contact.
+	 * @return string
+	 */
+	private function contact_label( ContactModel $contact ) {
+		$name = trim( (string) $contact->first_name . ' ' . (string) $contact->last_name );
+		if ( '' !== $name ) {
+			return $name;
+		}
+		if ( '' !== (string) $contact->email ) {
+			return (string) $contact->email;
+		}
+		return '#' . $contact->id;
+	}
+
+	/**
 	 * Save form submission
 	 *
 	 * @since 1.0.0
@@ -333,6 +548,13 @@ abstract class Form {
 	 * @param int   $contact_id Contact ID
 	 */
 	protected function save_form_submission( $data, $contact_id = null ) {
+		// One submission, one record: a form connection and each "form submitted"
+		// automation on the same form all reach this point for the same entry.
+		$once_key = $this->submission_once_key( $data );
+		if ( '' !== $once_key && get_transient( $once_key ) ) {
+			return;
+		}
+
 		try {
 			$submission_data = array(
 				'form_id'           => $this->form_data->id ?? null,
@@ -371,6 +593,12 @@ abstract class Form {
 
 			FormSubmissionModel::create( $submission_data );
 
+			if ( '' !== $once_key ) {
+				// The connection is handled in a background task, possibly in another
+				// request, so the marker is a short-lived transient, not a static.
+				set_transient( $once_key, 1, 15 * MINUTE_IN_SECONDS );
+			}
+
 			do_action( 'doublescale_form_submitted', $contact_id );
 		} catch ( Exception $e ) {
 			doublescale_get_logger()->error(
@@ -385,6 +613,30 @@ abstract class Form {
 				)
 			);
 		}
+	}
+
+	/**
+	 * The marker that says this submission is already saved: form plugin + form +
+	 * entry id (or, for plugins without entry ids, the answers themselves).
+	 *
+	 * @param array $data Form submission data.
+	 * @return string Transient name, or '' when the submission can't be told apart.
+	 */
+	protected function submission_once_key( $data ) {
+		if ( ! is_array( $data ) || ! isset( $data['form_id'] ) || '' === (string) $data['form_id'] ) {
+			return '';
+		}
+
+		$entry_id = isset( $data['entry_id'] ) && is_scalar( $data['entry_id'] ) ? (string) $data['entry_id'] : '';
+		if ( '' === $entry_id ) {
+			$answers = $data['entry']['fields'] ?? null;
+			if ( ! is_array( $answers ) || empty( $answers ) ) {
+				return '';
+			}
+			$entry_id = 'answers:' . md5( (string) wp_json_encode( $answers ) );
+		}
+
+		return 'doublescale_form_sub_' . md5( $this->slug . '|' . $this->get_form_id( (string) $data['form_id'] ) . '|' . $entry_id );
 	}
 
 	/**
@@ -713,32 +965,23 @@ abstract class Form {
 				$contact_data = array_filter( $contact_data );
 			}
 
-			if ( ! $update_existing ) {
-				$contact = ContactModel::get_by_email( $contact_data['email'] ?? '' );
-				if ( $contact ) {
-					if ( ! empty( $lists ) ) {
-						$contact->add_lists( $lists );
-					}
-					if ( ! empty( $tags ) ) {
-						$contact->add_tags( $tags );
-					}
-					$this->save_form_submission( $this->submission, $contact->id );
-					return $contact;
-				}
-			}
-
-			$contact = LeadRouter::with_context(
-				'form',
-				array(
-					'form_id'  => $this->form_data->id ?? null,
-					// Forms → this form → Assign to; none: the default rule.
-					'owner_id' => (int) ( $this->form_data->data['owner_id'] ?? 0 ),
-					'actor_id' => 0,
-				),
-				static function () use ( $contact_data ) {
-					return ContactModel::createOrUpdate( $contact_data );
-				}
+			$resolved = $this->resolve_contact(
+				$contact_data,
+				(string) $automation->get_setting( 'match_contacts_by', self::MATCH_EMAIL ),
+				(bool) $update_existing
 			);
+			$contact  = $resolved['contact'];
+
+			if ( $resolved['existing'] && ! $update_existing ) {
+				if ( ! empty( $lists ) ) {
+					$contact->add_lists( $lists );
+				}
+				if ( ! empty( $tags ) ) {
+					$contact->add_tags( $tags );
+				}
+				$this->save_form_submission( $this->submission, $contact->id );
+				return $contact;
+			}
 
 			if ( ! empty( $lists ) ) {
 				$contact->add_lists( $lists );

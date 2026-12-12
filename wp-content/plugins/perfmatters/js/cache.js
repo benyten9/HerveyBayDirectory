@@ -85,7 +85,7 @@
 
 		if(typeof data.cf_class !== 'undefined') {
 			Array.prototype.forEach.call(document.querySelectorAll('#perfmatters-admin [data-cf-card]'), function(card) {
-				card.classList.remove('is-ready', 'is-error', 'is-setup');
+				card.classList.remove('is-ready', 'is-error', 'is-setup', 'is-devmode');
 				if(data.cf_class) {
 					card.classList.add(data.cf_class);
 				}

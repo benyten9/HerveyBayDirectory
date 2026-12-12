@@ -79,7 +79,7 @@ class CourseCompleted extends Trigger
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param int $course Course.
+	 * @param array $course LearnDash data: user (WP_User), course (WP_Post), progress.
 	 * @return void
 	 */
 	public function course_completed($course)
@@ -102,6 +102,5 @@ class CourseCompleted extends Trigger
 		);
 
 		$this->process($data);
-		error_log('Course Completed Trigger: ' . json_encode($data));
 	}
 }

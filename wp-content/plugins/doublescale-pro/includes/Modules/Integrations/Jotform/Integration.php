@@ -3,7 +3,7 @@
  * Jotform integration.
  *
  * Stores the API key only. Each form connection is configured under
- * Forms → SaaS Forms → Jotform.
+ * Forms → Create Form → Connect a form plugin → Jotform.
  *
  * @package DoubleScale\Pro\Pro
  */

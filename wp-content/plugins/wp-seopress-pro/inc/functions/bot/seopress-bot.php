@@ -85,9 +85,9 @@ class Bot {
 	 * Outputs the menu view.
 	 *
 	 * Falls back to a "WordPress X+ required" notice on installs older than
-	 * `\SEOPressPro\Helpers\DataViewsAssets::MIN_WP_VERSION` — the React app
-	 * relies on `@wordpress/dataviews@14`, which crashes on private-API
-	 * mismatches against older `@wordpress/components` builds.
+	 * `\SEOPressPro\Helpers\DataViewsAssets::MIN_WP_VERSION`. The React app
+	 * uses the shared DataViews chunk; see that constant for why older
+	 * versions are left out.
 	 *
 	 * @since 1.0.0
 	 */

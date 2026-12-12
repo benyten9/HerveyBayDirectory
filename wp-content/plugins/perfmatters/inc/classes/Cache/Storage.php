@@ -19,7 +19,7 @@ class Storage
 		require_once PERFMATTERS_PATH . 'inc/cache-runtime.php';
 	}
 
-	//store the finished html and return it unchanged for this response
+	//store the finished html and return that copy. a CDN stores this response, so the comment has to be in it.
 	public static function capture($html)
 	{
 		if(!is_string($html)) {
@@ -30,15 +30,18 @@ class Storage
 		$config = Config::to_file_array();
 		//warmer may still write disk (ignored query in the path) but must not bless the edge response
 		$bless = false;
+		$response = $html;
 
 		if(self::can_store($html, $config)) {
 			$file = perfmatters_cache_request_file($config);
 
 			if($file !== '') {
-				$now = new \DateTimeImmutable('now', wp_timezone());
-				$stored = $html . "\n<!-- Perfmatters | " . $now->format('Y-m-d H:i') . ' UTC' . $now->format('P') . " -->\n";
+				$stored = $html . self::snapshot_comment();
 				//only bless the edge when the file actually landed (unwritable page/ must not CDN-Cache-Control)
-				$bless = self::write($file, $stored) && !Warmer::is_request();
+				if(self::write($file, $stored)) {
+					$response = $stored;
+					$bless = !Warmer::is_request();
+				}
 			}
 		}
 
@@ -46,12 +49,28 @@ class Storage
 			Cloudflare::send_edge_headers($bless);
 		}
 
-		//disk HIT sends this from the drop-in. the miss is the response a host cache stores.
+		//disk HIT sends X-Perfmatters-Cache from the drop-in. this miss is what a shared cache stores.
 		if($bless) {
 			Config::send_vary_header();
 		}
 
-		return $html;
+		return $response;
+	}
+
+	//footer comment on the file and on the response handed to a CDN. disk hits serve the file, so it appears once.
+	//perfmatters_cache_comment: false or '' leaves the comment off. a string replaces it.
+	public static function snapshot_comment()
+	{
+		$now = new \DateTimeImmutable('now', wp_timezone());
+
+		$comment = "\n<!-- Perfmatters | " . $now->format('Y-m-d H:i') . ' UTC' . $now->format('P') . " -->\n";
+		$comment = apply_filters('perfmatters_cache_comment', $comment);
+
+		if(!is_string($comment) || $comment === '') {
+			return '';
+		}
+
+		return $comment;
 	}
 
 	//delete html files for this site. bootstrap config/runtime and the drop-in stay in place

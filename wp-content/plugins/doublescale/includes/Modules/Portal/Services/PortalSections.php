@@ -3,7 +3,8 @@
  * Section-provider registry for the Client Portal.
  *
  * PHP owns *whether a section exists and what data it serves*; the renderer owns
- * *how it looks* (a static slug → React component registry). Each domain module
+ * *how it looks* (a static slug → React component registry), except for a
+ * section with a `render` callback, whose HTML the portal shows as it is. Each domain module
  * contributes a section descriptor via the `doublescale_portal_sections` filter:
  *
  *     add_filter( 'doublescale_portal_sections', function ( array $sections ) {
@@ -17,6 +18,16 @@
  *         );
  *         return $sections;
  *     } );
+ *
+ * An add-on's own section also gives `render`: it gets the signed-in contact
+ * (ContactModel, never null) and returns the page's HTML. The portal fetches it from
+ * `GET /portal/sections/{slug}`, sanitised ({@see RestPortalSectionController}).
+ * Without `render`, a slug the portal does not know stays out of the menu.
+ *
+ *     'render' => static fn( $contact ) => '<h2>Site health</h2>…',
+ *
+ * Check {@see PortalFeatures::SUPPORTS_RENDERED_SECTIONS} to support older versions.
+ * Links between portal pages are written `#/projects`.
  *
  * @package DoubleScale\Modules\Portal
  */
@@ -81,6 +92,8 @@ final class PortalSections {
 				'icon'  => isset( $section['icon'] ) ? sanitize_key( (string) $section['icon'] ) : $slug,
 				'order' => isset( $section['order'] ) ? (int) $section['order'] : 50,
 				'badge' => self::resolve_badge( $section, $contact ),
+				// The add-on draws it: the portal shows the HTML it returns.
+				'rendered' => self::is_rendered( $section ),
 			);
 		}
 
@@ -119,6 +132,38 @@ final class PortalSections {
 			}
 		}
 		return array_values( array_unique( $slugs ) );
+	}
+
+	/**
+	 * The add-on section with this slug that this contact can open and that
+	 * draws itself, or null.
+	 *
+	 * @param string            $slug    Section slug.
+	 * @param ContactModel|null $contact Resolved contact (may be null).
+	 * @return array<string, mixed>|null Raw descriptor, with its `render` callable.
+	 */
+	public static function rendered( string $slug, ?ContactModel $contact ): ?array {
+		if ( '' === $slug || ! PortalAccessGate::visible( 'sections', $slug, PortalAccess::for_contact( $contact ) ) ) {
+			return null;
+		}
+
+		foreach ( self::all() as $section ) {
+			if ( sanitize_key( (string) ( $section['slug'] ?? '' ) ) === $slug && self::is_rendered( $section ) && self::is_available( $section ) ) {
+				return $section;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether the section's page is drawn by its own `render` callback.
+	 *
+	 * @param array<string, mixed> $section Section descriptor.
+	 * @return bool
+	 */
+	private static function is_rendered( array $section ): bool {
+		return isset( $section['render'] ) && is_callable( $section['render'] );
 	}
 
 	/**

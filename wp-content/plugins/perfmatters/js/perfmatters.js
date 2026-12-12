@@ -431,7 +431,7 @@ jQuery(function($) {
 	    else if(action == 'scan_warmer_sources') {
 	    	$('#perfmatters-cache-warmer-sources .perfmatters-option-data').html('');
 	    }
-	    else if(action == 'sync_cloudflare_rules' || action == 'remove_cloudflare_token' || action == 'sync_cache_files' || action == 'cache_clear' || action == 'cache_warmer_start' || action == 'cache_warmer_stop') {
+	    else if(action == 'sync_cloudflare_rules' || action == 'remove_cloudflare_token' || action == 'cf_development_mode' || action == 'sync_cache_files' || action == 'cache_clear' || action == 'cache_warmer_start' || action == 'cache_warmer_stop') {
 	    	//token + nonce only; do not serialize the settings form
 	    }
 	    else {
@@ -497,11 +497,15 @@ jQuery(function($) {
 	    	}
 
 	    	//cache toolbar / Sync Rules / soft cache saves: refresh status cards without a full reload
-	    	if((action == 'sync_cloudflare_rules' || action == 'cache_clear' || action == 'cache_warmer_start' || action == 'cache_warmer_stop' || action == 'save_settings') && r.data && r.data.progress && typeof window.perfmattersCacheApplyProgress === 'function') {
+	    	if((action == 'sync_cloudflare_rules' || action == 'cf_development_mode' || action == 'cache_clear' || action == 'cache_warmer_start' || action == 'cache_warmer_stop' || action == 'save_settings') && r.data && r.data.progress && typeof window.perfmattersCacheApplyProgress === 'function') {
 	    		window.perfmattersCacheApplyProgress(r.data.progress);
 	    		if(r.data.progress.running && typeof window.perfmattersCacheWarmerPoll === 'function') {
 	    			window.perfmattersCacheWarmerPoll();
 	    		}
+	    	}
+
+	    	if(action == 'cf_development_mode' && r.data && r.data.label) {
+	    		text.text(r.data.label);
 	    	}
 
 	    	//returning painted holds the button reset until scan rows finish

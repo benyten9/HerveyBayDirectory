@@ -51,7 +51,7 @@ class RestController extends RestIntegrationController {
 					'label'       => __( 'API key', 'doublescale' ),
 					'type'        => 'string',
 					'required'    => true,
-					'description' => __( 'Create one in Jotform → Account → API. Then add a form under Forms → SaaS Forms → Jotform.', 'doublescale' ),
+					'description' => __( 'Create one in Jotform → Account → API. Then add a form under Forms → Create Form → Connect a form plugin → Jotform.', 'doublescale' ),
 					'arg_options' => array(
 						'sanitize_callback' => 'sanitize_text_field',
 					),
@@ -172,8 +172,10 @@ class RestController extends RestIntegrationController {
 				'fields' => $answers,
 			),
 			'fields'   => $fields,
-			'form_id'  => $jotform_id,
-			'entry_id' => $params['submissionID'] ?? '',
+			'form_id'    => $jotform_id,
+			'entry_id'   => $params['submissionID'] ?? '',
+			// {{metadata:form_title}}: Jotform posts the title as formTitle.
+			'form_title' => $this->form_title( $params, $jotform_id ),
 		);
 
 		$form_active = $handler->is_form_active( $jotform_id );
@@ -205,6 +207,35 @@ class RestController extends RestIntegrationController {
 		$handler->process_automations( $submission );
 
 		return new WP_REST_Response( array( 'received' => true ), 200 );
+	}
+
+	/**
+	 * The form's title: from the webhook (formTitle), else from the Jotform API.
+	 *
+	 * @param array  $params     Webhook params.
+	 * @param string $jotform_id External form ID.
+	 * @return string
+	 */
+	private function form_title( array $params, $jotform_id ) {
+		$title = trim( (string) ( $params['formTitle'] ?? '' ) );
+		if ( '' !== $title ) {
+			return $title;
+		}
+
+		try {
+			$integration = \DoubleScale\Core\Managers\IntegrationsManager::instance()->get_integration( 'jotform' );
+			$api         = $integration ? $integration->connect() : false;
+			if ( $api && method_exists( $api, 'get_form' ) ) {
+				$response = $api->get_form( $jotform_id );
+				if ( ! empty( $response['success'] ) ) {
+					return trim( (string) ( $response['data']['content']['title'] ?? '' ) );
+				}
+			}
+		} catch ( \Throwable $e ) {
+			// The title is only cosmetic: never fail the webhook over it.
+		}
+
+		return '';
 	}
 
 	/**

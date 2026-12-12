@@ -76,6 +76,11 @@ class MembershipLevelChanged extends Trigger
 	 */
 	public function membership_level_changed($level_id, $user_id, $cancel_level = null)
 	{
+		// Expiry also changes the level (to 0): only the Membership Expired trigger fires then.
+		if (\DoubleScale\Pro\Modules\Automations\Support\PmproExpiryContext::is_expiry($level_id, $user_id, $cancel_level)) {
+			return;
+		}
+
 		$user = get_user_by('ID', $user_id);
 		if (! $user instanceof WP_User) {
 			return;

@@ -1,1 +1,1 @@
-<?php return array('dependencies' => array('react', 'react-dom', 'wp-components', 'wp-compose', 'wp-data', 'wp-date', 'wp-deprecated', 'wp-element', 'wp-i18n', 'wp-keycodes', 'wp-primitives', 'wp-private-apis'), 'version' => 'a7820e92f05fe426660f');
+<?php return array('dependencies' => array('react', 'react-dom', 'wp-data', 'wp-date', 'wp-hooks', 'wp-i18n'), 'version' => '62ece33036d5c990f859');

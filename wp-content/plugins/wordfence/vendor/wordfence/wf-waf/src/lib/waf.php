@@ -1523,8 +1523,12 @@ HTML
 					$prefix = $retryPrefix !== null ? $retryPrefix : $lexerErrorPrefix;
 					$result = isset($this->scores[$paramKey][$category])
 						&& $this->scores[$paramKey][$category] >= $threshold
-						&& $prefix !== null
-						&& wfWAFSQLiParser::testForSQLi($prefix, $this->sqliBudget) === true;
+						&& $prefix !== null;
+					if ($result && $failedComparison->getAction() === 'matchCount' && $rule->getScore() > 0) {
+						$prefixMatches = $this->matchSQLiRegex($rule, $paramKey, $prefix, $failedComparison->getExpected());
+						$result = $prefixMatches !== false && $prefixMatches['count'] * $rule->getScore() >= $threshold;
+					}
+					$result = $result && wfWAFSQLiParser::testRecoveredPrefix($prefix, $this->sqliBudget);
 				}
 			}
 			if ($result !== true) {

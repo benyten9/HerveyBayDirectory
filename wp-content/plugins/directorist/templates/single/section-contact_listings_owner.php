@@ -18,12 +18,12 @@ $fields = $listing->contact_owner_fields( $section_data['fields'] );
 
     <header class="directorist-card__header">
 
-        <h3 class="directorist-card__header__title">
+        <h2 class="directorist-card__header__title">
             <?php if ( ! empty( $icon ) ) : ?>
                 <span class="directorist-card__header-icon"><?php directorist_icon( $icon );?></span>
             <?php endif; ?>
             <span class="directorist-card__header-text"><?php echo esc_html( $label );?></span>
-        </h3>
+        </h2>
 
     </header>
 

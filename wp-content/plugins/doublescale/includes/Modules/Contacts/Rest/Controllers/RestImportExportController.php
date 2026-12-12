@@ -145,6 +145,12 @@ class RestImportExportController extends RestController {
 							'required' => false,
 							'type'     => 'string',
 						),
+						'sms_status'            => array(
+							'description' => __( 'SMS status for new contacts when no SMS status column is mapped. Default: unsubscribed (an import never grants SMS consent by itself).', 'doublescale' ),
+							'required'    => false,
+							'type'        => 'string',
+							'enum'        => array( 'subscribed', 'unsubscribed' ),
+						),
 						'assign_owner_id'       => array(
 							'description' => __( 'Manager only: the team member imported contacts are assigned to. Agents always import under their own name.', 'doublescale' ),
 							'required'    => false,
@@ -659,6 +665,7 @@ class RestImportExportController extends RestController {
 		$status                = $request->get_param( 'status' ) ?? 'subscribed';
 		$update_existing       = $request->get_param( 'update_existing' ) ?? false;
 		$send_double_optin     = $request->get_param( 'send_double_optin' ) ?? false;
+		$sms_status            = $request->get_param( 'sms_status' ) ?? 'unsubscribed';
 		$credentials           = $request->get_param( 'credentials' ) ?? array();
 		$membership_filter     = $request->get_param( 'membership_filter' ) ?? array();
 		$phone_is_whatsapp     = $request->get_param( 'phone_is_whatsapp' );
@@ -672,6 +679,7 @@ class RestImportExportController extends RestController {
 			'status'                => $status,
 			'update_existing'       => $update_existing,
 			'send_double_optin'     => $send_double_optin,
+			'sms_status'            => $sms_status,
 			'lists_mapping'         => $lists_mapping,
 			'tags_mapping'          => $tags_mapping,
 			'custom_fields_mapping' => $custom_fields_mapping,

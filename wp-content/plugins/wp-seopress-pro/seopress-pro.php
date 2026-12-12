@@ -3,7 +3,7 @@
  * Plugin Name: SEOPress PRO
  * Plugin URI: https://www.seopress.org/wordpress-seo-plugins/pro/
  * Description: The PRO version of SEOPress. SEOPress required (free).
- * Version: 10.4
+ * Version: 10.4.1
  * Author: The SEO Guys at SEOPress
  * Author URI: https://www.seopress.org/wordpress-seo-plugins/pro/
  * License: GPLv3 or later
@@ -40,7 +40,7 @@ defined( 'ABSPATH' ) || exit( 'Please don&rsquo;t call the plugin directly. Than
 /**
  * Define constants
  */
-define( 'SEOPRESS_PRO_VERSION', '10.4' );
+define( 'SEOPRESS_PRO_VERSION', '10.4.1' );
 define( 'SEOPRESS_PRO_AUTHOR', 'Benjamin Denis' );
 define( 'STORE_URL_SEOPRESS', 'https://www.seopress.org' );
 define( 'ITEM_ID_SEOPRESS', 113 );
@@ -1506,7 +1506,7 @@ function seopress_pro_enqueue_react_dashboard( $hook ) {
 	$style_file = plugin_dir_path( __FILE__ ) . 'public/admin/dashboard/index.css';
 	if ( file_exists( $style_file ) ) {
 		$style_version = SEOPRESS_PRO_VERSION;
-		if ( '10.4' === $style_version || empty( $style_version ) ) {
+		if ( '10.4.1' === $style_version || empty( $style_version ) ) {
 			$style_version = substr( md5_file( $style_file ), 0, 12 );
 		}
 		wp_enqueue_style(
@@ -2054,7 +2054,7 @@ function seopress_pro_export_merge_site_specific( $categories, $key, $fields, $l
 
 /**
  * Bounce the React DataViews admin pages to their classic CPT screens on
- * WordPress versions too old to run `@wordpress/dataviews@14`.
+ * WordPress versions too old to run `@wordpress/dataviews`.
  *
  * Hooked on `admin_init` so the redirect happens BEFORE `admin-header.php`
  * emits any output — `wp_safe_redirect()` can't run from the render
@@ -2132,7 +2132,7 @@ function seopress_pro_enqueue_redirections_assets( $hook ) {
 	}
 
 	// Skip the DataViews bundle on WP versions older than the minimum required
-	// for `@wordpress/dataviews@14`. The submenu render callback redirects to
+	// for `@wordpress/dataviews`. The submenu render callback redirects to
 	// the classic `seopress_404` CPT screen instead.
 	if ( ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {
 		return;
@@ -2331,7 +2331,7 @@ function seopress_pro_enqueue_schemas_assets( $hook ) {
 	}
 
 	// Skip the DataViews bundle on WP versions older than the minimum required
-	// for `@wordpress/dataviews@14`. The submenu render callback redirects to
+	// for `@wordpress/dataviews`. The submenu render callback redirects to
 	// the classic `seopress_schemas` CPT screen instead.
 	if ( ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {
 		return;
@@ -2666,7 +2666,7 @@ function seopress_pro_render_dataviews_unsupported_notice( $title ) {
  * Render the Broken Links DataViews admin page.
  *
  * Falls back to a "WordPress %s+ required" notice on WordPress versions too
- * old for `@wordpress/dataviews@14` — this page has no classic CPT
+ * old for `@wordpress/dataviews` — this page has no classic CPT
  * equivalent to redirect to.
  *
  * @since 9.8.0
@@ -2696,7 +2696,7 @@ function seopress_broken_links_page_render() {
  */
 function seopress_pro_enqueue_broken_links_assets( $hook ) {
 	// Skip the DataViews bundle on WP versions older than the minimum required
-	// for `@wordpress/dataviews@14`. The submenu render callback shows a
+	// for `@wordpress/dataviews`. The submenu render callback shows a
 	// "WP X+ required" notice instead — there is no legacy CPT screen to fall
 	// back to for this page.
 	if ( ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {
@@ -2748,7 +2748,7 @@ if ( SEOPRESS_PRO_RUNTIME_READY ) {
  */
 function seopress_pro_enqueue_site_audit_assets( $hook ) {
 	// Skip the DataViews bundle on WP versions older than the minimum required
-	// for `@wordpress/dataviews@14`. The audit submenu render callback shows
+	// for `@wordpress/dataviews`. The audit submenu render callback shows
 	// a "WP X+ required" notice instead — there is no legacy screen to fall
 	// back to for this page.
 	if ( ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {

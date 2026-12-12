@@ -680,7 +680,10 @@ if ( ! class_exists( 'ATBDP_Tools' ) ) :
                 delete_comment_meta( $comment_id, $key );
 
                 foreach ( $values as $value ) {
-                    add_comment_meta( $comment_id, $key, maybe_unserialize( $value ) );
+                    $value = $this->decode_imported_meta_value( $value );
+                    if ( ! is_wp_error( $value ) ) {
+                        add_comment_meta( $comment_id, $key, $value );
+                    }
                 }
             }
         }
@@ -853,20 +856,68 @@ if ( ! class_exists( 'ATBDP_Tools' ) ) :
             return date( 'Y-m-d H:i:s', $timestamp );
         }
 
-        // maybe_unserialize_csv_string
         public function maybe_unserialize_csv_string( $data ) {
-            if ( ! is_string( $data ) ) {
-                return $data;
+            // Older CSV exports may contain two layers of serialization.
+            for ( $depth = 0; $depth < 2; ++$depth ) {
+                $value = $this->decode_imported_meta_value( $data, true );
+                if ( ! is_string( $value ) || $value === $data ) {
+                    return is_wp_error( $value ) ? null : $value;
+                }
+
+                $data = $value;
             }
 
-            $_data = str_replace( "'", '"', $data );
-            $_data = maybe_unserialize( maybe_unserialize( $_data ) );
+            // Do not store a third serialized layer for another reader to decode.
+            return $this->decode_imported_meta_value( $data, true ) === $data ? $data : null;
+        }
 
-            if ( ! empty( $_data ) ) {
-                return $_data;
+        protected function decode_imported_meta_value( $value, $legacy_quotes = false ) {
+            if ( ! is_string( $value ) ) {
+                return $value;
             }
 
-            return $data;
+            $serialized = trim( $value );
+            if ( ! is_serialized( $serialized ) && ! preg_match( '/\A(?:[aCEOsS]:[0-9]+:|[Rr]:[0-9]+;|d:(?:-?INF|NAN);\z)/', $serialized ) ) {
+                return $value;
+            }
+
+            if ( ! self::is_safe_serialized_import_value( $serialized ) ) {
+                $serialized = $legacy_quotes ? str_replace( "'", '"', $serialized ) : $serialized;
+                if ( ! $legacy_quotes || ! self::is_safe_serialized_import_value( $serialized ) ) {
+                    return new WP_Error( 'directorist_invalid_import_meta' );
+                }
+            }
+
+            // The token check also excludes enums and recursive references.
+            $decoded = @unserialize( $serialized, [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged
+            if ( false === $decoded && 'b:0;' !== $serialized ) {
+                return new WP_Error( 'directorist_invalid_import_meta' );
+            }
+
+            return $decoded;
+        }
+
+        protected static function is_safe_serialized_import_value( $serialized ) {
+            $length = strlen( $serialized );
+
+            for ( $offset = 0; $offset < $length; ) {
+                if ( ! preg_match( '/\G(?:s:([0-9]+):"|a:[0-9]+:\{|b:[01];|i:[+-]?[0-9]+;|d:(?:-?INF|NAN|[0-9.eE+-]+);|N;|\})/', $serialized, $token, 0, $offset ) ) {
+                    return false;
+                }
+
+                $offset += strlen( $token[0] );
+                if ( isset( $token[1] ) ) {
+                    // Skip string content by its byte length, including any embedded delimiters.
+                    $string_length = (int) $token[1];
+                    if ( $string_length > $length - $offset - 2 || '";' !== substr( $serialized, $offset + $string_length, 2 ) ) {
+                        return false;
+                    }
+
+                    $offset += $string_length + 2;
+                }
+            }
+
+            return true;
         }
 
         public static function atbdp_legacy_insert_attachment_from_url( $file_url, $post_id ) {

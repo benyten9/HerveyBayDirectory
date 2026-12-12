@@ -8,32 +8,44 @@
     registry.registerAfterMount((app, builderData, context) => {
       const store = app.$store;
       const menu = builderData.layouts.other_features;
-      if (!menu || !store.state.fields.mcp_enabled) return;
+      if (!menu) return;
+      // Move the whole menu out of the redesign fallback, including webhook fields.
+      const menuFields = new Set();
+      const collectFields = (node) => {
+        (node.fields || []).forEach((key) => menuFields.add(key));
+        ["sections", "submenu"].forEach((kind) => {
+          Object.values(node[kind] || {}).forEach(collectFields);
+        });
+      };
+      collectFields(menu);
+      const hasFields = (node) =>
+        (node.fields || []).length > 0 ||
+        ["sections", "submenu"].some((kind) =>
+          Object.values(node[kind] || {}).some(hasFields),
+        );
       const prune = (node) => {
         let removed = false;
-        if (Array.isArray(node.fields) && node.fields.includes("mcp_enabled")) {
-          node.fields = node.fields.filter((key) => key !== "mcp_enabled");
-          removed = true;
+        if (Array.isArray(node.fields)) {
+          const remaining = node.fields.filter((key) => !menuFields.has(key));
+          removed = remaining.length !== node.fields.length;
+          if (removed) node.fields = remaining;
         }
         ["sections", "submenu"].forEach((kind) => {
           Object.keys(node[kind] || {}).forEach((key) => {
             const child = node[kind][key];
             if (prune(child)) {
               removed = true;
-              if (
-                (Array.isArray(child.fields) && !child.fields.length) ||
-                (child.sections && !Object.keys(child.sections).length) ||
-                (child.submenu && !Object.keys(child.submenu).length)
-              )
-                context.Vue.delete(node[kind], key);
+              if (!hasFields(child)) context.Vue.delete(node[kind], key);
             }
           });
         });
+        if (removed && node.submenu && !Object.keys(node.submenu).length)
+          context.Vue.delete(node, "submenu");
         return removed;
       };
       Object.keys(store.state.layouts).forEach((key) => {
         const node = store.state.layouts[key];
-        if (prune(node) && node.submenu && !Object.keys(node.submenu).length)
+        if (prune(node) && !hasFields(node))
           context.Vue.delete(store.state.layouts, key);
       });
       const displayMenu = JSON.parse(JSON.stringify(menu));

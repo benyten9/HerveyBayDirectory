@@ -117,7 +117,8 @@ class SaasFormAutomationWebhookSync {
 	}
 
 	/**
-	 * Register the webhook for a form (idempotent — WebhookService de-dupes).
+	 * Register the webhook for a form, only when it is missing (Typeform's PUT by
+	 * tag replaces; Jotform is checked by URL first).
 	 *
 	 * @param string $slug    Integration slug.
 	 * @param string $form_id External form id.
@@ -130,11 +131,9 @@ class SaasFormAutomationWebhookSync {
 		}
 
 		if ( 'jotform' === $slug ) {
-			JotformWebhookService::ensure_integration_secret();
-			$api = $integration->connect();
-			if ( $api ) {
-				$api->create_webhook( $form_id, $integration->get_webhook_url() );
-			}
+			// Jotform keeps every copy of the same URL (each one delivers the
+			// submission again), so only add the webhook when it is missing.
+			JotformWebhookService::ensure_webhook( $integration->connect(), $integration, $form_id );
 			return;
 		}
 

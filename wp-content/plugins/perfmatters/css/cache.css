@@ -152,6 +152,9 @@
 .perfmatters-cache-status-cloudflare.is-ready .perfmatters-cache-cf-icon {
   color: #f6821f;
 }
+.perfmatters-cache-status-cloudflare.is-devmode .perfmatters-cache-cf-icon {
+  color: #4A89DD;
+}
 .perfmatters-cache-status-cloudflare.is-error .perfmatters-cache-cf-icon {
   color: #d63638;
 }

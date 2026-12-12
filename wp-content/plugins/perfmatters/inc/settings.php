@@ -294,6 +294,22 @@ function perfmatters_settings() {
         )
     );
 
+    //disable random content (WordPress 7.2+)
+    if(function_exists('wp_is_random_content_redirect_enabled')) {
+
+        add_settings_field(
+            'disable_random_content',
+            perfmatters_title(__('Disable Random Content', 'perfmatters'), 'disable_random_content', 'https://perfmatters.io/docs/disable-random-content/'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'perfmatters_options',
+            array(
+                'id' => 'disable_random_content',
+                'tooltip' => __('Stops WordPress from redirecting /random/ and related archive URLs to a random post.', 'perfmatters')
+            )
+        );
+    }
+
     //separate block styles
     if(version_compare(get_bloginfo('version'), '6.9' , '<')) {
 
@@ -2064,6 +2080,24 @@ function perfmatters_settings() {
             )
         );
 
+        //action button. on/off lives on the Cloudflare status option and changes only after Cloudflare confirms.
+        add_settings_field(
+            'cf_development_mode',
+            perfmatters_title(__('Development Mode', 'perfmatters'), 'cache-cf_development_mode', 'https://perfmatters.io/docs/cloudflare-edge-cache/#development-mode'),
+            'perfmatters_print_input',
+            'perfmatters_options',
+            'cache_cloudflare',
+            array(
+                'section' => 'cache',
+                'id' => 'cf_development_mode',
+                'input' => 'button',
+                'action' => 'cf_development_mode',
+                'title' => Perfmatters\Cache\Cloudflare::development_mode_button_label(),
+                'class' => 'cache-cloudflare ' . (empty($perfmatters_options['cache']['cloudflare']) ? ' hidden' : ''),
+                'tooltip' => __('Bypass Cloudflare\'s edge cache for this zone so changes to images, CSS, and JavaScript show up right away. Cloudflare turns it off after 3 hours.', 'perfmatters')
+            )
+        );
+
         //cache rules
         add_settings_section('cache_rules', '', '__return_false', 'perfmatters_options');
 
@@ -2118,8 +2152,8 @@ function perfmatters_settings() {
             )
         );
 
-        //disk-only cache key variants — same omit pattern as Page Cache fields when disk is unavailable
-        if(Perfmatters\Cache::disk_available()) {
+        //disk cache key, and the params the warmer is allowed to request when disk cannot run
+        if(Perfmatters\Cache::disk_available() || !empty($perfmatters_options['cache']['warmer'])) {
 
             //query strings
             add_settings_field(
@@ -2134,7 +2168,7 @@ function perfmatters_settings() {
                     'input' => 'textarea',
                     'textareatype' => 'oneperline',
                     'placeholder' => "orderby\nfilter",
-                    'tooltip' => __('Store a separate cache file for these query parameters. Parameters that are not listed skip the cache. Format: one per line', 'perfmatters')
+                    'tooltip' => __('Store a separate cache file for these query parameters, and keep them on URLs the warmer requests. Parameters that are not listed are ignored. Format: one per line', 'perfmatters')
                 )
             );
         }

@@ -3,7 +3,7 @@
 Plugin Name: Perfmatters
 Plugin URI: https://perfmatters.io/
 Description: Perfmatters is a lightweight performance plugin developed to speed up your WordPress site.
-Version: 2.7.2
+Version: 2.7.3
 Requires at least: 5.5
 Requires PHP: 8.1
 Author: forgemedia
@@ -24,7 +24,7 @@ if(!defined('ABSPATH')) {
 define('PERFMATTERS_STORE_URL', 'https://perfmatters.io/');
 define('PERFMATTERS_ITEM_ID', 696);
 define('PERFMATTERS_ITEM_NAME', 'perfmatters');
-define('PERFMATTERS_VERSION', '2.7.2');
+define('PERFMATTERS_VERSION', '2.7.3');
 define('PERFMATTERS_PATH', plugin_dir_path(__FILE__ ));
 define('PERFMATTERS_URL', plugin_dir_url(__FILE__));
 if(!defined('PMMU_PLUGIN_DIR')) {
@@ -346,7 +346,8 @@ function perfmatters_deactivate() {
 		}
 	}
 
-	//page cache drop-in / warmer / CF must not outlive the plugin
+	//page cache drop-in / warmer / CF rules must not outlive the plugin.
+	//the API token stays; clean uninstall is what removes it.
 	if(class_exists('Perfmatters\\Cache')) {
 		Perfmatters\Cache::uninstall();
 	}
@@ -684,7 +685,7 @@ function perfmatters_uninstall() {
 					switch_to_blog((int) $site['blog_id']);
 
 					if(class_exists('Perfmatters\\Cache')) {
-						Perfmatters\Cache::uninstall();
+						Perfmatters\Cache::uninstall(true);
 					}
 
 					//remove options
@@ -716,7 +717,7 @@ function perfmatters_uninstall() {
 			global $wpdb;
 
 			if(class_exists('Perfmatters\\Cache')) {
-				Perfmatters\Cache::uninstall();
+				Perfmatters\Cache::uninstall(true);
 			}
 
 			//remove options

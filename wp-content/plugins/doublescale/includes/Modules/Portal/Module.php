@@ -102,6 +102,7 @@ final class Module extends AbstractModule {
 			Rest\Controllers\RestPortalNotificationsController::class,
 			Rest\Controllers\RestPortalSearchController::class,
 			Rest\Controllers\RestPortalFirstVisitController::class,
+			Rest\Controllers\RestPortalSectionController::class,
 		);
 	}
 

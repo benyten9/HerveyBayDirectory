@@ -121,11 +121,15 @@ final class Retriever {
 			return $empty;
 		}
 
+		// Articles another plugin keeps from this reader (a membership): left
+		// out in the queries, so they never take the place of an open one.
+		$kept_back = method_exists( KbPublicArticles::class, 'hidden_article_ids' ) ? KbPublicArticles::hidden_article_ids() : array();
+
 		// The site's own pages (SitePages) are for everyone: any reader may get them.
 		$pages   = in_array( KbArticleModel::VISIBILITY_PUBLIC, $allowed, true ) && SitePages::enabled() ? SitePages::settings()['post_types'] : array();
-		$rows    = array() !== $terms ? array_merge( self::candidates( $terms, $allowed ), self::page_candidates( $terms, $pages ) ) : array();
+		$rows    = array() !== $terms ? array_merge( self::candidates( $terms, $allowed, $kept_back ), self::page_candidates( $terms, $pages ) ) : array();
 		$words   = array() !== $rows ? self::rank( $rows, $terms ) : array();
-		$meaning = null !== $query ? self::by_meaning( $query, $allowed, $pages ) : array();
+		$meaning = null !== $query ? self::by_meaning( $query, $allowed, $pages, $kept_back ) : array();
 		if ( array() === $words && array() === $meaning ) {
 			return $empty;
 		}
@@ -169,13 +173,17 @@ final class Retriever {
 	 * @param string[]                              $allowed Visibilities.
 	 * @return array<int, array<string, mixed>> Most similar first.
 	 */
-	private static function by_meaning( array $query, array $allowed, array $page_types = array() ): array {
+	private static function by_meaning( array $query, array $allowed, array $page_types = array(), array $kept_back = array() ): array {
 		global $wpdb;
 		$chunks   = Indexer::table();
 		$articles = $wpdb->prefix . 'doublescale_kb_articles';
 		$in       = implode( ',', array_fill( 0, count( $allowed ), '%s' ) );
 		$live     = "a.status = %s AND a.include_in_assistant = 1 AND a.visibility IN ({$in})";
 		$live_arg = array_merge( array( KbArticleModel::STATUS_PUBLISHED ), $allowed );
+		if ( array() !== $kept_back ) {
+			$live    .= ' AND a.id NOT IN (' . implode( ',', array_fill( 0, count( $kept_back ), '%d' ) ) . ')';
+			$live_arg = array_merge( $live_arg, array_map( 'intval', $kept_back ) );
+		}
 		$scan     = max( 1, (int) apply_filters( 'doublescale_help_meaning_scan', self::MEANING_SCAN ) );
 
 		// Only fingerprints first; newest first, so past the cap it is the
@@ -457,7 +465,7 @@ final class Retriever {
 	 * @param string[] $allowed Visibilities.
 	 * @return array<int, object>
 	 */
-	private static function candidates( array $terms, array $allowed ): array {
+	private static function candidates( array $terms, array $allowed, array $kept_back = array() ): array {
 		global $wpdb;
 		$chunks   = Indexer::table();
 		$articles = $wpdb->prefix . 'doublescale_kb_articles';
@@ -466,6 +474,13 @@ final class Retriever {
 		$args = array( KbArticleModel::STATUS_PUBLISHED );
 		foreach ( $allowed as $visibility ) {
 			$args[] = $visibility;
+		}
+		$not_in = '';
+		if ( array() !== $kept_back ) {
+			$not_in = ' AND a.id NOT IN (' . implode( ',', array_fill( 0, count( $kept_back ), '%d' ) ) . ')';
+			foreach ( $kept_back as $id ) {
+				$args[] = (int) $id;
+			}
 		}
 		foreach ( $terms as $term ) {
 			$like[] = 'c.search_text LIKE %s';
@@ -487,7 +502,7 @@ final class Retriever {
 			INNER JOIN {$articles} a ON a.id = c.article_id
 			WHERE a.status = %s
 				AND a.include_in_assistant = 1
-				AND a.visibility IN ({$in})
+				AND a.visibility IN ({$in}){$not_in}
 				AND (" . implode( ' OR ', $like ) . ')
 			ORDER BY (' . implode( ' + ', $score ) . ') DESC, c.id ASC
 			LIMIT %d';

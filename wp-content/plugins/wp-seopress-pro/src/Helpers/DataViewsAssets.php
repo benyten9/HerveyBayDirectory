@@ -28,13 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class DataViewsAssets {
 
 	/**
-	 * Minimum WordPress version required to run the bundled
-	 * `@wordpress/dataviews@14` chunk.
+	 * Minimum WordPress version required to run the bundled DataViews chunk.
 	 *
-	 * The package opt-ins to `@wordpress/private-apis` with the legacy
-	 * consent string and unlocks `Menu`, `Badge`, `DateCalendar`,
-	 * `Validated*Control`, `kebabCase`, etc. from `@wordpress/components`'s
-	 * private API surface. Empirical results:
+	 * Measured with `@wordpress/dataviews@14`, which unlocked `Menu`, `Badge`,
+	 * `DateCalendar`, etc. from the private API surface of core's
+	 * `wp-components`:
 	 *
 	 * - WP 6.5 — `@wordpress/dataviews` not in core's `private-apis`
 	 *   allowlist; the opt-in throws.
@@ -44,6 +42,11 @@ class DataViewsAssets {
 	 *   row exists or a column header menu opens.
 	 * - WP 6.7 — same crash as 6.6 (TriggerButton missing).
 	 * - WP 6.8+ — confirmed working.
+	 *
+	 * The chunk now bundles `@wordpress/dataviews/wp` (22+), which carries its
+	 * own copies of `components`, `ui` and `private-apis` and reads no private
+	 * API from core, so the 6.5–6.7 failures above may no longer apply. 6.8 is
+	 * kept because older versions have not been re-tested with it.
 	 *
 	 * Pages that depend on this constant fall back to the classic CPT
 	 * screens (or a plain notice) when the running WP is older. The

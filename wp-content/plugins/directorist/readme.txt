@@ -5,7 +5,7 @@ Tags: business directory, listings, classifieds, directory plugin, directory
 Requires at least: 4.6
 Tested up to: 7.1
 Requires PHP: 7.0
-Stable tag: 8.12.4
+Stable tag: 8.13
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -299,6 +299,25 @@ Directorist is developer-friendly with plenty of hooks and filters. You can exte
 Directorist comes with an AI-powered directory builder. Use the Create with AI option, provide directory name, location and AI will build the directory for you.
 
 == Changelog ==
+
+= 8.13 - Dec 8, 2026 =
+
+**New**
+
+- Added webhooks to send directory activity updates to other apps.
+
+**Security**
+
+- Made guest listing uploads private during submission and tightened REST API permission checks.
+
+**Fixed**
+
+- Add Listing submissions failing without an error message or clearing the form after an unexpected response.
+- OpenStreetMap marker clusters depending on an external service to load their scripts and styles.
+- The assigned sign-in page being replaced during migration to version 8.
+- Incorrect heading levels on single listing pages.
+- The admin order screen requesting an order with a missing or invalid ID.
+- AddonsKit for Elementor being installed during upgrades when Directorist Elementor Integration was already active.
 
 = 8.12.4 - Dec 3, 2026 =
 

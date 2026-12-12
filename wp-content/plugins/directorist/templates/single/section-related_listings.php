@@ -18,7 +18,7 @@ if ( ! $related->have_posts() ) {
 
     <div class="directorist-related-listing-header">
 
-        <h3 class="directorist-related-listing-header__title"><?php echo esc_html( $label );?></h3>
+        <h2 class="directorist-related-listing-header__title"><?php echo esc_html( $label );?></h2>
 
     </div>
 

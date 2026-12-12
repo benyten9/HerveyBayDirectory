@@ -419,28 +419,30 @@ SWBD;
                 $prepared_options[ $option_key ] = Directorist\Helper::maybe_json( $option_value, true );
             }
 
-            /** Allow field owners to reject a settings batch without partial writes. */
-            $validation = apply_filters( 'directorist_validate_settings', null, $prepared_options );
-            if ( is_wp_error( $validation ) ) {
+            $saved = \Directorist\Modules\Webhook\Settings\Settings::save_options(
+                static function ( array $atbdp_options ) use ( $prepared_options ) {
+                    /** Allow field owners to reject a settings batch without partial writes. */
+                    $validation = apply_filters( 'directorist_validate_settings', null, $prepared_options );
+                    if ( is_wp_error( $validation ) ) {
+                        return $validation;
+                    }
+
+                    $atbdp_options = array_replace( $atbdp_options, $prepared_options );
+                    if ( array_key_exists( 'payment_currency_exchange_rate', $prepared_options ) ) {
+                        $atbdp_options['payment_currency_exchange_pair'] = \Directorist\Checkout\Currency::exchange_rate_pair( $atbdp_options );
+                    }
+
+                    return $atbdp_options;
+                }
+            );
+            if ( is_wp_error( $saved ) ) {
                 $status['status_log'] = [
                     'type' => 'error',
-                    'message' => $validation->get_error_message(),
+                    'message' => $saved->get_error_message(),
                 ];
 
                 return [ 'status' => $status ];
             }
-
-            // Update the options using the existing shared storage contract.
-            $atbdp_options = get_option( 'atbdp_option' );
-            foreach ( $prepared_options as $option_key => $option_value ) {
-                $atbdp_options[ $option_key ] = $option_value;
-            }
-
-            if ( array_key_exists( 'payment_currency_exchange_rate', $prepared_options ) ) {
-                $atbdp_options['payment_currency_exchange_pair'] = \Directorist\Checkout\Currency::exchange_rate_pair( $atbdp_options );
-            }
-
-            update_option( 'atbdp_option', $atbdp_options );
 
             /**
             * @since 7.3.0

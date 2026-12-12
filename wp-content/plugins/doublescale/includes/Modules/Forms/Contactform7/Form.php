@@ -152,7 +152,10 @@ class Form extends Abstracts_Form {
 	 * @return void
 	 */
 	public function process( $contact_form, $result ) {
-		global $wpdb;
+		if ( ! self::is_real_submission( $result ) ) {
+			return;
+		}
+
 		$data               = $this->get_default_data();
 		$data['form_id']    = $contact_form->id();
 		$data['fields']     = $this->get_fields( $contact_form->id() );
@@ -169,6 +172,22 @@ class Form extends Abstracts_Form {
 		}
 
 		$this->process_automations( $data );
+	}
+
+	/**
+	 * Whether Contact Form 7 accepted the submission.
+	 *
+	 * `wpcf7_submit` also fires for spam (Akismet, honeypot, reCAPTCHA, the
+	 * disallowed list), failed validation and aborted submissions: none of those
+	 * should reach the CRM or start a "form submitted" automation.
+	 *
+	 * @param array|mixed $result Contact Form 7 result (status, message...).
+	 * @return bool
+	 */
+	public static function is_real_submission( $result ) {
+		$status = is_array( $result ) ? (string) ( $result['status'] ?? '' ) : '';
+
+		return ! in_array( $status, array( 'spam', 'validation_failed', 'acceptance_missing', 'aborted' ), true );
 	}
 
 	/**

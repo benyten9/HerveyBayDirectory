@@ -206,13 +206,14 @@ class Form extends Abstracts_Form {
 					$slug     = is_string( $merged_attributes['slug'] ?? '' ) ? $merged_attributes['slug'] : '';
 					$block_id = is_string( $merged_attributes['block_id'] ?? '' ) ? $merged_attributes['block_id'] : '';
 
-					// Generate field name matching SureForms pattern
-					// Format: srfm-{block_type}-{block_id}-lbl-{encrypted_label}-{slug}
-					$field_key = $this->generate_field_name( $block_type, $block_id, $label, $slug );
-
-					if ( empty( $field_key ) ) {
+					// Key the field by its block: SureForms' own field name holds the
+					// label (srfm-{type}-{block_id}-lbl-{base64 label}-{slug}), so a
+					// renamed label used to break every mapping. Older mappings that
+					// still use that name keep working (see get_contact_fields()).
+					if ( empty( $slug ) || empty( $block_id ) ) {
 						continue;
 					}
+					$field_key = self::stable_key( $block_type, $block_id );
 
 					// Get field label for display
 					$field_label = ! empty( $label ) ? $label : ucfirst( str_replace( array( '-', '_' ), ' ', $slug ) );
@@ -427,7 +428,7 @@ class Form extends Abstracts_Form {
 			$data['form_title'] = get_the_title( $form_id );
 
 			$data['entry'] = array(
-				'fields' => $this->prepare_form_fields( $submission_data ),
+				'fields' => $this->prepare_form_fields( $submission_data, $data['fields'] ),
 			);
 
 			if ( $this->is_form_active( $form_id ) ) {
@@ -463,7 +464,7 @@ class Form extends Abstracts_Form {
 	 *
 	 * @return array
 	 */
-	public function prepare_form_fields( $submission_data ) {
+	public function prepare_form_fields( $submission_data, $fields = array() ) {
 		$prepared_fields = array();
 
 		if ( empty( $submission_data ) || ! is_array( $submission_data ) ) {
@@ -485,6 +486,134 @@ class Form extends Abstracts_Form {
 			$prepared_fields[ $field_key ] = $value;
 		}
 
+		// Each answer is kept under SureForms' own field name (merge tags and
+		// conditions saved with it keep working) and under the block's stable key.
+		foreach ( array_keys( (array) $fields ) as $stable_key ) {
+			$block_id = self::block_id_of( (string) $stable_key );
+			if ( '' === $block_id ) {
+				continue;
+			}
+			foreach ( $prepared_fields as $field_key => $value ) {
+				if ( $field_key !== $stable_key && self::name_has_block( (string) $field_key, $block_id ) ) {
+					$prepared_fields[ $stable_key ] = $value;
+					break;
+				}
+			}
+		}
+
 		return $prepared_fields;
+	}
+
+	/**
+	 * The stable key of a SureForms field: its block type and block id, which do
+	 * not change when the label is renamed.
+	 *
+	 * @param string $block_type Block type (input, email, dropdown...).
+	 * @param string $block_id   Block id.
+	 * @return string
+	 */
+	public static function stable_key( $block_type, $block_id ) {
+		return 'srfm-' . $block_type . '-' . $block_id;
+	}
+
+	/**
+	 * The block id at the end of a stable key ('' when it is not one).
+	 *
+	 * @param string $stable_key Stable key.
+	 * @return string
+	 */
+	private static function block_id_of( $stable_key ) {
+		if ( 0 !== strpos( $stable_key, 'srfm-' ) || false !== strpos( $stable_key, '-lbl-' ) ) {
+			return '';
+		}
+		$pos = strrpos( $stable_key, '-' );
+
+		return false === $pos ? '' : (string) substr( $stable_key, $pos + 1 );
+	}
+
+	/**
+	 * Whether a SureForms field name (srfm-{type}-{block_id}-...) belongs to a block.
+	 *
+	 * @param string $name     Field name.
+	 * @param string $block_id Block id.
+	 * @return bool
+	 */
+	private static function name_has_block( $name, $block_id ) {
+		if ( '' === $block_id ) {
+			return false;
+		}
+		$name = (string) preg_replace( '/-lbl-.*$/', '', $name );
+
+		return false !== strpos( $name . '-', '-' . $block_id . '-' );
+	}
+
+	/**
+	 * The stable key a mapping written with SureForms' own field name (label
+	 * included) now points to, so mappings saved before keep working even
+	 * after the label is renamed.
+	 *
+	 * @param string $key    Mapped form field key.
+	 * @param array  $fields Current fields (stable key => definition).
+	 * @return string
+	 */
+	private static function current_key( $key, $fields ) {
+		if ( isset( $fields[ $key ] ) || 0 !== strpos( $key, 'srfm-' ) ) {
+			return $key;
+		}
+		foreach ( array_keys( $fields ) as $stable_key ) {
+			if ( self::name_has_block( $key, self::block_id_of( (string) $stable_key ) ) ) {
+				return (string) $stable_key;
+			}
+		}
+
+		return $key;
+	}
+
+	/**
+	 * Map contact fields, reading older label-based mappings through the block's
+	 * stable key.
+	 *
+	 * @param array $mapped_fields Contact field => form field key (or a text with {{form:key}} tags).
+	 * @return array
+	 */
+	public function get_contact_fields( $mapped_fields ) {
+		$fields = (array) ( $this->submission['fields'] ?? array() );
+
+		foreach ( (array) $mapped_fields as $contact_field => $form_field ) {
+			if ( ! is_string( $form_field ) || false === strpos( $form_field, 'srfm-' ) ) {
+				continue;
+			}
+			if ( false !== strpos( $form_field, '{{form:' ) ) {
+				$mapped_fields[ $contact_field ] = preg_replace_callback(
+					'/\{\{form:([^}]+)\}\}/',
+					static function ( $m ) use ( $fields ) {
+						return '{{form:' . self::current_key( $m[1], $fields ) . '}}';
+					},
+					$form_field
+				);
+				continue;
+			}
+			$mapped_fields[ $contact_field ] = self::current_key( $form_field, $fields );
+		}
+
+		return parent::get_contact_fields( $mapped_fields );
+	}
+
+	/**
+	 * Save the answers once: under the stable keys, without the duplicate copies
+	 * kept under SureForms' own field names.
+	 *
+	 * @param array    $data       Submission data.
+	 * @param int|null $contact_id Contact ID.
+	 * @return void
+	 */
+	protected function save_form_submission( $data, $contact_id = null ) {
+		$answers = $data['entry']['fields'] ?? null;
+		$fields  = (array) ( $data['fields'] ?? array() );
+		if ( is_array( $answers ) && ! empty( $fields ) && array_intersect_key( $answers, $fields ) ) {
+			$data['entry']['fields'] = array_intersect_key( $answers, $fields );
+		}
+
+		parent::save_form_submission( $data, $contact_id );
 	}
 }

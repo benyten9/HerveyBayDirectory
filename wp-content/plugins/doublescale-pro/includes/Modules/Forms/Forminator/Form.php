@@ -243,6 +243,12 @@ class Form extends Abstracts_Form {
 	 * @return void
 	 */
 	public function process( $entry, $form_id, $field_data_array ) {
+		// Spam, "save and continue" drafts and abandoned partial saves also pass
+		// through this hook: none of them is a submission.
+		if ( ! self::is_submitted( $entry ) ) {
+			return;
+		}
+
 		try {
 			$data               = $this->get_default_data();
 			$data['form_id']    = $form_id;
@@ -274,6 +280,25 @@ class Form extends Abstracts_Form {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Whether a Forminator entry is a real submission (not spam, a draft or an
+	 * abandoned partial save), from the flags Forminator sets on the entry.
+	 *
+	 * @param object $entry Forminator_Form_Entry_Model.
+	 * @return bool
+	 */
+	public static function is_submitted( $entry ) {
+		if ( ! is_object( $entry ) ) {
+			return false;
+		}
+		if ( ! empty( $entry->is_spam ) || ! empty( $entry->draft_id ) ) {
+			return false;
+		}
+		$status = isset( $entry->status ) ? (string) $entry->status : '';
+
+		return ! in_array( $status, array( 'spam', 'draft', 'abandoned' ), true );
 	}
 
 	/**

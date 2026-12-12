@@ -72,6 +72,15 @@ class General {
             }
         }
 
+        //disable random content (WordPress 7.2+). Kept outside Safe Mode so the
+        //filter stays in agreement with the permalink map written when the toggle changed.
+        if(!empty($options['disable_random_content'])) {
+            add_filter('wp_enable_random_content_redirect', [__CLASS__, 'disable_random_content']);
+        }
+
+        //rebuild permalinks when that toggle changes. Settings, Ajax, import, and CLI all call update_option().
+        add_action('update_option_perfmatters_options', [__CLASS__, 'flush_random_content_rules'], 10, 2);
+
         //disable xml-rpc
         if(!empty($options['disable_xmlrpc'])) {
             self::disable_xmlrpc();
@@ -214,6 +223,36 @@ class General {
         add_action('admin_init', function() {
             add_filter('pre_update_option_perfmatters_options', [__CLASS__, 'pre_update_option_perfmatters_options'], 10, 2);
         });
+    }
+
+    //wp_enable_random_content_redirect: core skips random rules, the random query, and the permalinks field
+    public static function disable_random_content(): bool {
+        return false;
+    }
+
+    //soft flush so the saved rewrite map matches the toggle. The option was loaded before this save,
+    //so the filter has to be set from the new value before WordPress regenerates the rules.
+    public static function flush_random_content_rules($old_value, $new_value): void {
+
+        if(!function_exists('wp_is_random_content_redirect_enabled')) {
+            return;
+        }
+
+        $was = is_array($old_value) && !empty($old_value['disable_random_content']);
+        $now = is_array($new_value) && !empty($new_value['disable_random_content']);
+
+        if($was === $now) {
+            return;
+        }
+
+        if($now) {
+            add_filter('wp_enable_random_content_redirect', [__CLASS__, 'disable_random_content']);
+        }
+        else {
+            remove_filter('wp_enable_random_content_redirect', [__CLASS__, 'disable_random_content']);
+        }
+
+        flush_rewrite_rules(false);
     }
 
     //disable emojis (removes wp-emoji script/styles everywhere; keeps OS emoji)

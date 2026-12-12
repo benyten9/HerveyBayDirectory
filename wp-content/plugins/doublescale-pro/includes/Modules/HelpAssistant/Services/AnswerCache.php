@@ -156,8 +156,16 @@ final class AnswerCache {
 
 		sort( $visibilities );
 
+		// Articles another plugin keeps from this reader (a membership): an
+		// answer drawn from one is never served to someone it is kept from,
+		// and a rule saved since gives new keys.
+		$kept_back = method_exists( '\\DoubleScale\\Modules\\KnowledgeBase\\Services\\KbPublicArticles', 'hidden_article_ids' )
+			? \DoubleScale\Modules\KnowledgeBase\Services\KbPublicArticles::hidden_article_ids()
+			: array();
+		sort( $kept_back );
+
 		// "c2": answers since their [n] marks match the sources list; older
 		// kept answers (numbered by passage) are not served again.
-		return 'ds_help_ans_' . md5( 'c2|' . self::generation() . '|' . implode( ',', $visibilities ) . '|' . get_locale() . '|' . $words );
+		return 'ds_help_ans_' . md5( 'c2|' . self::generation() . '|' . implode( ',', $visibilities ) . '|' . get_locale() . '|' . implode( ',', $kept_back ) . '|' . $words );
 	}
 }

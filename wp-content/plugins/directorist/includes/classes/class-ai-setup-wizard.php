@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Directorist\Multi_Directory\Multi_Directory_Manager;
+use Directorist\Modules\Webhook\Settings\Settings;
 
 /**
  * AI-first setup wizard.
@@ -314,6 +315,16 @@ class Directorist_AI_Setup_Wizard {
             wp_send_json_error( [ 'message' => $directory->get_error_message() ], 400 );
         }
 
+        $saved = $this->save_setup_options( $setup, (int) $directory['id'] );
+        if ( is_wp_error( $saved ) ) {
+            // Only remove the unused directory created by this attempt.
+            $current_default = (int) get_directorist_option( 'atbdp_default_derectory' );
+            if ( $directory['created'] && $current_default !== (int) $directory['id'] && [] === get_objects_in_term( $directory['id'], ATBDP_TYPE ) ) {
+                wp_delete_term( $directory['id'], ATBDP_TYPE );
+            }
+            wp_send_json_error( [ 'message' => $saved->get_error_message() ], 500 );
+        }
+
         $this->set_default_directory( $directory['id'] );
 
         $this->create_terms( $setup['categories'], ATBDP_CATEGORY, $directory['id'] );
@@ -328,9 +339,16 @@ class Directorist_AI_Setup_Wizard {
             $import_result = $this->import_demo_listings( $setup, $directory );
         }
 
-        $this->save_setup_options( $setup );
+        if ( ! empty( $setup['data_sharing'] ) ) {
+            ATBDP()->insights->optin();
+        } else {
+            ATBDP()->insights->optout();
+        }
 
         update_option( 'directorist_setup_wizard_completed', true );
+        if ( ! get_option( 'directorist_setup_wizard_completed' ) ) {
+            wp_send_json_error( [ 'message' => __( 'Settings could not be saved. Please try again.', 'directorist' ) ], 500 );
+        }
         do_action( 'directorist_setup_wizard_completed' );
 
         $this->delete_starter_general_directory( $directory['id'] );
@@ -1098,6 +1116,7 @@ class Directorist_AI_Setup_Wizard {
 
         return [
             'id'        => $term_id,
+            'created'   => ! empty( $directory['status']['status_log']['term_created'] ),
             'structure' => $directory_config,
         ];
     }
@@ -1120,10 +1139,6 @@ class Directorist_AI_Setup_Wizard {
             foreach ( $directories as $directory ) {
                 update_term_meta( $directory->term_id, '_default', ( (int) $directory->term_id === $directory_id ) );
             }
-        }
-
-        if ( function_exists( 'update_directorist_option' ) ) {
-            update_directorist_option( 'atbdp_default_derectory', $directory_id );
         }
     }
 
@@ -2594,38 +2609,42 @@ class Directorist_AI_Setup_Wizard {
         return array_values( array_unique( $words ) );
     }
 
-    private function save_setup_options( array $setup ) {
-        $options = get_option( 'atbdp_option', [] );
-
-        if ( ! is_array( $options ) ) {
-            $options = [];
-        }
-
-        $options['enable_monetization'] = ! empty( $setup['monetization'] ) ? 1 : false;
-        $options['enable_featured_listing'] = ! empty( $setup['monetization'] ) ? 1 : '';
-
-        if ( ! empty( $setup['monetization'] ) && empty( $options['featured_listing_price'] ) ) {
-            $options['featured_listing_price'] = 19.99;
-        }
+    /** @return true|WP_Error */
+    private function save_setup_options( array $setup, int $directory_id ) {
+        $monetization = ! empty( $setup['monetization'] );
+        $changes      = [
+            'atbdp_default_derectory' => $directory_id,
+            'enable_monetization'     => $monetization ? 1 : false,
+            'enable_featured_listing' => $monetization ? 1 : '',
+        ];
 
         if ( ! empty( $setup['default_address'] ) ) {
-            $options['default_address'] = $setup['default_address'];
-
-            $coordinates = $this->geocode_default_address( $setup['default_address'] );
-
+            $changes['default_address'] = $setup['default_address'];
+            $coordinates                = $this->geocode_default_address( $setup['default_address'] );
             if ( ! empty( $coordinates ) ) {
-                $options['default_latitude']  = $coordinates['lat'];
-                $options['default_longitude'] = $coordinates['lng'];
+                $changes['default_latitude']  = $coordinates['lat'];
+                $changes['default_longitude'] = $coordinates['lng'];
             }
         }
 
-        update_option( 'atbdp_option', $options );
-
-        if ( ! empty( $setup['data_sharing'] ) ) {
-            ATBDP()->insights->optin();
-        } else {
-            ATBDP()->insights->optout();
+        $saved = Settings::save_options(
+            static function ( array $options ) use ( $changes, $monetization ): array {
+                if ( $monetization && empty( $options['featured_listing_price'] ) ) {
+                    $options['featured_listing_price'] = 19.99;
+                }
+                return array_replace( $options, $changes );
+            }
+        );
+        if ( is_wp_error( $saved ) ) {
+            return $saved;
         }
+        $stored = (array) get_option( 'atbdp_option' );
+        foreach ( $changes as $key => $value ) {
+            if ( ! array_key_exists( $key, $stored ) || (string) $value !== (string) $stored[$key] ) {
+                return new WP_Error( 'directorist_settings_save_failed', __( 'Settings could not be saved. Please try again.', 'directorist' ) );
+            }
+        }
+        return true;
     }
 
     private function geocode_default_address( $address ) {

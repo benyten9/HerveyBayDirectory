@@ -4,7 +4,7 @@ Tags: crm, wordpress crm, email marketing, sales pipeline, newsletter
 Requires at least: 5.8
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 1.11.2
+Stable tag: 1.11.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,7 +43,6 @@ Send professional email marketing campaigns and newsletters directly from WordPr
 
 * Drag-and-drop email builder with responsive blocks, a Navigator to jump to any section, column or block, saved templates and merge tags
 * Broadcast to lists, tags or segments, send now or schedule for later
-* A/B testing for subject lines and content
 * Email sequences (drip campaigns) for onboarding and nurture flows
 * Open, click, bounce and unsubscribe tracking with full delivery logs
 * Unsubscribe and preference pages handled for you
@@ -266,6 +265,30 @@ Watch the step-by-step video tutorials on the [DoubleScale YouTube channel](http
 Free support is available in the WordPress.org forum. DoubleScale Pro includes email and priority support.
 
 == Changelog ==
+
+= 1.11.3 = 11 Dec 2026
+**New**
+
+- German translation, also used for Austria, Switzerland and formal German, and a complete Brazilian Portuguese translation
+- Automations: "Invoice due soon" and "Invoice overdue" triggers, to send payment reminders (with DoubleScale Pro)
+- Invoices: a paid invoice can be sent to the customer, with its own email subject and text in the Sales settings
+- Connected forms: choose how a submission finds an existing contact
+- Contact import: choose the SMS status of new contacts. Without a choice they are not subscribed to SMS
+- Client portal, for developers: plugins can add their own pages to the portal and their own dashboard cards, with an icon
+
+**Improved**
+
+- Contact, deal and project pages: tabs that do not fit are in a "More" menu, instead of behind scroll arrows
+- The default daily email limit is now 100,000. A limit you saved stays as it is
+
+**Fixed**
+
+- Email templates: the images of the built-in templates are back
+- Campaign recipients, the contacts list and exports work with long filters. Around 40 rules or more failed with "The response is not a valid JSON response"
+- Imports and automations no longer mix up contacts that share a phone number, and never subscribe someone again who unsubscribed
+- Contact Form 7 and Fluent Forms: spam and failed submissions are no longer saved, and each entry is saved once
+- Invoices and credit notes: sending one keeps the "Bill To" you typed
+- A new install no longer logs database errors about form submissions
 
 = 1.11.2 = 2 Dec 2026
 **New**

@@ -257,7 +257,7 @@ final class DocumentAbilities {
 			'doublescale/send-invoice'      => array(
 				'module_slug'      => 'documents',
 				'label'            => __( 'Send an invoice to the customer', 'doublescale' ),
-				'description'      => __( 'Email an invoice to the customer it belongs to. THIS EMAILS THE CUSTOMER IMMEDIATELY and cannot be recalled, so only call it when the user has explicitly asked to send this invoice. Sending also moves a draft to unpaid, stamps the sent date, and locks the currency and the billing and issuer details to what they are now — so send only once the invoice is final. Paid invoices cannot be sent. The recipient is always the invoice\'s own contact and cannot be overridden.', 'doublescale' ),
+				'description'      => __( 'Email an invoice to the customer it belongs to. THIS EMAILS THE CUSTOMER IMMEDIATELY and cannot be recalled, so only call it when the user has explicitly asked to send this invoice. Sending also moves a draft to unpaid, stamps the sent date, and locks the currency and the billing and issuer details to what they are now — so send only once the invoice is final. A paid invoice can be sent as a paid copy (the email thanks the customer instead of asking for payment). The recipient is always the invoice\'s own contact and cannot be overridden.', 'doublescale' ),
 				'category'         => AbilityCategories::SALES,
 				'permission'       => $permission,
 				'input_schema'     => array(

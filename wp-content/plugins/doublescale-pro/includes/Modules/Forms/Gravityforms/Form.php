@@ -160,10 +160,15 @@ class Form extends Abstracts_Form {
 	 * @return void
 	 */
 	public function process( $entry, $form ) {
+		// Gravity Forms runs this hook for entries it marked as spam too.
+		if ( isset( $entry['status'] ) && 'spam' === $entry['status'] ) {
+			return;
+		}
+
 		$data               = $this->get_default_data();
 		$data['entry_id']   = $entry['id'];
 		$data['entry']      = array(
-			'fields' => $entry,
+			'fields' => self::combine_choice_inputs( $entry, $form ),
 		);
 		$data['form_id']    = $form['id'];
 		$data['form_title'] = $form['title'];
@@ -174,5 +179,52 @@ class Form extends Abstracts_Form {
 		}
 
 		$this->process_automations( $data );
+	}
+
+	/**
+	 * Give checkbox (and multi-select) fields one readable answer.
+	 *
+	 * Gravity Forms stores each ticked box under its own input id (3.1, 3.2...)
+	 * and nothing under the field id (3) offered for mapping, so mapped
+	 * checkboxes came out empty. Multi-selects are stored as JSON or a comma
+	 * list. Both become "a, b" under the field id; the input ids stay as they are.
+	 *
+	 * @param array $entry Gravity Forms entry.
+	 * @param array $form  Gravity Forms form.
+	 * @return array
+	 */
+	public static function combine_choice_inputs( $entry, $form ) {
+		if ( ! is_array( $entry ) || empty( $form['fields'] ) ) {
+			return $entry;
+		}
+
+		foreach ( $form['fields'] as $field ) {
+			$type       = is_object( $field ) ? (string) $field->type : (string) ( $field['type'] ?? '' );
+			$input_type = is_object( $field ) && method_exists( $field, 'get_input_type' ) ? (string) $field->get_input_type() : (string) ( is_array( $field ) && ! empty( $field['inputType'] ) ? $field['inputType'] : $type );
+			$field_id   = (string) ( is_object( $field ) ? $field->id : ( $field['id'] ?? '' ) );
+			if ( '' === $field_id ) {
+				continue;
+			}
+
+			if ( 'checkbox' === $type || 'checkbox' === $input_type ) {
+				$values = array();
+				foreach ( $entry as $key => $value ) {
+					if ( 0 === strpos( (string) $key, $field_id . '.' ) && is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+						$values[] = trim( (string) $value );
+					}
+				}
+				$entry[ $field_id ] = implode( ', ', $values );
+				continue;
+			}
+
+			if ( ( 'multiselect' === $type || 'multiselect' === $input_type ) && isset( $entry[ $field_id ] ) && is_string( $entry[ $field_id ] ) ) {
+				$decoded = json_decode( $entry[ $field_id ], true );
+				if ( is_array( $decoded ) ) {
+					$entry[ $field_id ] = implode( ', ', array_filter( array_map( 'strval', $decoded ), 'strlen' ) );
+				}
+			}
+		}
+
+		return $entry;
 	}
 }

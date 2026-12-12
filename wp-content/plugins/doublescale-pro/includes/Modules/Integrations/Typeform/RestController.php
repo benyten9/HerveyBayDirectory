@@ -52,7 +52,7 @@ class RestController extends RestIntegrationController {
 					'label'       => __( 'Personal access token', 'doublescale' ),
 					'type'        => 'string',
 					'required'    => true,
-					'description' => __( 'Create one in Typeform → Account settings → Personal tokens. Then add a form under Forms → SaaS Forms → Typeform.', 'doublescale' ),
+					'description' => __( 'Create one in Typeform → Account settings → Personal tokens. Then add a form under Forms → Create Form → Connect a form plugin → Typeform.', 'doublescale' ),
 					'arg_options' => array(
 						'sanitize_callback' => 'sanitize_text_field',
 					),
@@ -145,8 +145,10 @@ class RestController extends RestIntegrationController {
 				'fields' => $handler->normalize_answers( $form_response['answers'] ?? array() ),
 			),
 			'fields'   => $fields,
-			'form_id'  => $typeform_id,
-			'entry_id' => $form_response['token'] ?? ( $payload['event_id'] ?? '' ),
+			'form_id'    => $typeform_id,
+			'entry_id'   => $form_response['token'] ?? ( $payload['event_id'] ?? '' ),
+			// {{metadata:form_title}}: Typeform sends the title in the response definition.
+			'form_title' => (string) ( $form_response['definition']['title'] ?? '' ),
 		);
 
 		if ( $handler->is_form_active( $typeform_id ) ) {

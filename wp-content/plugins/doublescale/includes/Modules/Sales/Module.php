@@ -282,6 +282,8 @@ final class Module extends AbstractModule {
 				'contract_signed',
 				'invoice_sent',
 				'invoice_paid',
+				'invoice_due_soon',
+				'invoice_overdue',
 				'credit_note_sent',
 				'credit_note_applied',
 				'subscription_sent',

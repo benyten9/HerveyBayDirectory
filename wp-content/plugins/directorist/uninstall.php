@@ -7,12 +7,18 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 global $wpdb;
 
 include_once( "directorist-base.php" );
+require_once __DIR__ . '/includes/classes/class-guest-listing-media-storage.php';
+
+\Directorist\Modules\Webhook\Settings\Settings::clear_schedules();
 
 // Clear schedules
 wp_clear_scheduled_hook( 'directorist_hourly_scheduled_events' );
 
 function directorist_uninstall() {
     global $wpdb;
+
+    \Directorist\Modules\Webhook\Storage\Schema::uninstall();
+    ( new ATBDP_Guest_Listing_Media_Storage() )->uninstall();
 
     // Delete selected pages
     wp_delete_post( get_directorist_option( 'add_listing_page' ), true );
@@ -97,8 +103,10 @@ if ( is_multisite() ) {
 
     foreach ( $sites as $site ) {
         switch_to_blog( $site->blog_id );
+        \Directorist\Modules\Webhook\Settings\Settings::clear_schedules();
         
         if ( ! get_directorist_option( 'enable_uninstall',0 ) ) {
+            restore_current_blog();
             continue;
         }
 

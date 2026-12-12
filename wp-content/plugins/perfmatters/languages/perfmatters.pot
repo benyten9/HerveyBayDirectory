@@ -2,17 +2,18 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Perfmatters\n"
-"POT-Creation-Date: 2026-10-05 14:36-0700\n"
-"PO-Revision-Date: 2026-10-05 14:36-0700\n"
+"POT-Creation-Date: 2026-12-09 13:04-0800\n"
+"PO-Revision-Date: 2026-12-09 13:03-0800\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
-"X-Generator: Poedit 3.9\n"
+"X-Generator: Poedit 3.10\n"
 "X-Poedit-Basepath: ..\n"
 "X-Poedit-Flags-xgettext: --add-comments=translators:\n"
+"X-Domain: perfmatters\n"
 "X-Poedit-WPHeader: perfmatters.php\n"
 "X-Poedit-SourceCharset: UTF-8\n"
 "X-Poedit-KeywordsList: "
@@ -20,6 +21,33 @@ msgstr ""
 "X-Poedit-SearchPath-0: .\n"
 "X-Poedit-SearchPathExcluded-0: *.min.js\n"
 "X-Poedit-SearchPathExcluded-1: vendor\n"
+
+#. Plugin Name of the plugin/theme
+#: perfmatters.php:3
+msgid "Perfmatters"
+msgstr ""
+
+#. Plugin URI of the plugin/theme
+#: perfmatters.php:4
+msgid "https://perfmatters.io/"
+msgstr ""
+
+#. Description of the plugin/theme
+#: perfmatters.php:5
+msgid ""
+"Perfmatters is a lightweight performance plugin developed to speed up your "
+"WordPress site."
+msgstr ""
+
+#. Author of the plugin/theme
+#: perfmatters.php:9
+msgid "forgemedia"
+msgstr ""
+
+#. Author URI of the plugin/theme
+#: perfmatters.php:10
+msgid "https://forgemedia.io/"
+msgstr ""
 
 #. translators: the plugin name.
 #: EDD_SL_Plugin_Updater.php:289
@@ -51,7 +79,7 @@ msgstr ""
 msgid "You do not have permission to install plugin updates"
 msgstr ""
 
-#: EDD_SL_Plugin_Updater.php:556
+#: EDD_SL_Plugin_Updater.php:556 inc/classes/Cache/Cloudflare.php:649
 msgid "Error"
 msgstr ""
 
@@ -87,7 +115,7 @@ msgstr ""
 msgid "Used CSS cleared for all network sites."
 msgstr ""
 
-#: inc/CLI.php:109 inc/classes/CSS.php:1020 inc/classes/CSS.php:1069
+#: inc/CLI.php:109 inc/classes/CSS.php:1098
 msgid "Used CSS cleared."
 msgstr ""
 
@@ -95,7 +123,7 @@ msgstr ""
 msgid "Minified CSS cleared for all network sites."
 msgstr ""
 
-#: inc/CLI.php:134 inc/classes/CSS.php:1081
+#: inc/CLI.php:134 inc/classes/CSS.php:1110
 msgid "Minified CSS cleared."
 msgstr ""
 
@@ -111,13 +139,13 @@ msgstr ""
 msgid "Local Fonts cleared for all network sites."
 msgstr ""
 
-#: inc/CLI.php:184 inc/classes/Fonts.php:286
+#: inc/CLI.php:184 inc/classes/Fonts.php:292
 msgid "Local fonts cleared."
 msgstr ""
 
-#: inc/CLI.php:203 inc/classes/PMCS/PMCS.php:491
+#: inc/CLI.php:203 inc/classes/PMCS/PMCS.php:486
 #: inc/classes/PMCS/Snippet.php:75 inc/classes/PMCS/Snippet.php:80
-#: inc/classes/PMCS/Snippet.php:261 inc/classes/PMCS/Snippet.php:267
+#: inc/classes/PMCS/Snippet.php:264 inc/classes/PMCS/Snippet.php:270
 msgid "File not found."
 msgstr ""
 
@@ -125,94 +153,114 @@ msgstr ""
 msgid "Please use a valid .json file."
 msgstr ""
 
-#: inc/CLI.php:223
+#: inc/CLI.php:217 inc/classes/Ajax.php:196 inc/classes/PMCS/Transfer.php:72
+msgid "Invalid JSON file."
+msgstr ""
+
+#: inc/CLI.php:224
+msgid "Please use a valid Perfmatters settings file."
+msgstr ""
+
+#: inc/CLI.php:235
 msgid "Settings imported."
 msgstr ""
 
-#: inc/CLI.php:242 inc/CLI.php:278
+#: inc/CLI.php:254 inc/CLI.php:290
 msgid "Option not found."
 msgstr ""
 
-#: inc/CLI.php:259
+#: inc/CLI.php:271
 msgid "Option enabled."
 msgstr ""
 
-#: inc/CLI.php:294
+#: inc/CLI.php:306
 msgid "Option disabled."
 msgstr ""
 
-#: inc/admin.php:41 inc/admin.php:106 inc/classes/PMCS/Conditions.php:256
+#: inc/admin.php:41 inc/admin.php:113 inc/classes/PMCS/Conditions.php:256
 #: inc/classes/PMCS/Conditions.php:361
 msgid "General"
 msgstr ""
 
-#: inc/admin.php:42 inc/admin.php:114
+#: inc/admin.php:44 inc/cache.php:14 inc/cache.php:50
+msgid "Cache"
+msgstr ""
+
+#: inc/admin.php:47 inc/admin.php:121
 msgid "JavaScript"
 msgstr ""
 
-#: inc/admin.php:43 inc/admin.php:122
+#: inc/admin.php:48 inc/admin.php:129
 msgid "CSS"
 msgstr ""
 
-#: inc/admin.php:44 inc/admin.php:129
+#: inc/admin.php:49 inc/admin.php:136
 msgid "Preloading"
 msgstr ""
 
-#: inc/admin.php:45 inc/admin.php:139 inc/classes/Meta.php:148
+#: inc/admin.php:50 inc/admin.php:146 inc/classes/Meta.php:148
 msgid "Lazy Loading"
 msgstr ""
 
-#: inc/admin.php:46 inc/admin.php:149
+#: inc/admin.php:51 inc/admin.php:156
 msgid "Fonts"
 msgstr ""
 
-#: inc/admin.php:47 inc/admin.php:155
+#: inc/admin.php:52 inc/admin.php:162
 msgid "CDN"
 msgstr ""
 
-#: inc/admin.php:48
+#: inc/admin.php:53
 msgid "Analytics"
 msgstr ""
 
-#: inc/admin.php:51 inc/code.php:12 inc/code.php:31 inc/pmcs.php:6
+#: inc/admin.php:56 inc/code.php:12 inc/code.php:31 inc/pmcs.php:6
 #: inc/pmcs.php:142
 msgid "Code"
 msgstr ""
 
-#: inc/admin.php:58 inc/admin.php:178
+#: inc/admin.php:63 inc/admin.php:189
 msgid "Tools"
 msgstr ""
 
-#: inc/admin.php:59 inc/admin.php:185
+#: inc/admin.php:65 inc/admin.php:197
 msgid "Database"
 msgstr ""
 
-#: inc/admin.php:64
+#: inc/admin.php:71
 msgid "Network"
 msgstr ""
 
-#: inc/admin.php:69 inc/license.php:68
+#: inc/admin.php:76 inc/license.php:68
 msgid "License"
 msgstr ""
 
-#: inc/admin.php:73 inc/support.php:6 perfmatters.php:247
+#: inc/admin.php:80 inc/support.php:6 perfmatters.php:267
 msgid "Support"
 msgstr ""
 
-#: inc/admin.php:82
+#: inc/admin.php:89
 msgid "Get 25% off our social sharing plugin."
 msgstr ""
 
-#: inc/admin.php:94
+#: inc/admin.php:101
 msgid "Version"
 msgstr ""
 
-#: inc/admin.php:161
+#: inc/admin.php:168
 msgid "Google Analytics"
 msgstr ""
 
-#: inc/admin.php:192 inc/script_manager.php:422
+#: inc/admin.php:205 inc/script_manager.php:422
 msgid "Save Changes"
+msgstr ""
+
+#. translators: %s: host name, such as Kinsta or WP Engine.
+#: inc/cache.php:25
+#, php-format
+msgid ""
+"PERFMATTERS_CACHE_FORCE is on, so disk cache is running alongside %s. Both "
+"layers may store HTML."
 msgstr ""
 
 #: inc/classes/Admin/CodeMirror.php:62
@@ -239,15 +287,16 @@ msgstr ""
 msgid "The uploaded file could not be moved."
 msgstr ""
 
-#: inc/classes/Admin/CodeMirror.php:101 inc/functions_script_manager.php:695
+#: inc/classes/Admin/CodeMirror.php:101 inc/classes/Cache/Cloudflare.php:192
+#: inc/classes/Cache/Config.php:73 inc/functions_script_manager.php:695
 #: inc/functions_script_manager.php:707 inc/functions_script_manager.php:860
-#: inc/functions_script_manager.php:872 inc/settings.php:326
-#: inc/settings.php:345 inc/settings.php:365 inc/settings.php:388
-#: inc/settings.php:416 inc/settings.php:462 inc/settings.php:663
-#: inc/settings.php:852 inc/settings.php:872 inc/settings.php:1107
-#: inc/settings.php:1208 inc/settings.php:1230 inc/settings.php:1306
-#: inc/settings.php:1490 inc/settings.php:1585 inc/settings.php:1783
-#: inc/settings.php:1802 inc/settings.php:2735
+#: inc/functions_script_manager.php:872 inc/settings.php:342
+#: inc/settings.php:361 inc/settings.php:381 inc/settings.php:404
+#: inc/settings.php:432 inc/settings.php:478 inc/settings.php:679
+#: inc/settings.php:868 inc/settings.php:888 inc/settings.php:1126
+#: inc/settings.php:1227 inc/settings.php:1249 inc/settings.php:1325
+#: inc/settings.php:1509 inc/settings.php:1604 inc/settings.php:1802
+#: inc/settings.php:1821 inc/settings.php:1971 inc/settings.php:3070
 msgid "Default"
 msgstr ""
 
@@ -255,41 +304,50 @@ msgstr ""
 msgid "Custom"
 msgstr ""
 
-#: inc/classes/Ajax.php:57 perfmatters.php:231
+#: inc/classes/Ajax.php:98 perfmatters.php:250
 msgid "Settings saved."
 msgstr ""
 
-#: inc/classes/Ajax.php:80 perfmatters.php:233
+#: inc/classes/Ajax.php:144 perfmatters.php:252
 msgid "Successfully restored default options."
 msgstr ""
 
-#: inc/classes/Ajax.php:97
+#: inc/classes/Ajax.php:161
 msgid "Settings exported."
 msgstr ""
 
-#: inc/classes/Ajax.php:114 inc/classes/PMCS/Ajax.php:94
+#: inc/classes/Ajax.php:178 inc/classes/PMCS/Ajax.php:94
 msgid "No import file given."
 msgstr ""
 
-#: inc/classes/Ajax.php:123 inc/classes/PMCS/Ajax.php:103
+#: inc/classes/Ajax.php:187 inc/classes/PMCS/Ajax.php:103
 msgid "Please upload a valid .json file."
 msgstr ""
 
-#: inc/classes/Ajax.php:139 perfmatters.php:232
+#: inc/classes/Ajax.php:206
+msgid "Please upload a valid Perfmatters settings file."
+msgstr ""
+
+#: inc/classes/Ajax.php:219 perfmatters.php:251
 msgid "Successfully imported Perfmatters settings."
 msgstr ""
 
-#: inc/classes/Ajax.php:160 inc/classes/PMCS/Snippet.php:15
+#: inc/classes/Ajax.php:240 inc/classes/Cache/Cloudflare.php:480
+#: inc/classes/Cache/Cloudflare.php:516 inc/classes/Cache/Cloudflare.php:1734
+#: inc/classes/Cache/Dropin.php:66 inc/classes/Cache/Purge.php:350
+#: inc/classes/Cache/Warmer.php:239 inc/classes/Cache/Warmer.php:566
+#: inc/classes/PMCS/Snippet.php:15
 msgid "Permission denied."
 msgstr ""
 
-#: inc/classes/Ajax.php:167 inc/classes/PMCS/Snippet.php:20
+#: inc/classes/Ajax.php:247 inc/classes/PMCS/Snippet.php:20
 msgid "Nonce is invalid."
 msgstr ""
 
-#: inc/classes/Analytics.php:146 inc/classes/Config.php:65
-#: inc/classes/General.php:857 inc/classes/General.php:873
-#: inc/functions_script_manager.php:1547 inc/functions_script_manager.php:1555
+#: inc/classes/Analytics.php:146 inc/classes/CSS.php:1051
+#: inc/classes/Config.php:100 inc/classes/General.php:897
+#: inc/classes/General.php:913 inc/functions_script_manager.php:1547
+#: inc/functions_script_manager.php:1555
 msgid "Perfmatters Warning"
 msgstr ""
 
@@ -297,161 +355,621 @@ msgstr ""
 msgid "Local Analytics is enabled but no Tracking ID is set."
 msgstr ""
 
-#: inc/classes/CSS.php:986 inc/classes/CSS.php:1000 inc/classes/Meta.php:89
-#: inc/settings.php:950 inc/settings.php:959
+#: inc/classes/CSS.php:1021 inc/classes/CSS.php:1035 inc/classes/Meta.php:89
+#: inc/settings.php:966 inc/settings.php:975
 msgid "Clear Used CSS"
 msgstr ""
 
-#: inc/classes/CSS.php:986 inc/classes/PMCS/ListTable.php:302
+#: inc/classes/CSS.php:1021 inc/classes/PMCS/ListTable.php:302
 msgid "All"
 msgstr ""
 
-#: inc/classes/CSS.php:1000
+#: inc/classes/CSS.php:1035
 msgid "Current"
 msgstr ""
 
-#: inc/classes/CSS.php:1027 inc/classes/Minify.php:188
+#: inc/classes/CSS.php:1051
+msgid ""
+"Remove Unused CSS could not write the used CSS file. Please check that the "
+"Perfmatters cache directory is writable."
+msgstr ""
+
+#: inc/classes/CSS.php:1059 inc/classes/Cache/Purge.php:331
+#: inc/classes/Minify.php:184
 msgid "Sorry, you are not allowed to do that."
 msgstr ""
 
-#: inc/classes/Config.php:66
-msgid "Safe Mode is enabled. Performance optimizations are currently disabled."
+#: inc/classes/Cache/Cache.php:151
+msgid "Clear Cache (Current)"
 msgstr ""
 
-#: inc/classes/Config.php:67
-msgid "Manage Safe Mode"
+#: inc/classes/Cache/Cache.php:162 inc/classes/Cache/Cache.php:779
+msgid "Clear Cache"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:75
-msgid "Database optimization is running in the background."
+#: inc/classes/Cache/Cache.php:508
+msgid ""
+"Page cache files or config are missing or out of date. Reinstall them so "
+"disk cache and cache filters apply correctly."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:93
-msgid "Database optimization completed. The following items were removed:"
+#: inc/classes/Cache/Cache.php:510
+msgid "Reinstall Cache Files"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:104
-msgid "Database optimization completed. No optimizations found."
+#. translators: %s: host name, such as Kinsta or WP Engine.
+#: inc/classes/Cache/Cache.php:526
+#, php-format
+msgid ""
+"%s provides the page cache on this server, so Perfmatters page cache is not "
+"available."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:131
+#: inc/classes/Cache/Cache.php:532
+msgid ""
+"Another plugin already provides wp-content/advanced-cache.php, so "
+"Perfmatters page cache is not available."
+msgstr ""
+
+#. translators: %s: comma-separated plugin names.
+#: inc/classes/Cache/Cache.php:576
+#, php-format
+msgid ""
+"Another page cache plugin is active (%s). Deactivate it before using "
+"Perfmatters Cache."
+msgstr ""
+
+#. translators: %s: comma-separated plugin names.
+#: inc/classes/Cache/Cache.php:601
+#, php-format
+msgid ""
+"Another plugin is managing Cloudflare cache rules (%s). Disable its "
+"Cloudflare edge/page cache or turn off Perfmatters Cloudflare edge cache to "
+"avoid conflicting rules."
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:623 inc/code.php:20 inc/code.php:39
+#: inc/pmcs.php:482 inc/script_manager.php:176 inc/script_manager.php:292
+#: inc/settings.php:2270 inc/settings.php:2918 inc/settings.php:2994
+#: inc/settings.php:3036 perfmatters.php:280
+msgid "Settings"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:624
+msgid "Rules"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:674
+msgid "Pages cached"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:684 inc/settings.php:1942
+msgid "Warmer"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:711 inc/settings.php:1996
+msgid "Cloudflare"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:740 inc/classes/Cache/Cache.php:742
+msgid "Disk size"
+msgstr ""
+
+#: inc/classes/Cache/Cache.php:761 inc/classes/Cache/Warmer.php:375
+msgid "Start Warmer"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:139
+msgid ""
+"Cloudflare cache rules could not be updated automatically. Click Sync Rules "
+"to retry."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:187 inc/classes/Cache/Config.php:74
+msgid "2 hours"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:188 inc/classes/Cache/Config.php:75
+msgid "6 hours"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:189 inc/classes/Cache/Config.php:76
+msgid "12 hours"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:190 inc/classes/Cache/Config.php:77
+msgid "24 hours"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:191 inc/classes/Cache/Config.php:78
+msgid "7 days"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:192 inc/classes/Cache/Config.php:79
+msgid "30 days"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:193 inc/classes/Cache/Config.php:80
+msgid "1 year"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:399
+msgid "Cloudflare cache rules are already up to date."
+msgstr ""
+
+#. translators: %s: PHP constant name
+#: inc/classes/Cache/Cloudflare.php:488 inc/settings.php:3254
+#, php-format
+msgid "Using %s from wp-config.php."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:496
+msgid "No Cloudflare API token is saved."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:503 perfmatters.php:254
+msgid "Cloudflare API token removed."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:524
+msgid "Enable Cloudflare edge cache and save before syncing rules."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:530 inc/classes/Cache/Cloudflare.php:877
+msgid ""
+"Add a Cloudflare API token with Zone Cache Purge, Zone Read, and Cache "
+"Settings Edit."
+msgstr ""
+
+#. translators: %s: Cloudflare zone domain name
+#: inc/classes/Cache/Cloudflare.php:554
+#, php-format
+msgid "Cloudflare cache rules synced for %s."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:557
+msgid "Cloudflare cache rules synced."
+msgstr ""
+
+#. translators: %s: site hostname
+#: inc/classes/Cache/Cloudflare.php:568
+#, php-format
+msgid ""
+"%s is DNS-only (gray cloud). Set it to proxied (orange cloud) or visitors "
+"will not hit cache rules."
+msgstr ""
+
+#. translators: %s: site hostname
+#: inc/classes/Cache/Cloudflare.php:575
+#, php-format
+msgid ""
+"Could not verify whether %s is proxied. Add Zone → DNS → Read on the API "
+"token (and confirm an A/AAAA/CNAME exists for this hostname)."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:586
+msgid "Cloudflare cache rules could not be synced."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:613 inc/classes/Cache/Cloudflare.php:658
+msgid "Setup"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:614 inc/classes/Cache/Cloudflare.php:659
+msgid "Add a token and save"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:621
+msgid "DNS-only"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:622
+msgid "Set hostname to proxied"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:632 inc/settings.php:2086
+msgid "Development Mode"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:639
+msgid "Connected"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:642
+msgid "Cache rules active"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:652
+msgid "Check API token or zone"
+msgstr ""
+
+#. translators: %d: minutes remaining
+#: inc/classes/Cache/Cloudflare.php:1084
+#, php-format
+msgid ""
+"Cloudflare rate limit cooldown active. Try syncing again in about %d "
+"minute(s)."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1094
+msgid ""
+"Cloudflare rules sync is already in progress. Please wait a moment and try "
+"again."
+msgstr ""
+
+#. translators: %d: seconds remaining
+#: inc/classes/Cache/Cloudflare.php:1113
+#, php-format
+msgid ""
+"Cloudflare rules were synced recently. Please wait %d second(s) before "
+"syncing again."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1180
+msgid ""
+"Cloudflare could not load that zone ID. Check the token permissions and zone."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1193
+msgid "That Cloudflare zone does not match this site’s domain."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1241
+msgid ""
+"No Cloudflare zone matched this site’s domain. Enter a zone ID or check DNS."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1282
+msgid ""
+"Cloudflare cache rules could not be created. Token needs cache rules edit "
+"(or cache settings edit)."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1304
+msgid ""
+"Edge caching is paused for this host because the excluded URLs and other "
+"sites on it are too long for one Cloudflare rule. Disk page cache still "
+"works."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1322
+msgid ""
+"Cloudflare cache rules could not be updated. Token needs cache rules edit."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1723
+msgid "Disable Development Mode"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1724
+msgid "Enable Development Mode"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1743
+msgid "Enable Cloudflare edge cache and save before using Development Mode."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1749
+msgid "Add a Cloudflare API token and save before using Development Mode."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1755
+msgid "Connect this site to a Cloudflare zone before using Development Mode."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1776
+msgid "This token needs Zone Settings Edit to change Development Mode."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1782
+msgid "Cloudflare didn't respond. Development Mode is unchanged."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1806
+msgid "Development Mode enabled."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1807
+msgid "Development Mode disabled."
+msgstr ""
+
+#. translators: %s: time remaining, such as "3 hours".
+#: inc/classes/Cache/Cloudflare.php:1830
+#, php-format
+msgid "On for %s"
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1848
+msgid "Cloudflare is rate limited. Try again in a few minutes."
+msgstr ""
+
+#: inc/classes/Cache/Cloudflare.php:1999
+msgid "Cloudflare API request failed."
+msgstr ""
+
+#: inc/classes/Cache/Config.php:73
+msgid "Never"
+msgstr ""
+
+#: inc/classes/Cache/Config.php:337
+msgid "Files still on disk"
+msgstr ""
+
+#: inc/classes/Cache/Config.php:343
+msgid "Nothing stored yet"
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:72
+msgid "Enable page cache and save before reinstalling cache files."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:78
+msgid ""
+"wp-content/advanced-cache.php already belongs to another plugin, so "
+"Perfmatters Cache cannot install its drop-in."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:93
+msgid "Page cache files reinstalled."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:127
+msgid ""
+"Page cache could not create its cache directories under wp-content/cache/"
+"perfmatters. Check that wp-content/cache is writable."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:134
+msgid ""
+"Page cache could not be installed. wp-content/advanced-cache.php already "
+"belongs to another plugin."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:141
+msgid "Page cache could not write its runtime file."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:148
+msgid "Page cache could not write its config file."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:156
+msgid "Page cache could not write wp-content/advanced-cache.php."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:404
+msgid ""
+"Page cache could not find wp-config.php. Add define('WP_CACHE', true); above "
+"the stop editing line."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:411
+msgid ""
+"wp-config.php is not writable. Add define('WP_CACHE', true); above the stop "
+"editing line."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:420
+msgid "Page cache could not read wp-config.php."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:435
+msgid ""
+"WP_CACHE is already defined in wp-config.php. Set it to true so the page "
+"cache can load."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:453
+msgid ""
+"Page cache could not find a safe place to define WP_CACHE in wp-config.php."
+msgstr ""
+
+#: inc/classes/Cache/Dropin.php:460
+msgid "Page cache could not update wp-config.php."
+msgstr ""
+
+#: inc/classes/Cache/Purge.php:372
+msgid "Page cache and Cloudflare cleared."
+msgstr ""
+
+#: inc/classes/Cache/Purge.php:375
+msgid "Cloudflare cleared."
+msgstr ""
+
+#: inc/classes/Cache/Purge.php:378
+msgid "Page cache cleared."
+msgstr ""
+
+#: inc/classes/Cache/Purge.php:386 inc/classes/Cache/Warmer.php:215
+msgid "Warmer started."
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:228
+msgid "Warmer stopped."
+msgstr ""
+
+#. translators: %s: number of urls the warmer has finished or is fetching in the current run
+#: inc/classes/Cache/Warmer.php:346
+#, php-format
+msgid "%s warmed"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:354
+msgid "Not run yet"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:374
+msgid "Running"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:374
+msgid "Idle"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:375
+msgid "Stop Warmer"
+msgstr ""
+
+#. translators: %s: human time difference, such as "2 hours"
+#: inc/classes/Cache/Warmer.php:405
+#, php-format
+msgid "Last run %s ago"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:519
+msgid "Every 5 minutes"
+msgstr ""
+
+#: inc/classes/Cache/Warmer.php:525 inc/classes/DatabaseOptimizer.php:136
 msgid "Once Weekly"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:138
+#: inc/classes/Cache/Warmer.php:579
+msgid "Warmer source scan completed."
+msgstr ""
+
+#: inc/classes/Config.php:101
+msgid "Safe Mode is enabled. Performance optimizations are currently disabled."
+msgstr ""
+
+#: inc/classes/Config.php:102
+msgid "Manage Safe Mode"
+msgstr ""
+
+#: inc/classes/Config.php:145
+msgid "Clearing..."
+msgstr ""
+
+#: inc/classes/Config.php:146
+msgid "Cleared"
+msgstr ""
+
+#: inc/classes/DatabaseOptimizer.php:80
+msgid "Database optimization is running in the background."
+msgstr ""
+
+#: inc/classes/DatabaseOptimizer.php:98
+msgid "Database optimization completed. The following items were removed:"
+msgstr ""
+
+#: inc/classes/DatabaseOptimizer.php:109
+msgid "Database optimization completed. No optimizations found."
+msgstr ""
+
+#: inc/classes/DatabaseOptimizer.php:143
 msgid "Once Monthly"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:181
+#: inc/classes/DatabaseOptimizer.php:186
 msgid "Revisions"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:182
+#: inc/classes/DatabaseOptimizer.php:187
 msgid "Auto Drafts"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:183 inc/settings.php:2082
+#: inc/classes/DatabaseOptimizer.php:188 inc/settings.php:2409
 msgid "Trashed Posts"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:184 inc/settings.php:2097
+#: inc/classes/DatabaseOptimizer.php:189 inc/settings.php:2424
 msgid "Spam Comments"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:185 inc/settings.php:2112
+#: inc/classes/DatabaseOptimizer.php:190 inc/settings.php:2439
 msgid "Trashed Comments"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:186
+#: inc/classes/DatabaseOptimizer.php:191
 msgid "Expired transients"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:187
+#: inc/classes/DatabaseOptimizer.php:192
 msgid "Transients"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:188 inc/settings.php:2157
+#: inc/classes/DatabaseOptimizer.php:193 inc/settings.php:2484
 msgid "Tables"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:201
+#: inc/classes/DatabaseOptimizer.php:206
 msgid "There is already an existing database optimization process running."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:224
+#: inc/classes/DatabaseOptimizer.php:229
 msgid "No items selected for optimization."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:229
+#: inc/classes/DatabaseOptimizer.php:234
 msgid "Database optimization process started."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:244
+#: inc/classes/DatabaseOptimizer.php:249
 msgid "Database optimization process cancelled."
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:259
+#: inc/classes/DatabaseOptimizer.php:264
 msgid "Revisions Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:262
+#: inc/classes/DatabaseOptimizer.php:267
 msgid "Auto-Drafts Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:265
+#: inc/classes/DatabaseOptimizer.php:270
 msgid "Trashed Posts Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:268
+#: inc/classes/DatabaseOptimizer.php:273
 msgid "Spam Comments Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:271
+#: inc/classes/DatabaseOptimizer.php:276
 msgid "Trashed Comments Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:275
+#: inc/classes/DatabaseOptimizer.php:280
 msgid "Expired Transients Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:278
+#: inc/classes/DatabaseOptimizer.php:283
 msgid "Transients Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:281
+#: inc/classes/DatabaseOptimizer.php:286
 msgid "Unoptimized Tables Found"
 msgstr ""
 
-#: inc/classes/DatabaseOptimizer.php:284
+#: inc/classes/DatabaseOptimizer.php:289
 msgid "Database scan completed."
 msgstr ""
 
-#: inc/classes/General.php:375
+#: inc/classes/General.php:414
 msgid "RSS feeds have been disabled."
 msgstr ""
 
-#: inc/classes/General.php:439
+#: inc/classes/General.php:479
 msgid "Sorry, you do not have permission to make REST API requests."
 msgstr ""
 
-#: inc/classes/General.php:530 inc/classes/General.php:636
-#: inc/classes/General.php:641
+#: inc/classes/General.php:570 inc/classes/General.php:676
+#: inc/classes/General.php:681
 msgid "Comments are disabled."
 msgstr ""
 
-#: inc/classes/General.php:858
+#: inc/classes/General.php:898
 msgid ""
 "WP_POST_REVISIONS is already enabled somewhere else on your site. We suggest "
 "only enabling this feature in one place."
 msgstr ""
 
-#: inc/classes/General.php:874
+#: inc/classes/General.php:914
 msgid ""
 "AUTOSAVE_INTERVAL is already enabled somewhere else on your site. We suggest "
 "only enabling this feature in one place."
 msgstr ""
 
-#: inc/classes/General.php:1149 inc/settings.php:483
+#: inc/classes/General.php:1189 inc/settings.php:499
 msgid "This has been disabled."
 msgstr ""
 
@@ -475,11 +993,11 @@ msgstr ""
 msgid "Defer JavaScript"
 msgstr ""
 
-#: inc/classes/Meta.php:132 inc/settings.php:639
+#: inc/classes/Meta.php:132 inc/settings.php:655
 msgid "Delay JavaScript"
 msgstr ""
 
-#: inc/classes/Meta.php:136 inc/settings.php:774
+#: inc/classes/Meta.php:136 inc/settings.php:790
 msgid "Minify JavaScript"
 msgstr ""
 
@@ -487,7 +1005,7 @@ msgstr ""
 msgid "Unused CSS"
 msgstr ""
 
-#: inc/classes/Meta.php:144 inc/settings.php:971
+#: inc/classes/Meta.php:144 inc/settings.php:987
 msgid "Minify CSS"
 msgstr ""
 
@@ -507,11 +1025,11 @@ msgstr ""
 msgid "Meta options not purged."
 msgstr ""
 
-#: inc/classes/Minify.php:161
+#: inc/classes/Minify.php:168
 msgid "Clear Minified JS/CSS"
 msgstr ""
 
-#: inc/classes/Minify.php:181
+#: inc/classes/Minify.php:205
 msgid "Minified JS/CSS cleared."
 msgstr ""
 
@@ -531,11 +1049,11 @@ msgstr ""
 msgid "Snippets exported."
 msgstr ""
 
-#: inc/classes/PMCS/Ajax.php:165
+#: inc/classes/PMCS/Ajax.php:166
 msgid "No snippets were imported."
 msgstr ""
 
-#: inc/classes/PMCS/Ajax.php:176
+#: inc/classes/PMCS/Ajax.php:177
 #, php-format
 msgid "Successfully imported %d Perfmatters code snippet."
 msgid_plural "Successfully imported %d Perfmatters code snippets."
@@ -575,7 +1093,7 @@ msgid "No Search Results"
 msgstr ""
 
 #: inc/classes/PMCS/Conditions.php:266 inc/functions_script_manager.php:590
-#: inc/functions_script_manager.php:756 inc/settings.php:463
+#: inc/functions_script_manager.php:756 inc/settings.php:479
 msgid "404 Template"
 msgstr ""
 
@@ -611,7 +1129,7 @@ msgstr ""
 msgid "e.g. ^/products/.*"
 msgstr ""
 
-#: inc/classes/PMCS/Conditions.php:310
+#: inc/classes/PMCS/Conditions.php:310 inc/settings.php:3113
 msgid "Archives"
 msgstr ""
 
@@ -637,12 +1155,12 @@ msgstr ""
 msgid "Select an option"
 msgstr ""
 
-#: inc/classes/PMCS/Conditions.php:500 inc/settings.php:874
-#: inc/settings.php:2584 inc/settings.php:2660 inc/settings.php:2702
+#: inc/classes/PMCS/Conditions.php:500 inc/settings.php:890
+#: inc/settings.php:2919 inc/settings.php:2995 inc/settings.php:3037
 msgid "Remove"
 msgstr ""
 
-#: inc/classes/PMCS/ListTable.php:46 inc/classes/PMCS/PMCS.php:250
+#: inc/classes/PMCS/ListTable.php:46 inc/classes/PMCS/PMCS.php:245
 msgid "Name"
 msgstr ""
 
@@ -655,7 +1173,7 @@ msgstr ""
 msgid "Description"
 msgstr ""
 
-#: inc/classes/PMCS/ListTable.php:49 inc/pmcs.php:397
+#: inc/classes/PMCS/ListTable.php:49 inc/pmcs.php:397 inc/settings.php:3111
 msgid "Tags"
 msgstr ""
 
@@ -663,16 +1181,16 @@ msgstr ""
 msgid "Author"
 msgstr ""
 
-#: inc/classes/PMCS/ListTable.php:51 inc/classes/PMCS/PMCS.php:251
+#: inc/classes/PMCS/ListTable.php:51 inc/classes/PMCS/PMCS.php:246
 msgid "Created"
 msgstr ""
 
-#: inc/classes/PMCS/ListTable.php:52 inc/classes/PMCS/PMCS.php:252
+#: inc/classes/PMCS/ListTable.php:52 inc/classes/PMCS/PMCS.php:247
 #: inc/pmcs.php:183
 msgid "Modified"
 msgstr ""
 
-#: inc/classes/PMCS/ListTable.php:53 inc/pmcs.php:163 inc/settings.php:2599
+#: inc/classes/PMCS/ListTable.php:53 inc/pmcs.php:163 inc/settings.php:2934
 msgid "Priority"
 msgstr ""
 
@@ -716,87 +1234,87 @@ msgstr ""
 msgid "Screen Options"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:118
+#: inc/classes/PMCS/PMCS.php:113
 msgid ""
 "This will permanently delete the code snippet. Are you sure you want to "
 "proceed?"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:119 inc/code.php:146 inc/pmcs.php:281
+#: inc/classes/PMCS/PMCS.php:114 inc/code.php:146 inc/pmcs.php:281
 msgid "Copy"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:120
+#: inc/classes/PMCS/PMCS.php:115
 msgid "Copied"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:174
+#: inc/classes/PMCS/PMCS.php:169
 msgid "Code Snippets per page"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:203
+#: inc/classes/PMCS/PMCS.php:198
 msgid "Sort Order"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:206
+#: inc/classes/PMCS/PMCS.php:201
 msgid "Order by"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:214
+#: inc/classes/PMCS/PMCS.php:209
 msgid "Order"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:259
+#: inc/classes/PMCS/PMCS.php:254
 msgid "Ascending"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:260
+#: inc/classes/PMCS/PMCS.php:255
 msgid "Descending"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:474
+#: inc/classes/PMCS/PMCS.php:469
 msgid "Safe mode is enabled in wp-config.php."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:478 inc/code.php:129
+#: inc/classes/PMCS/PMCS.php:473 inc/code.php:129
 msgid "Safe mode is enabled."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:478
+#: inc/classes/PMCS/PMCS.php:473
 msgid "Disable"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:487 inc/classes/PMCS/Snippet.php:163
+#: inc/classes/PMCS/PMCS.php:482 inc/classes/PMCS/Snippet.php:164
 msgid "Snippet saved."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:488
+#: inc/classes/PMCS/PMCS.php:483
 msgid "Snippet deleted successfully."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:489
+#: inc/classes/PMCS/PMCS.php:484
 msgid "Snippet activated successfully."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:490
+#: inc/classes/PMCS/PMCS.php:485
 msgid "Snippet deactivated successfully."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:492
+#: inc/classes/PMCS/PMCS.php:487
 msgid "Safe mode disabled."
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:493
+#: inc/classes/PMCS/PMCS.php:488
 msgid "Security check failed. Please try again."
 msgstr ""
 
 #. translators: %s: human-readable time difference
-#: inc/classes/PMCS/PMCS.php:1462
+#: inc/classes/PMCS/PMCS.php:1471
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: inc/classes/PMCS/PMCS.php:1505
+#: inc/classes/PMCS/PMCS.php:1514
 msgid "Code Snippets"
 msgstr ""
 
@@ -848,20 +1366,16 @@ msgstr ""
 msgid "Please remove <?php from the beginning of the code."
 msgstr ""
 
-#: inc/classes/PMCS/Snippet.php:140
+#: inc/classes/PMCS/Snippet.php:141
 msgid "Please remove &lt;script&gt;&lt;/script&gt; tags from the code."
 msgstr ""
 
-#: inc/classes/PMCS/Snippet.php:147
+#: inc/classes/PMCS/Snippet.php:148
 msgid "Please remove &lt;style&gt;&lt;/style&gt; tags from the code."
 msgstr ""
 
 #: inc/classes/PMCS/Transfer.php:62
 msgid "Failed to encode snippet export data."
-msgstr ""
-
-#: inc/classes/PMCS/Transfer.php:72
-msgid "Invalid JSON file."
 msgstr ""
 
 #: inc/classes/PMCS/Transfer.php:83
@@ -882,12 +1396,6 @@ msgstr ""
 
 #: inc/code.php:19 inc/code.php:38 inc/pmcs.php:481
 msgid "Global Scripts"
-msgstr ""
-
-#: inc/code.php:20 inc/code.php:39 inc/pmcs.php:482 inc/script_manager.php:176
-#: inc/script_manager.php:292 inc/settings.php:1945 inc/settings.php:2583
-#: inc/settings.php:2659 inc/settings.php:2701 perfmatters.php:260
-msgid "Settings"
 msgstr ""
 
 #: inc/code.php:53
@@ -940,7 +1448,7 @@ msgstr ""
 msgid "Upload a custom .css CodeMirror 5 theme stylesheet."
 msgstr ""
 
-#: inc/code.php:112 inc/settings.php:1918
+#: inc/code.php:112 inc/settings.php:2243
 msgid "Safe Mode"
 msgstr ""
 
@@ -993,11 +1501,11 @@ msgstr ""
 msgid "Choose a subsite that you want to pull default settings from."
 msgstr ""
 
-#: inc/functions_network.php:49 inc/settings.php:1952
+#: inc/functions_network.php:49 inc/settings.php:2277
 msgid "Clean Uninstall"
 msgstr ""
 
-#: inc/functions_network.php:56 inc/settings.php:1959
+#: inc/functions_network.php:56 inc/settings.php:2284
 msgid ""
 "When enabled, this will cause all Perfmatters options data to be removed "
 "from your database when the plugin is uninstalled."
@@ -1011,13 +1519,13 @@ msgstr ""
 msgid "Super Admins Only"
 msgstr ""
 
-#: inc/functions_network.php:92
+#: inc/functions_network.php:92 inc/settings.php:1971
 msgid "None"
 msgstr ""
 
 #: inc/functions_script_manager.php:55 inc/functions_script_manager.php:67
 #: inc/functions_script_manager.php:109 inc/script_manager.php:174
-#: inc/script_manager.php:220 inc/settings.php:1861
+#: inc/script_manager.php:220 inc/settings.php:2186
 msgid "Script Manager"
 msgstr ""
 
@@ -1091,8 +1599,8 @@ msgstr ""
 msgid "OFF"
 msgstr ""
 
-#: inc/functions_script_manager.php:558 inc/settings.php:1211
-#: inc/settings.php:2224
+#: inc/functions_script_manager.php:558 inc/settings.php:1230
+#: inc/settings.php:2551
 msgid "Disabled"
 msgstr ""
 
@@ -1114,12 +1622,12 @@ msgid "Devices"
 msgstr ""
 
 #: inc/functions_script_manager.php:708 inc/functions_script_manager.php:873
-#: inc/settings.php:2591 inc/settings.php:2668
+#: inc/settings.php:2926 inc/settings.php:3003
 msgid "Desktop"
 msgstr ""
 
 #: inc/functions_script_manager.php:709 inc/functions_script_manager.php:874
-#: inc/settings.php:2592 inc/settings.php:2669
+#: inc/settings.php:2927 inc/settings.php:3004
 msgid "Mobile"
 msgstr ""
 
@@ -1137,7 +1645,7 @@ msgstr ""
 
 #: inc/functions_script_manager.php:1548 inc/functions_script_manager.php:1556
 #: inc/pmcs.php:202 inc/pmcs.php:296 inc/script_manager.php:199
-#: inc/script_manager.php:333 inc/script_manager.php:345 inc/settings.php:2934
+#: inc/script_manager.php:333 inc/script_manager.php:345 inc/settings.php:3488
 msgid "View Documentation"
 msgstr ""
 
@@ -1273,7 +1781,7 @@ msgstr ""
 msgid "Snippet Error"
 msgstr ""
 
-#: inc/pmcs.php:92 inc/settings.php:2595 inc/settings.php:2672
+#: inc/pmcs.php:92 inc/settings.php:2930 inc/settings.php:3007
 msgid "Location"
 msgstr ""
 
@@ -1327,7 +1835,7 @@ msgid ""
 "performance."
 msgstr ""
 
-#: inc/pmcs.php:214 inc/settings.php:1575
+#: inc/pmcs.php:214 inc/settings.php:1594
 msgid "Print Method"
 msgstr ""
 
@@ -1335,7 +1843,7 @@ msgstr ""
 msgid "Load Behavior"
 msgstr ""
 
-#: inc/pmcs.php:251 inc/settings.php:769 inc/settings.php:966
+#: inc/pmcs.php:251 inc/settings.php:785 inc/settings.php:982
 msgid "Minify"
 msgstr ""
 
@@ -1705,1197 +2213,1456 @@ msgstr ""
 msgid "Remove the inline global styles related to WordPress core blocks."
 msgstr ""
 
-#: inc/settings.php:303
+#: inc/settings.php:302
+msgid "Disable Random Content"
+msgstr ""
+
+#: inc/settings.php:308
+msgid ""
+"Stops WordPress from redirecting /random/ and related archive URLs to a "
+"random post."
+msgstr ""
+
+#: inc/settings.php:319
 msgid "Separate Block Styles"
 msgstr ""
 
-#: inc/settings.php:309
+#: inc/settings.php:325
 msgid ""
 "Load core block styles only when they are rendered instead of in a global "
 "stylesheet."
 msgstr ""
 
-#: inc/settings.php:318
+#: inc/settings.php:334
 msgid "Block Style Behavior"
 msgstr ""
 
-#: inc/settings.php:326
+#: inc/settings.php:342
 msgid "Separate Styles Inline"
 msgstr ""
 
-#: inc/settings.php:327
+#: inc/settings.php:343
 msgid "Load Global Stylesheet"
 msgstr ""
 
-#: inc/settings.php:329
+#: inc/settings.php:345
 msgid "Choose how WordPress core block styles are loaded."
 msgstr ""
 
-#: inc/settings.php:337
+#: inc/settings.php:353
 msgid "Disable Heartbeat"
 msgstr ""
 
-#: inc/settings.php:346
+#: inc/settings.php:362
 msgid "Disable Everywhere"
 msgstr ""
 
-#: inc/settings.php:347
+#: inc/settings.php:363
 msgid "Only Allow When Editing Posts/Pages"
 msgstr ""
 
-#: inc/settings.php:349
+#: inc/settings.php:365
 msgid ""
 "Disable WordPress Heartbeat everywhere or in certain areas (used for auto "
 "saving and revision tracking)."
 msgstr ""
 
-#: inc/settings.php:356
+#: inc/settings.php:372
 msgid "Heartbeat Frequency"
 msgstr ""
 
 #. translators: %s: number of seconds
-#: inc/settings.php:365 inc/settings.php:367 inc/settings.php:369
-#: inc/settings.php:371
+#: inc/settings.php:381 inc/settings.php:383 inc/settings.php:385
+#: inc/settings.php:387
 #, php-format
 msgid "%s Seconds"
 msgstr ""
 
-#: inc/settings.php:373
+#: inc/settings.php:389
 msgid "Controls how often the WordPress Heartbeat API is allowed to run."
 msgstr ""
 
-#: inc/settings.php:380
+#: inc/settings.php:396
 msgid "Limit Post Revisions"
 msgstr ""
 
-#: inc/settings.php:389
+#: inc/settings.php:405
 msgid "Disable Post Revisions"
 msgstr ""
 
-#: inc/settings.php:401
+#: inc/settings.php:417
 msgid ""
 "Limits the maximum amount of revisions that are allowed for posts and pages."
 msgstr ""
 
-#: inc/settings.php:408
+#: inc/settings.php:424
 msgid "Autosave Interval"
 msgstr ""
 
-#: inc/settings.php:416
+#: inc/settings.php:432
 msgid "Minute"
 msgstr ""
 
-#: inc/settings.php:417
+#: inc/settings.php:433
 msgid "Disable Autosave Interval"
 msgstr ""
 
-#: inc/settings.php:418 inc/settings.php:419 inc/settings.php:420
-#: inc/settings.php:421 inc/settings.php:422 inc/settings.php:423
-#: inc/settings.php:424 inc/settings.php:425 inc/settings.php:426
+#: inc/settings.php:434 inc/settings.php:435 inc/settings.php:436
+#: inc/settings.php:437 inc/settings.php:438 inc/settings.php:439
+#: inc/settings.php:440 inc/settings.php:441 inc/settings.php:442
 msgid "Minutes"
 msgstr ""
 
-#: inc/settings.php:428
+#: inc/settings.php:444
 msgid ""
 "Controls how often WordPress will auto save posts and pages while editing."
 msgstr ""
 
-#: inc/settings.php:433
+#: inc/settings.php:449
 msgid "Login URL"
 msgstr ""
 
-#: inc/settings.php:438
+#: inc/settings.php:454
 msgid "Custom Login URL"
 msgstr ""
 
-#: inc/settings.php:447
+#: inc/settings.php:463
 msgid ""
 "When set, this will change your WordPress login URL (slug) to the provided "
 "string and will block wp-admin and wp-login endpoints from being directly "
 "accessed."
 msgstr ""
 
-#: inc/settings.php:454
+#: inc/settings.php:470
 msgid "Disabled Behavior"
 msgstr ""
 
-#: inc/settings.php:462 inc/settings.php:475
+#: inc/settings.php:478 inc/settings.php:491
 msgid "Message"
 msgstr ""
 
-#: inc/settings.php:464
+#: inc/settings.php:480
 msgid "Home URL"
 msgstr ""
 
-#: inc/settings.php:465
+#: inc/settings.php:481
 msgid "Local Redirect"
 msgstr ""
 
-#: inc/settings.php:468
+#: inc/settings.php:484
 msgid "Change what happens when an original login endpoint is visited."
 msgstr ""
 
-#: inc/settings.php:484
+#: inc/settings.php:500
 msgid "Change the disabled message that is displayed."
 msgstr ""
 
-#: inc/settings.php:491
+#: inc/settings.php:507
 msgid "Redirect Slug"
 msgstr ""
 
-#: inc/settings.php:499
+#: inc/settings.php:515
 msgid "404"
 msgstr ""
 
-#: inc/settings.php:500
+#: inc/settings.php:516
 msgid "Change the slug that is used for the local redirect."
 msgstr ""
 
-#: inc/settings.php:512
+#: inc/settings.php:528
 msgid "Disable Scripts"
 msgstr ""
 
-#: inc/settings.php:518
+#: inc/settings.php:534
 msgid ""
 "Disables WooCommerce scripts and styles except on product, cart, and "
 "checkout pages."
 msgstr ""
 
-#: inc/settings.php:525
+#: inc/settings.php:541
 msgid "Disable Cart Fragmentation"
 msgstr ""
 
-#: inc/settings.php:531
+#: inc/settings.php:547
 msgid ""
 "Disables WooCommerce cart fragmentation script when there are no items in "
 "the cart."
 msgstr ""
 
-#: inc/settings.php:538
+#: inc/settings.php:554
 msgid "Disable Status Meta Box"
 msgstr ""
 
-#: inc/settings.php:544
+#: inc/settings.php:560
 msgid "Disables WooCommerce status meta box from the WP Admin Dashboard."
 msgstr ""
 
-#: inc/settings.php:551
+#: inc/settings.php:567
 msgid "Disable Widgets"
 msgstr ""
 
-#: inc/settings.php:557
+#: inc/settings.php:573
 msgid "Disables all WooCommerce widgets."
 msgstr ""
 
-#: inc/settings.php:567
+#: inc/settings.php:583
 msgid "Defer"
 msgstr ""
 
-#: inc/settings.php:572
+#: inc/settings.php:588
 msgid "Defer Javascript"
 msgstr ""
 
-#: inc/settings.php:579
+#: inc/settings.php:595
 msgid "Add the defer attribute to your JavaScript files."
 msgstr ""
 
-#: inc/settings.php:587
+#: inc/settings.php:603
 msgid "Include Inline Scripts"
 msgstr ""
 
-#: inc/settings.php:594
+#: inc/settings.php:610
 msgid "Include inline scripts in deferral."
 msgstr ""
 
-#: inc/settings.php:602
+#: inc/settings.php:618
 msgid "Include jQuery"
 msgstr ""
 
-#: inc/settings.php:609
+#: inc/settings.php:625
 msgid ""
 "Many plugins and themes require jQuery. We recommend either testing jQuery "
 "deferral separately or leaving this option turned off."
 msgstr ""
 
-#: inc/settings.php:610
+#: inc/settings.php:626
 msgid ""
 "Allow jQuery core to be deferred. We recommend testing this separately or "
 "leaving it off."
 msgstr ""
 
-#: inc/settings.php:618
+#: inc/settings.php:634
 msgid "Excluded from Deferral"
 msgstr ""
 
-#: inc/settings.php:628
+#: inc/settings.php:644
 msgid ""
 "Exclude specific JavaScript files from deferral. Exclude a file by adding "
 "the source URL (example.js). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:634 inc/settings.php:872
+#: inc/settings.php:650 inc/settings.php:888
 msgid "Delay"
 msgstr ""
 
-#: inc/settings.php:646
+#: inc/settings.php:662
 msgid "Delay JavaScript from loading until user interaction."
 msgstr ""
 
-#: inc/settings.php:654
+#: inc/settings.php:670
 msgid "Delay Behavior"
 msgstr ""
 
-#: inc/settings.php:663
+#: inc/settings.php:679
 msgid "Only Delay Specified Scripts"
 msgstr ""
 
-#: inc/settings.php:664
+#: inc/settings.php:680
 msgid "Delay All Scripts"
 msgstr ""
 
-#: inc/settings.php:666
+#: inc/settings.php:682
 msgid "Choose the method used to delay scripts."
 msgstr ""
 
-#: inc/settings.php:674
+#: inc/settings.php:690
 msgid "Delayed Scripts"
 msgstr ""
 
-#: inc/settings.php:684
+#: inc/settings.php:700
 msgid ""
 "Delay specific JavaScript files by adding the source URL (example.js), or "
 "delay an inline script by adding a unique string from that script. Format: "
 "one per line"
 msgstr ""
 
-#: inc/settings.php:692
+#: inc/settings.php:708
 msgid "Quick Exclusions"
 msgstr ""
 
-#: inc/settings.php:699
+#: inc/settings.php:715
 msgid ""
 "Exclude scripts for popular plugins and themes based on our predefined lists "
 "of common exclusions."
 msgstr ""
 
-#: inc/settings.php:707
+#: inc/settings.php:723
 msgid "Excluded from Delay"
 msgstr ""
 
-#: inc/settings.php:717
+#: inc/settings.php:733
 msgid ""
 "Exclude specific JavaScript files from delay by adding the source URL "
 "(example.js), or exclude an inline script by adding a unique string from "
 "that script. Format: one per line"
 msgstr ""
 
-#: inc/settings.php:725
+#: inc/settings.php:741
 msgid "Delay Timeout"
 msgstr ""
 
-#: inc/settings.php:732
+#: inc/settings.php:748
 msgid ""
 "Load delayed scripts after a set amount of time if no user interaction has "
 "been detected."
 msgstr ""
 
-#: inc/settings.php:740
+#: inc/settings.php:756
 msgid "Disable Click Delay"
 msgstr ""
 
-#: inc/settings.php:747
+#: inc/settings.php:763
 msgid ""
 "Prevents the first click from being delayed until JavaScript has finished "
 "loading. This can be helpful if you are excluding scripts for interactive "
 "elements manually."
 msgstr ""
 
-#: inc/settings.php:755
+#: inc/settings.php:771
 msgid "Enable FastClick"
 msgstr ""
 
-#: inc/settings.php:762
+#: inc/settings.php:778
 msgid ""
 "Load the FastClick library locally to fix the double-click issue on iOS."
 msgstr ""
 
-#: inc/settings.php:763
+#: inc/settings.php:779
 msgid ""
 "Using FastClick is not recommended for most modern mobile browsers and "
 "enabling it can sometimes cause problems."
 msgstr ""
 
-#: inc/settings.php:781
+#: inc/settings.php:797
 msgid "Remove unnecessary characters and optimize JavaScript files."
 msgstr ""
 
-#: inc/settings.php:789 inc/settings.php:986
+#: inc/settings.php:805 inc/settings.php:1002
 msgid "Excluded from Minification"
 msgstr ""
 
-#: inc/settings.php:799
+#: inc/settings.php:815
 msgid ""
 "Exclude specific JavaScript files from minification by adding the source URL "
 "(example.js). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:807 inc/settings.php:816
+#: inc/settings.php:823 inc/settings.php:832
 msgid "Clear Minified JS"
 msgstr ""
 
-#: inc/settings.php:818
+#: inc/settings.php:834
 msgid "Remove all existing minified JavaScript files that have been generated."
 msgstr ""
 
-#: inc/settings.php:823
+#: inc/settings.php:839
 msgid "Unused"
 msgstr ""
 
-#: inc/settings.php:828
+#: inc/settings.php:844
 msgid "Remove Unused CSS"
 msgstr ""
 
-#: inc/settings.php:835
+#: inc/settings.php:851
 msgid ""
 "Remove unused CSS from your stylesheets and print out used CSS inline in the "
 "header."
 msgstr ""
 
-#: inc/settings.php:843
+#: inc/settings.php:859
 msgid "Used CSS Method"
 msgstr ""
 
-#: inc/settings.php:852 inc/settings.php:1586
+#: inc/settings.php:868 inc/settings.php:1605
 msgid "Inline"
 msgstr ""
 
-#: inc/settings.php:853 inc/settings.php:1585
+#: inc/settings.php:869 inc/settings.php:1604
 msgid "File"
 msgstr ""
 
-#: inc/settings.php:855
+#: inc/settings.php:871
 msgid "Choose how the used CSS will be included."
 msgstr ""
 
-#: inc/settings.php:863
+#: inc/settings.php:879
 msgid "Stylesheet Behavior"
 msgstr ""
 
-#: inc/settings.php:873
+#: inc/settings.php:889
 msgid "Async"
 msgstr ""
 
-#: inc/settings.php:876
+#: inc/settings.php:892
 msgid "Choose how the original stylesheets (unused CSS) will be included."
 msgstr ""
 
-#: inc/settings.php:884
+#: inc/settings.php:900
 msgid "Excluded Stylesheets"
 msgstr ""
 
-#: inc/settings.php:893
+#: inc/settings.php:909
 msgid ""
 "Exclude specific stylesheets from unused CSS removal by adding a unique "
 "portion of the source URL (example.css). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:901
+#: inc/settings.php:917
 msgid "Excluded Selectors"
 msgstr ""
 
-#: inc/settings.php:910
+#: inc/settings.php:926
 msgid ""
 "Exclude specific CSS selectors from being removed by adding the element ID, "
 "class name, etc. (#id, .class). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:918
+#: inc/settings.php:934
 msgid "Inline Excluded Stylesheets"
 msgstr ""
 
-#: inc/settings.php:925
+#: inc/settings.php:941
 msgid ""
 "Inline the full contents of stylesheets that have been excluded from unused "
 "CSS removal."
 msgstr ""
 
-#: inc/settings.php:933 inc/settings.php:1625 inc/settings.php:1693
+#: inc/settings.php:949 inc/settings.php:1644 inc/settings.php:1712
 msgid "CDN URL"
 msgstr ""
 
-#: inc/settings.php:941
+#: inc/settings.php:957
 msgid ""
 "Provide your CDN URL if you are using a CDN rewrite outside of Perfmatters."
 msgstr ""
 
-#: inc/settings.php:961
+#: inc/settings.php:977
 msgid "Remove all existing used CSS files that have been generated."
 msgstr ""
 
-#: inc/settings.php:978
+#: inc/settings.php:994
 msgid "Remove unnecessary characters and optimize CSS files."
 msgstr ""
 
-#: inc/settings.php:996
+#: inc/settings.php:1012
 msgid ""
 "Exclude specific CSS files from minification by adding the source URL "
 "(example.css). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:1004 inc/settings.php:1013
+#: inc/settings.php:1020 inc/settings.php:1029
 msgid "Clear Minified CSS"
 msgstr ""
 
-#: inc/settings.php:1015
+#: inc/settings.php:1031
 msgid "Remove all existing minified CSS files that have been generated."
 msgstr ""
 
-#: inc/settings.php:1025
+#: inc/settings.php:1043
 msgid "Add Header Code"
 msgstr ""
 
-#: inc/settings.php:1034
+#: inc/settings.php:1052
 msgid ""
 "Code added here will be printed in the head section on every page of your "
 "website."
 msgstr ""
 
-#: inc/settings.php:1043
+#: inc/settings.php:1061
 msgid "Add Body Code"
 msgstr ""
 
-#: inc/settings.php:1052
+#: inc/settings.php:1070
 msgid ""
 "Code added here will be printed below the opening body tag on every page of "
 "your website."
 msgstr ""
 
-#: inc/settings.php:1060
+#: inc/settings.php:1078
 msgid "Add Footer Code"
 msgstr ""
 
-#: inc/settings.php:1069
+#: inc/settings.php:1087
 msgid ""
 "Code added here will be printed above the closing body tag on every page of "
 "your website."
 msgstr ""
 
-#: inc/settings.php:1082
+#: inc/settings.php:1101
 msgid "Enable Instant Page"
 msgstr ""
 
-#: inc/settings.php:1089
+#: inc/settings.php:1108
 msgid ""
 "Automatically prefetch URLs in the background after a user hovers over a "
 "link. This results in almost instantaneous load times and improves the user "
 "experience."
 msgstr ""
 
-#: inc/settings.php:1098
+#: inc/settings.php:1117
 msgid "Preload Critical Images"
 msgstr ""
 
-#: inc/settings.php:1114
+#: inc/settings.php:1133
 msgid ""
 "Automatically preload leading images to help improve Largest Contentful "
 "Paint (LCP)."
 msgstr ""
 
-#: inc/settings.php:1121
+#: inc/settings.php:1140
 msgid "Preload"
 msgstr ""
 
-#: inc/settings.php:1128
+#: inc/settings.php:1147
 msgid ""
 "Preload allows you to specify resources (such as fonts or CSS) needed right "
 "away during a page load. This helps fix render-blocking resource warnings. "
 "Format: https://example.com/font.woff2"
 msgstr ""
 
-#: inc/settings.php:1135
+#: inc/settings.php:1154
 msgid "Cloudflare Early Hints"
 msgstr ""
 
-#: inc/settings.php:1142
+#: inc/settings.php:1161
 msgid "Send early hint link headers for existing Perfmatters preloads."
 msgstr ""
 
-#: inc/settings.php:1150
+#: inc/settings.php:1169
 msgid "Early Hint Types"
 msgstr ""
 
-#: inc/settings.php:1157
+#: inc/settings.php:1176
 msgid "Choose which file types get early hint link headers."
 msgstr ""
 
-#: inc/settings.php:1165
+#: inc/settings.php:1184
 msgid "Fetch Priority"
 msgstr ""
 
-#: inc/settings.php:1172
+#: inc/settings.php:1191
 msgid ""
 "Add the fetchpriority HTML attribute to a resource to proritize it higher or "
 "lower. This can help improve Largest Contentful Paint (LCP)."
 msgstr ""
 
-#: inc/settings.php:1179
+#: inc/settings.php:1198
 msgid "Disable Core Fetch"
 msgstr ""
 
-#: inc/settings.php:1186
+#: inc/settings.php:1205
 msgid "Disable the fetch priority attribute added by WordPress core."
 msgstr ""
 
-#: inc/settings.php:1194
+#: inc/settings.php:1213
 msgid "Speculative Loading"
 msgstr ""
 
-#: inc/settings.php:1199
+#: inc/settings.php:1218
 msgid "Mode"
 msgstr ""
 
-#: inc/settings.php:1208 inc/settings.php:1230 inc/settings.php:2601
+#: inc/settings.php:1227 inc/settings.php:1249 inc/settings.php:2043
+#: inc/settings.php:2936
 msgid "Auto"
 msgstr ""
 
-#: inc/settings.php:1209
+#: inc/settings.php:1228
 msgid "Prefetch"
 msgstr ""
 
-#: inc/settings.php:1210
+#: inc/settings.php:1229
 msgid "Prerender"
 msgstr ""
 
-#: inc/settings.php:1213
+#: inc/settings.php:1232
 msgid "Change the mode used for speculative loading."
 msgstr ""
 
-#: inc/settings.php:1221
+#: inc/settings.php:1240
 msgid "Eagerness"
 msgstr ""
 
-#: inc/settings.php:1231
+#: inc/settings.php:1250
 msgid "Conservative"
 msgstr ""
 
-#: inc/settings.php:1232
+#: inc/settings.php:1251
 msgid "Moderate"
 msgstr ""
 
-#: inc/settings.php:1233
+#: inc/settings.php:1252
 msgid "Eager"
 msgstr ""
 
-#: inc/settings.php:1235
-msgid "Change how agressive speculative loading will behave."
+#: inc/settings.php:1254
+msgid "Change how aggressive speculative loading will behave."
 msgstr ""
 
-#: inc/settings.php:1242
+#: inc/settings.php:1261
 msgid "Connection"
 msgstr ""
 
-#: inc/settings.php:1247
+#: inc/settings.php:1266
 msgid "Preconnect"
 msgstr ""
 
-#: inc/settings.php:1254
+#: inc/settings.php:1273
 msgid ""
 "Preconnect allows the browser to set up early connections before an HTTP "
 "request, eliminating roundtrip latency and saving time for users. Format: "
 "https://example.com"
 msgstr ""
 
-#: inc/settings.php:1261
+#: inc/settings.php:1280
 msgid "DNS Prefetch"
 msgstr ""
 
-#: inc/settings.php:1271
+#: inc/settings.php:1290
 msgid ""
 "Resolve domain names before a user clicks. Format: //example.com (one per "
 "line)"
 msgstr ""
 
-#: inc/settings.php:1282
+#: inc/settings.php:1301
 msgid "Images"
 msgstr ""
 
-#: inc/settings.php:1289
+#: inc/settings.php:1308
 msgid "Enable lazy loading on images."
 msgstr ""
 
-#: inc/settings.php:1297
+#: inc/settings.php:1316
 msgid "Exclude Leading Images"
 msgstr ""
 
-#: inc/settings.php:1313
+#: inc/settings.php:1332
 msgid "Exclude a certain number of images starting from the top of the page."
 msgstr ""
 
-#: inc/settings.php:1321
+#: inc/settings.php:1340
 msgid "iFrames and Videos"
 msgstr ""
 
-#: inc/settings.php:1328
+#: inc/settings.php:1347
 msgid "Enable lazy loading on iframes and videos."
 msgstr ""
 
-#: inc/settings.php:1336
+#: inc/settings.php:1355
 msgid "YouTube Preview Thumbnails"
 msgstr ""
 
-#: inc/settings.php:1343
+#: inc/settings.php:1362
 msgid ""
 "Swap out YouTube iFrames with preview thumbnails. The original iFrame is "
 "loaded when the thumbnail is clicked."
 msgstr ""
 
-#: inc/settings.php:1351
+#: inc/settings.php:1370
 msgid "Exclude from Lazy Loading"
 msgstr ""
 
-#: inc/settings.php:1361
+#: inc/settings.php:1380
 msgid ""
 "Exclude specific elements from lazy loading. Exclude an element by adding "
 "the source URL (example.png) or by adding any unique portion of its "
 "attribute string (class=\"example\"). Format: one per line"
 msgstr ""
 
-#: inc/settings.php:1368
+#: inc/settings.php:1387
 msgid "Exclude by Parent Selector"
 msgstr ""
 
-#: inc/settings.php:1378
+#: inc/settings.php:1397
 msgid ""
 "Exclude specific images from lazy loading by adding any unique portion of an "
 "attribute string (class=\"example\") from a parent container. Format: one "
 "per line"
 msgstr ""
 
-#: inc/settings.php:1386
+#: inc/settings.php:1405
 msgid "Threshold"
 msgstr ""
 
-#: inc/settings.php:1396
+#: inc/settings.php:1415
 msgid ""
 "Extend the lazy loading threshold allowing images to load before they are "
 "visible in the viewport. (px or %)"
 msgstr ""
 
-#: inc/settings.php:1403
+#: inc/settings.php:1422
 msgid "DOM Monitoring"
 msgstr ""
 
-#: inc/settings.php:1410
+#: inc/settings.php:1429
 msgid ""
 "Watch for changes in the DOM and dynamically lazy load newly added elements."
 msgstr ""
 
-#: inc/settings.php:1417
+#: inc/settings.php:1436
 msgid "Add Image Dimensions"
 msgstr ""
 
-#: inc/settings.php:1424
+#: inc/settings.php:1443
 msgid "Add missing width and height attributes to images."
 msgstr ""
 
-#: inc/settings.php:1431
+#: inc/settings.php:1450
 msgid "Fade In"
 msgstr ""
 
-#: inc/settings.php:1438
+#: inc/settings.php:1457
 msgid "Add fade in effect when images are loaded in."
 msgstr ""
 
-#: inc/settings.php:1443
+#: inc/settings.php:1462
 msgid "CSS Background Images"
 msgstr ""
 
-#: inc/settings.php:1448
+#: inc/settings.php:1467
 msgid "Background Images"
 msgstr ""
 
-#: inc/settings.php:1455
+#: inc/settings.php:1474
 msgid "Allow lazy loading of background images coming from (CSS) stylesheets."
 msgstr ""
 
-#: inc/settings.php:1463
+#: inc/settings.php:1482
 msgid "Background Selectors"
 msgstr ""
 
-#: inc/settings.php:1473
+#: inc/settings.php:1492
 msgid ""
 "Lazy load a CSS background image by adding a unique selector (ID or class) "
 "found on the element that the background image has been applied to. Format: "
 "one per line"
 msgstr ""
 
-#: inc/settings.php:1481
+#: inc/settings.php:1500
 msgid "Exclude Leading"
 msgstr ""
 
-#: inc/settings.php:1497
+#: inc/settings.php:1516
 msgid ""
 "Exclude a certain number of background image containers from being lazy "
 "loaded starting from the first match."
 msgstr ""
 
-#: inc/settings.php:1503
+#: inc/settings.php:1522
 msgid "Lazy Elements"
 msgstr ""
 
-#: inc/settings.php:1508
+#: inc/settings.php:1527
 msgid "Elements"
 msgstr ""
 
-#: inc/settings.php:1515
+#: inc/settings.php:1534
 msgid "Allow lazy loading of elements in the DOM."
 msgstr ""
 
-#: inc/settings.php:1523
+#: inc/settings.php:1542
 msgid "Element Selectors"
 msgstr ""
 
-#: inc/settings.php:1533
+#: inc/settings.php:1552
 msgid ""
 "Lazy load specific elements and their descendants by adding any unique "
 "portion of an attribute string (class=\"example\") from a parent container. "
 "Format: one per line"
 msgstr ""
 
-#: inc/settings.php:1545
+#: inc/settings.php:1564
 msgid "Local Google Fonts"
 msgstr ""
 
-#: inc/settings.php:1553
+#: inc/settings.php:1572
 msgid "Host Google Font files locally on your server or CDN."
 msgstr ""
 
-#: inc/settings.php:1560
+#: inc/settings.php:1579
 msgid "Display Swap"
 msgstr ""
 
-#: inc/settings.php:1568
+#: inc/settings.php:1587
 msgid "Add the font-display swap property to your Google Fonts."
 msgstr ""
 
-#: inc/settings.php:1588
+#: inc/settings.php:1607
 msgid "Choose how the local font stylesheet will be included."
 msgstr ""
 
-#: inc/settings.php:1595
+#: inc/settings.php:1614
 msgid "Limit Subsets"
 msgstr ""
 
-#: inc/settings.php:1603
+#: inc/settings.php:1622
 msgid "Limit subsets that are downloaded and included in the stylesheet."
 msgstr ""
 
-#: inc/settings.php:1610
+#: inc/settings.php:1629
 msgid "Allowed Subsets"
 msgstr ""
 
-#: inc/settings.php:1618
+#: inc/settings.php:1637
 msgid "Choose which subsets to download locally."
 msgstr ""
 
-#: inc/settings.php:1635
+#: inc/settings.php:1654
 msgid ""
 "Use your CDN URL when referencing Google Font files inside a parent "
 "stylesheet. Example: https://cdn.example.com"
 msgstr ""
 
-#: inc/settings.php:1642 inc/settings.php:1651
+#: inc/settings.php:1661 inc/settings.php:1670
 msgid "Clear Local Fonts"
 msgstr ""
 
-#: inc/settings.php:1653
+#: inc/settings.php:1672
 msgid "Remove all existing local Google Font files and stylesheets."
 msgstr ""
 
-#: inc/settings.php:1660
+#: inc/settings.php:1679
 msgid "Disable Google Fonts"
 msgstr ""
 
-#: inc/settings.php:1668
+#: inc/settings.php:1687
 msgid ""
 "Removes any instances of Google Fonts being loaded across your entire site."
 msgstr ""
 
-#: inc/settings.php:1679
+#: inc/settings.php:1698
 msgid "Enable CDN Rewrite"
 msgstr ""
 
-#: inc/settings.php:1686
+#: inc/settings.php:1705
 msgid ""
 "Enables rewriting of your site URLs with your CDN URLs which can be "
 "configured below."
 msgstr ""
 
-#: inc/settings.php:1702
+#: inc/settings.php:1721
 msgid ""
 "Enter your CDN URL without the trailing backslash. Example: https://"
 "cdn.example.com"
 msgstr ""
 
-#: inc/settings.php:1709
+#: inc/settings.php:1728
 msgid "Included Directories"
 msgstr ""
 
-#: inc/settings.php:1718
+#: inc/settings.php:1737
 msgid ""
 "Enter any directories you would like to be included in CDN rewriting, "
 "separated by commas (,). Default: wp-content,wp-includes"
 msgstr ""
 
-#: inc/settings.php:1725
+#: inc/settings.php:1744
 msgid "CDN Exclusions"
 msgstr ""
 
-#: inc/settings.php:1734
+#: inc/settings.php:1753
 msgid ""
 "Enter any directories or file extensions you would like to be excluded from "
 "CDN rewriting, separated by commas (,). Default: .php"
 msgstr ""
 
-#: inc/settings.php:1745
+#: inc/settings.php:1764
 msgid "Enable Local Analytics"
 msgstr ""
 
-#: inc/settings.php:1752
+#: inc/settings.php:1771
 msgid "Enable syncing of the Google Analytics script to your own server."
 msgstr ""
 
-#: inc/settings.php:1759
+#: inc/settings.php:1778
 msgid "Tracking ID"
 msgstr ""
 
-#: inc/settings.php:1767
+#: inc/settings.php:1786
 msgid "Input your Google Analytics tracking or measurement ID."
 msgstr ""
 
-#: inc/settings.php:1774
+#: inc/settings.php:1793
 msgid "Tracking Code Position"
 msgstr ""
 
-#: inc/settings.php:1783
+#: inc/settings.php:1802
 msgid "Header"
 msgstr ""
 
-#: inc/settings.php:1784
+#: inc/settings.php:1803
 msgid "Footer"
 msgstr ""
 
-#: inc/settings.php:1786
+#: inc/settings.php:1805
 msgid ""
 "Load your analytics script in the header (default) or footer of your site. "
 "Default: Header"
 msgstr ""
 
-#: inc/settings.php:1793
+#: inc/settings.php:1812
 msgid "Script Type"
 msgstr ""
 
-#: inc/settings.php:1806
+#: inc/settings.php:1825
 msgid ""
 "Choose which script method you would like to use. Default Google Analytics 4 "
 "is larger and includes all features, while Minimal is smaller and only "
 "includes basic reporting features."
 msgstr ""
 
-#: inc/settings.php:1813
+#: inc/settings.php:1832
 msgid "Track Logged In Admins"
 msgstr ""
 
-#: inc/settings.php:1820
+#: inc/settings.php:1839
 msgid "Include logged-in WordPress admins in your Google Analytics reports."
 msgstr ""
 
-#: inc/settings.php:1827
+#: inc/settings.php:1846
 msgid "Use MonsterInsights"
 msgstr ""
 
-#: inc/settings.php:1835
+#: inc/settings.php:1854
 msgid ""
 "Allows MonsterInsights to manage your Google Analytics while still using the "
 "locally hosted gtag.js file generated by Perfmatters."
 msgstr ""
 
-#: inc/settings.php:1842
+#: inc/settings.php:1861
 msgid "Enable AMP Support"
 msgstr ""
 
-#: inc/settings.php:1849
+#: inc/settings.php:1868
 msgid ""
 "Enable support for analytics tracking on AMP sites. This is not a local "
 "script, but a native AMP script."
 msgstr ""
 
-#: inc/settings.php:1856
+#: inc/settings.php:1875
+msgid "Page Cache"
+msgstr ""
+
+#: inc/settings.php:1882
+msgid "Enable Page Cache"
+msgstr ""
+
+#: inc/settings.php:1890
+msgid "Cache public pages as static HTML and serve them to visitors."
+msgstr ""
+
+#: inc/settings.php:1897
+msgid "Cache Expires"
+msgstr ""
+
+#: inc/settings.php:1907
+msgid "Choose how long cached HTML is kept before it is deleted."
+msgstr ""
+
+#: inc/settings.php:1914
+msgid "Separate Mobile"
+msgstr ""
+
+#: inc/settings.php:1922
+msgid ""
+"Store a separate HTML file for mobile visitors. Most responsive themes can "
+"leave this off."
+msgstr ""
+
+#: inc/settings.php:1931
+msgid "Page Cache Disabled"
+msgstr ""
+
+#: inc/settings.php:1947
+msgid "Cache Warmer"
+msgstr ""
+
+#: inc/settings.php:1955
+msgid ""
+"Request public pages ahead of visitors so the next visit is served from "
+"cache. Works with Perfmatters page cache, host page cache, or a CDN "
+"(Cloudflare)."
+msgstr ""
+
+#: inc/settings.php:1962
+msgid "Schedule"
+msgstr ""
+
+#: inc/settings.php:1972
+msgid "Hourly"
+msgstr ""
+
+#: inc/settings.php:1973
+msgid "Twice Daily"
+msgstr ""
+
+#: inc/settings.php:1974 inc/settings.php:2552
+msgid "Daily"
+msgstr ""
+
+#: inc/settings.php:1975 inc/settings.php:2553
+msgid "Weekly"
+msgstr ""
+
+#: inc/settings.php:1978
+msgid "Choose how often the warmer runs a full crawl."
+msgstr ""
+
+#: inc/settings.php:1985
+msgid "Sources"
+msgstr ""
+
+#: inc/settings.php:1991
+msgid "Choose which content the warmer requests."
+msgstr ""
+
+#: inc/settings.php:2001
+msgid "Cloudflare Edge Cache"
+msgstr ""
+
+#: inc/settings.php:2009
+msgid "Cache HTML and static assets at Cloudflare edge."
+msgstr ""
+
+#: inc/settings.php:2016
+msgid "API Token"
+msgstr ""
+
+#: inc/settings.php:2024
+msgid "Enter a Cloudflare API token for this zone."
+msgstr ""
+
+#: inc/settings.php:2034
+msgid "Zone"
+msgstr ""
+
+#: inc/settings.php:2044
+msgid "Manual Zone ID"
+msgstr ""
+
+#: inc/settings.php:2047
+msgid ""
+"Auto-detect this site's Cloudflare zone. Choose Manual Zone ID when the "
+"token can access more than one zone."
+msgstr ""
+
+#: inc/settings.php:2053
+msgid "Zone ID"
+msgstr ""
+
+#: inc/settings.php:2062
+msgid ""
+"Enter the Cloudflare Zone ID for this domain from the Cloudflare dashboard "
+"Overview page."
+msgstr ""
+
+#: inc/settings.php:2069
+msgid "Expires"
+msgstr ""
+
+#: inc/settings.php:2079
+msgid "Choose how long Cloudflare keeps HTML at the edge."
+msgstr ""
+
+#: inc/settings.php:2097
+msgid ""
+"Bypass Cloudflare's edge cache for this zone so changes to images, CSS, and "
+"JavaScript show up right away. Cloudflare turns it off after 3 hours."
+msgstr ""
+
+#: inc/settings.php:2107
+msgid "Excluded URLs"
+msgstr ""
+
+#: inc/settings.php:2117
+msgid ""
+"Exclude specific paths from caching. A request is skipped when its path "
+"contains the line. Format: one per line"
+msgstr ""
+
+#: inc/settings.php:2124
+msgid "Bypass Cookies"
+msgstr ""
+
+#: inc/settings.php:2134
+msgid ""
+"Exclude requests that send these cookies. A request is skipped when a cookie "
+"name starts with the line. Format: one per line"
+msgstr ""
+
+#: inc/settings.php:2141
+msgid "Always Purge URLs"
+msgstr ""
+
+#: inc/settings.php:2151
+msgid ""
+"Purge these pages whenever any post or page is updated. Format: one per line"
+msgstr ""
+
+#: inc/settings.php:2161
+msgid "Cache Query Strings"
+msgstr ""
+
+#: inc/settings.php:2171
+msgid ""
+"Store a separate cache file for these query parameters, and keep them on "
+"URLs the warmer requests. Parameters that are not listed are ignored. "
+"Format: one per line"
+msgstr ""
+
+#: inc/settings.php:2181
 msgid "Plugin"
 msgstr ""
 
-#: inc/settings.php:1868
+#: inc/settings.php:2193
 msgid ""
 "Enables the Perfmatters Script Manager, which gives you the ability to "
 "disable CSS and JS files on a page by page basis."
 msgstr ""
 
-#: inc/settings.php:1875
+#: inc/settings.php:2200
 msgid "Show Advanced Options"
 msgstr ""
 
-#: inc/settings.php:1882
+#: inc/settings.php:2207
 msgid "Show advanced options in the Perfmatters UI."
 msgstr ""
 
-#: inc/settings.php:1883
+#: inc/settings.php:2208
 msgid ""
 "Advanced options should only be used if you know exactly what you are doing, "
 "as they can break certain plugin functionality if used improperly."
 msgstr ""
 
-#: inc/settings.php:1890
+#: inc/settings.php:2215
 msgid "Disable for Logged In Users"
 msgstr ""
 
-#: inc/settings.php:1897
+#: inc/settings.php:2222
 msgid "Disable optimizations for logged in users."
 msgstr ""
 
-#: inc/settings.php:1904
+#: inc/settings.php:2229
 msgid "Hide Admin Bar Menu"
 msgstr ""
 
-#: inc/settings.php:1911
+#: inc/settings.php:2236
 msgid "Hide the Perfmatters menu in the admin bar."
 msgstr ""
 
-#: inc/settings.php:1925
+#: inc/settings.php:2250
 msgid ""
 "Disable all Perfmatters optimizations sitewide for troubleshooting. Security-"
 "related options and code snippets will remain active."
 msgstr ""
 
-#: inc/settings.php:1932
+#: inc/settings.php:2257
 msgid "Accessibility Mode"
 msgstr ""
 
-#: inc/settings.php:1940
+#: inc/settings.php:2265
 msgid ""
 "Disable the use of visual UI elements in the plugin settings such as "
 "checkbox toggles and hovering tooltips."
 msgstr ""
 
-#: inc/settings.php:1967 inc/settings.php:1975
+#: inc/settings.php:2292 inc/settings.php:2300
 msgid "Restore Default Options"
 msgstr ""
 
-#: inc/settings.php:1976
+#: inc/settings.php:2301
 msgid ""
 "Are you sure? This will remove all existing plugin options and restore them "
 "to their default states."
 msgstr ""
 
-#: inc/settings.php:1978
+#: inc/settings.php:2303
 msgid "Restore all plugin options to their default settings."
 msgstr ""
 
-#: inc/settings.php:1985 inc/settings.php:1993 inc/settings.php:2792
+#: inc/settings.php:2310 inc/settings.php:2318 inc/settings.php:3336
 msgid "Purge Meta Options"
 msgstr ""
 
-#: inc/settings.php:1994
+#: inc/settings.php:2319
 msgid ""
 "Are you sure? This will delete all existing Perfmatters meta options for all "
 "posts from the database."
 msgstr ""
 
-#: inc/settings.php:1995
+#: inc/settings.php:2320
 msgid ""
 "Permanently delete all existing Perfmatters meta options from your database."
 msgstr ""
 
-#: inc/settings.php:2002
+#: inc/settings.php:2327
 msgid "Export Settings"
 msgstr ""
 
-#: inc/settings.php:2010
+#: inc/settings.php:2335
 msgid "Export Plugin Settings"
 msgstr ""
 
-#: inc/settings.php:2012
+#: inc/settings.php:2337
 msgid ""
 "Export your Perfmatters settings for this site as a .json file. This lets "
 "you easily import the configuration into another site."
 msgstr ""
 
-#: inc/settings.php:2019
+#: inc/settings.php:2344
 msgid "Import Settings"
 msgstr ""
 
-#: inc/settings.php:2024
+#: inc/settings.php:2349
 msgid "Import Perfmatters settings from an exported .json file."
 msgstr ""
 
-#: inc/settings.php:2034
+#: inc/settings.php:2361
 msgid "Scan Database"
 msgstr ""
 
-#: inc/settings.php:2042
+#: inc/settings.php:2369 inc/settings.php:3118
 msgid "Scan Now"
 msgstr ""
 
-#: inc/settings.php:2045
+#: inc/settings.php:2372
 msgid "Scan the database to calculate items available for optimization."
 msgstr ""
 
-#: inc/settings.php:2052
+#: inc/settings.php:2379
 msgid "Post Revisions"
 msgstr ""
 
-#: inc/settings.php:2060
+#: inc/settings.php:2387
 msgid ""
 "Include post revisions in your database optimization. This also includes "
 "revisions for pages and custom post types."
 msgstr ""
 
-#: inc/settings.php:2067
+#: inc/settings.php:2394
 msgid "Post Auto-Drafts"
 msgstr ""
 
-#: inc/settings.php:2075
+#: inc/settings.php:2402
 msgid ""
 "Include post auto-drafts in your database optimization. This also includes "
 "auto-drafts for pages and custom post types."
 msgstr ""
 
-#: inc/settings.php:2090
+#: inc/settings.php:2417
 msgid ""
 "Include trashed posts in your database optimization. This also includes "
 "trashed pages and custom post types."
 msgstr ""
 
-#: inc/settings.php:2105
+#: inc/settings.php:2432
 msgid "Include spam comments in your database optimization."
 msgstr ""
 
-#: inc/settings.php:2120
+#: inc/settings.php:2447
 msgid "Include trashed comments in your database optimization."
 msgstr ""
 
-#: inc/settings.php:2127
+#: inc/settings.php:2454
 msgid "Expired Transients"
 msgstr ""
 
-#: inc/settings.php:2135
+#: inc/settings.php:2462
 msgid "Include expired transients in your database optimization."
 msgstr ""
 
-#: inc/settings.php:2142
+#: inc/settings.php:2469
 msgid "All Transients"
 msgstr ""
 
-#: inc/settings.php:2150
+#: inc/settings.php:2477
 msgid "Include all transients in your database optimization."
 msgstr ""
 
-#: inc/settings.php:2165
+#: inc/settings.php:2492
 msgid "Include tables in your database optimization."
 msgstr ""
 
-#: inc/settings.php:2174
+#: inc/settings.php:2501
 msgid "Optimize Database"
 msgstr ""
 
-#: inc/settings.php:2182
+#: inc/settings.php:2509
 msgid "Optimize Now"
 msgstr ""
 
-#: inc/settings.php:2185
+#: inc/settings.php:2512
 msgid ""
 "This will make permanent changes that cannot be reverted! Are you sure you "
 "want to proceed with optimization?"
 msgstr ""
 
-#: inc/settings.php:2186
+#: inc/settings.php:2513
 msgid ""
 "Run a one-time optimization of your WordPress database based on the selected "
 "options above. This process runs in the background."
 msgstr ""
 
-#: inc/settings.php:2195
+#: inc/settings.php:2522
 msgid "Cancel Optimization"
 msgstr ""
 
-#: inc/settings.php:2203
+#: inc/settings.php:2530
 msgid "Cancel Current Optimization"
 msgstr ""
 
-#: inc/settings.php:2206
+#: inc/settings.php:2533
 msgid "Cancel the current database optimization process."
 msgstr ""
 
-#: inc/settings.php:2214
+#: inc/settings.php:2541
 msgid "Scheduled Optimization"
 msgstr ""
 
-#: inc/settings.php:2225
-msgid "Daily"
-msgstr ""
-
-#: inc/settings.php:2226
-msgid "Weekly"
-msgstr ""
-
-#: inc/settings.php:2227
+#: inc/settings.php:2554
 msgid "Monthly"
 msgstr ""
 
-#: inc/settings.php:2229
+#: inc/settings.php:2556
 msgid ""
 "Schedule a routine optimization of your WordPress database based on the "
 "selected options above. This process runs in the background and starts "
 "immediately after saving."
 msgstr ""
 
-#: inc/settings.php:2436
+#: inc/settings.php:2771
 msgid "Plugins"
 msgstr ""
 
-#: inc/settings.php:2441
+#: inc/settings.php:2776
 msgid "Themes"
 msgstr ""
 
-#: inc/settings.php:2549
+#: inc/settings.php:2884
 msgid "Add New"
 msgstr ""
 
-#: inc/settings.php:2577
+#: inc/settings.php:2912
 msgid "Select Type"
 msgstr ""
 
-#: inc/settings.php:2590 inc/settings.php:2667
+#: inc/settings.php:2925 inc/settings.php:3002
 msgid "All Devices"
 msgstr ""
 
-#: inc/settings.php:2602
+#: inc/settings.php:2937
 msgid "High"
 msgstr ""
 
-#: inc/settings.php:2603
+#: inc/settings.php:2938
 msgid "Low"
 msgstr ""
 
-#: inc/settings.php:2653
+#: inc/settings.php:2988
 msgid "Select Priority"
 msgstr ""
 
-#: inc/settings.php:2805
+#: inc/settings.php:3108
+msgid "Posts"
+msgstr ""
+
+#: inc/settings.php:3109
+msgid "Pages"
+msgstr ""
+
+#: inc/settings.php:3110
+msgid "Categories"
+msgstr ""
+
+#: inc/settings.php:3112
+msgid "Authors"
+msgstr ""
+
+#: inc/settings.php:3114
+msgid "Attachments"
+msgstr ""
+
+#: inc/settings.php:3124
+msgid "Homepage"
+msgstr ""
+
+#. translators: %s: Cloudflare zone domain name
+#: inc/settings.php:3194
+#, php-format
+msgid "Connected to %s. Cache rules are active."
+msgstr ""
+
+#. translators: %s: site hostname
+#: inc/settings.php:3201
+#, php-format
+msgid "%s is proxied (orange cloud) in Cloudflare DNS."
+msgstr ""
+
+#. translators: %s: site hostname
+#: inc/settings.php:3208
+#, php-format
+msgid ""
+"%s is DNS-only (gray cloud). Set the A/AAAA/CNAME to proxied (orange cloud) "
+"or visitors will not hit cache rules."
+msgstr ""
+
+#. translators: %s: site hostname
+#: inc/settings.php:3215
+#, php-format
+msgid ""
+"Could not verify whether %s is proxied. Add Zone → DNS → Read on the API "
+"token and click Sync Rules, and confirm an A/AAAA/CNAME for this hostname "
+"exists in the zone."
+msgstr ""
+
+#: inc/settings.php:3228
+msgid "Save an API token to create cache rules for this domain."
+msgstr ""
+
+#: inc/settings.php:3234
+msgid "Sync Rules"
+msgstr ""
+
+#: inc/settings.php:3251
+msgid "••••••••••••••••"
+msgstr ""
+
+#: inc/settings.php:3270
+msgid "Remove Token"
+msgstr ""
+
+#: inc/settings.php:3272
+msgid ""
+"Remove the saved Cloudflare API token and delete Perfmatters cache rules "
+"from this zone?"
+msgstr ""
+
+#. translators: 1: zone domain, 2: zone id
+#: inc/settings.php:3303
+#, php-format
+msgid "Using %1$s (%2$s)."
+msgstr ""
+
+#: inc/settings.php:3304
+msgid "matched zone"
+msgstr ""
+
+#: inc/settings.php:3349
 msgid "Import Plugin Settings"
 msgstr ""
 
 #. translators: %s: question mark icon
-#: inc/settings.php:2910
+#: inc/settings.php:3464
 #, php-format
 msgid "Click %s to view documentation."
 msgstr ""
@@ -2964,36 +3731,23 @@ msgstr ""
 msgid "How do I host Google Analytics locally?"
 msgstr ""
 
-#: perfmatters.php:163
+#: perfmatters.php:173
 msgid "Action failed."
 msgstr ""
 
-#: perfmatters.php:234
+#: perfmatters.php:253
 msgid "Successfully imported Perfmatters code snippets."
 msgstr ""
 
-#: perfmatters.php:273
+#: perfmatters.php:293
 msgid "Enter valid license key for automatic updates."
 msgstr ""
 
-#. Plugin Name of the plugin/theme
-msgid "Perfmatters"
+#: vendor-prefixed/deliciousbrains/wp-background-processing/classes/wp-background-process.php:667
+msgid "Every Minute"
 msgstr ""
 
-#. Plugin URI of the plugin/theme
-msgid "https://perfmatters.io/"
-msgstr ""
-
-#. Description of the plugin/theme
-msgid ""
-"Perfmatters is a lightweight performance plugin developed to speed up your "
-"WordPress site."
-msgstr ""
-
-#. Author of the plugin/theme
-msgid "forgemedia"
-msgstr ""
-
-#. Author URI of the plugin/theme
-msgid "https://forgemedia.io/"
+#: vendor-prefixed/deliciousbrains/wp-background-processing/classes/wp-background-process.php:669
+#, php-format
+msgid "Every %d Minutes"
 msgstr ""

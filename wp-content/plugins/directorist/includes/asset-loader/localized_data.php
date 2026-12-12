@@ -14,6 +14,14 @@ class Localized_Data {
         // Load in frontend and backend
         wp_localize_script( 'jquery', 'directorist', self::public_data() );
 
+        static $rest_nonce_added = false;
+        if ( is_user_logged_in() && ! $rest_nonce_added ) {
+            $nonce_script = 'window.directorist.rest_nonce = ' . wp_json_encode( wp_create_nonce( 'wp_rest' ) ) . ';';
+            wp_add_inline_script( 'directorist-add-listing', $nonce_script, 'before' );
+            wp_add_inline_script( 'directorist-formgent-integration', $nonce_script, 'before' );
+            $rest_nonce_added = true;
+        }
+
         // Load formgent integration data for frontend
         wp_localize_script( 'directorist-formgent-integration', 'directoristFormgentData', self::formgent_data() );
 
@@ -21,6 +29,16 @@ class Localized_Data {
         if ( is_admin() ) {
             wp_localize_script( 'jquery', 'directorist_admin', self::admin_data() );
         }
+
+        self::localize_openstreet_map_extensions();
+    }
+
+    public static function localize_openstreet_map_extensions() {
+        wp_localize_script(
+            'directorist-openstreet-libs-setup',
+            'directoristOpenStreetMapAssets',
+            [ 'baseUrl' => DIRECTORIST_VENDOR_JS . 'openstreet-map/' ]
+        );
     }
 
     public static function public_data() {
@@ -117,7 +135,7 @@ class Localized_Data {
             'assets_url'                      => DIRECTORIST_ASSETS,
             'home_url'                        => home_url(),
             'rest_url'                        => rest_url(),
-            'rest_nonce'                      => wp_create_nonce( 'wp_rest' ),
+            'rest_nonce'                      => '',
             'nonceName'                       => 'atbdp_nonce_js',
             'login_alert_message'             => __( 'Sorry, you need to login first.', 'directorist' ),
             'rtl'                             => is_rtl() ? 'true' : 'false',
@@ -207,6 +225,7 @@ class Localized_Data {
             'max_location_creation'   => esc_attr( $max_loc_creation ),
             'max_location_msg'        => sprintf( __( 'You can only use %s', 'directorist' ), $max_loc_creation ),
             'submission_wait_msg'     => esc_html__( 'Please wait, your submission is being processed.', 'directorist' ),
+            'submission_error_msg'    => __( 'Unable to submit your listing. Please try again.', 'directorist' ),
             'image_uploading_msg'     => esc_html__( 'Please wait, your selected images being uploaded.', 'directorist' )
         ];
 

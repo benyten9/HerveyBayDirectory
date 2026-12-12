@@ -147,7 +147,24 @@ class RemoveUserFromCourse extends Action {
 			array( '%d', '%d', '%s' )
 		);
 
-		if ( $result !== false ) {
+		// $wpdb->delete() returns 0 when no row matched: the user was not
+		// enrolled, so nothing was removed. Report that, not a success.
+		if ( 0 === $result ) {
+			doublescale_get_logger()->info(
+				__( 'User is not enrolled in the LearnPress course, nothing to remove', 'doublescale'),
+				array(
+					'code'          => 'learnpress_not_enrolled',
+					'user_id'       => $user->ID,
+					'course_id'     => $course_id,
+					'automation_id' => $automation->id,
+					'step_id'       => $step->id,
+				)
+			);
+
+			return $this->failure( __( 'The user is not enrolled in this LearnPress course.', 'doublescale' ) );
+		}
+
+		if ( is_int( $result ) && $result > 0 ) {
 			doublescale_get_logger()->info(
 				__( 'User successfully removed from LearnPress course', 'doublescale'),
 				array(
@@ -169,8 +186,27 @@ class RemoveUserFromCourse extends Action {
 				'course_id'     => $course_id,
 				'automation_id' => $automation->id,
 				'step_id'       => $step->id,
+				'db_error'      => $wpdb->last_error,
 			)
 		);
+
+		return $this->failure( __( 'Could not remove the user from the LearnPress course.', 'doublescale' ) );
+	}
+
+	/**
+	 * Failed result with a reason. Free builds that read action results
+	 * (ActionResult) show the message; older ones only understand false.
+	 *
+	 * @param string $message Reason.
+	 * @return array|false
+	 */
+	private function failure( $message ) {
+		if ( class_exists( '\DoubleScale\Modules\Automations\Services\ActionResult' ) ) {
+			return array(
+				'success' => false,
+				'message' => $message,
+			);
+		}
 
 		return false;
 	}

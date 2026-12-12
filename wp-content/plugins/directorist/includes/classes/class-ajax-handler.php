@@ -52,7 +52,6 @@ if ( ! class_exists( 'ATBDP_Ajax_Handler' ) ) :
             add_action( 'wp_ajax_atbdp-favourites-all-listing', [ $this, 'atbdp_public_add_remove_favorites_all' ] );
             add_action( 'wp_ajax_nopriv_atbdp-favourites-all-listing', [ $this, 'atbdp_public_add_remove_favorites_all' ] );
             add_action( 'wp_ajax_atbdp_post_attachment_upload', [ $this, 'atbdp_post_attachment_upload' ] );
-            add_action( 'wp_ajax_nopriv_atbdp_post_attachment_upload', [ $this, 'atbdp_post_attachment_upload' ] );
             // login
             add_action( 'wp_ajax_ajaxlogin', [ $this, 'atbdp_ajax_login' ] );
             add_action( 'wp_ajax_nopriv_ajaxlogin', [ $this, 'atbdp_ajax_login' ] );
@@ -936,6 +935,9 @@ if ( ! class_exists( 'ATBDP_Ajax_Handler' ) ) :
          * Handle ajax file upload via plupload.
          */
         public function atbdp_post_attachment_upload() {
+            if ( ! ATBDP_Add_Listing::current_user_can_upload_media() ) {
+                wp_send_json_error( __( 'You are not allowed to upload listing files.', 'directorist' ), 403 );
+            }
             // security
             check_ajax_referer( 'atbdp_attachment_upload', '_ajax_nonce' );
 
@@ -1839,8 +1841,18 @@ if ( ! class_exists( 'ATBDP_Ajax_Handler' ) ) :
              * @package Directorist
              * @since 6.3.3
              * It fires when a contact is made by visitor with listing owner
+             *
+             * @param array $submission Sanitized listing ID, sender name/email, and original message.
              */
-            do_action( 'atbdp_listing_contact_owner_submitted' );
+            do_action(
+                'atbdp_listing_contact_owner_submitted',
+                [
+                    'listing_id'   => ! empty( $_POST['atbdp-post-id'] ) ? absint( $_POST['atbdp-post-id'] ) : 0,
+                    'sender_name'  => isset( $_POST['atbdp-contact-name'] ) && is_string( $_POST['atbdp-contact-name'] ) ? sanitize_text_field( wp_unslash( $_POST['atbdp-contact-name'] ) ) : '',
+                    'sender_email' => isset( $_POST['atbdp-contact-email'] ) && is_string( $_POST['atbdp-contact-email'] ) ? sanitize_email( wp_unslash( $_POST['atbdp-contact-email'] ) ) : '',
+                    'message'      => isset( $_POST['atbdp-contact-message'] ) && is_string( $_POST['atbdp-contact-message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['atbdp-contact-message'] ) ) : '',
+                ]
+            );
 
             echo wp_json_encode(
                 [

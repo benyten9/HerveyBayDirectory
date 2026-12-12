@@ -29,10 +29,6 @@ function directorist_allow_read_context_permission( $permission, $context, $obje
         }
     }
 
-    if ( $context === 'create' && $object_type === 'user' ) {
-        $permission = true;
-    }
-
     return $permission;
 }
 

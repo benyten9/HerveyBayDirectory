@@ -75,7 +75,7 @@ final class EmailSequencesManager {
 	 */
 	private $exit_processed_parents = array();
 
-	const DEFAULT_MAX_PER_DAY    = 10000;
+	const DEFAULT_MAX_PER_DAY    = 100000;
 	const DEFAULT_MAX_PER_SECOND = 15;
 	const INTER_EMAIL_DELAY_US   = 100000;
 

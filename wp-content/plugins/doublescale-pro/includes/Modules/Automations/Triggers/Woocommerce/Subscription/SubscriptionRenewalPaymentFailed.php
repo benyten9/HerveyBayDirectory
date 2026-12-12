@@ -73,7 +73,7 @@ class SubscriptionRenewalPaymentFailed extends Trigger
 	 */
 	public function load_hooks()
 	{
-		add_action('woocommerce_subscription_renewal_payment_failed', array($this, 'subscription_renewal_payment_failed'));
+		add_action('woocommerce_subscription_renewal_payment_failed', array($this, 'subscription_renewal_payment_failed'), 10, 2);
 	}
 
 	/**
@@ -85,13 +85,18 @@ class SubscriptionRenewalPaymentFailed extends Trigger
 	 * @param WC_Order        $related_order Related order object.
 	 * @return void
 	 */
-	public function subscription_renewal_payment_failed($subscription, $related_order)
+	public function subscription_renewal_payment_failed($subscription, $related_order = null)
 	{
 		if (! $subscription instanceof WC_Subscription) {
 			return;
 		}
 
-		$last_order = $related_order;
+		// WCS passes the renewal order as the 2nd arg; fall back to the last renewal order.
+		$last_order = $related_order instanceof \WC_Order ? $related_order : null;
+		if (! $last_order && method_exists($subscription, 'get_last_order')) {
+			$maybe_order = $subscription->get_last_order('all', 'renewal');
+			$last_order  = $maybe_order instanceof \WC_Order ? $maybe_order : null;
+		}
 
 		$data = array(
 			'subscription_id' => $subscription->get_id(),

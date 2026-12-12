@@ -23,16 +23,21 @@ class Cloudflare
 	const SYNC_THROTTLE_COOLDOWN = 300;
 	//parallel Sync Now / save while a sync is mid-flight (seconds; also clears a stuck lock)
 	const SYNC_LOCK = 120;
+	//single event that clears Development Mode on the status option after Cloudflare's own window
+	const DEVMODE_EXPIRE = 'perfmatters_cf_development_mode_expire';
 	//Cloudflare rejects rule expressions longer than this (characters; we measure bytes, which is never less)
 	const MAX_EXPRESSION_LENGTH = 4096;
 
 	private static $syncing = false;
 	private static $last_api_message = '';
+	//last Cloudflare call was HTTP 429 or said rate limit. Development Mode shows one line for that.
+	private static $last_api_rate_limited = false;
+	//last Cloudflare call was refused for authorization. Development Mode names Zone Settings Edit.
+	private static $last_api_denied = false;
 	//this request's sync_rules() succeeded. the warmer copies it onto the run it starts.
 	private static $just_synced = false;
 	//set when sanitize stores a new API token so after_settings_save can sync without comparing secrets
 	private static $token_updated = false;
-
 	//true after store_token() changed the DB secret (Ajax reload + options_updated token-only path)
 	public static function token_was_updated()
 	{
@@ -54,6 +59,8 @@ class Cloudflare
 	{
 		add_action('wp_ajax_perfmatters_sync_cloudflare_rules', array(__CLASS__, 'ajax_sync_rules'));
 		add_action('wp_ajax_perfmatters_remove_cloudflare_token', array(__CLASS__, 'ajax_remove_token'));
+		add_action('wp_ajax_perfmatters_cf_development_mode', array(__CLASS__, 'ajax_development_mode'));
+		add_action(self::DEVMODE_EXPIRE, array(__CLASS__, 'expire_development_mode'));
 		//cheap admin check; syncs only when stored rules_version lags RULES_VERSION
 		add_action('admin_init', array(__CLASS__, 'maybe_auto_sync_rules'));
 		//CDN no-store by default; Storage::capture / finalize upgrades to max-age only when blessed
@@ -281,7 +288,7 @@ class Cloudflare
 		ob_start(array(__CLASS__, 'finalize_edge_headers'));
 	}
 
-	//ob callback for CF-only / host-cache modes
+	//ob callback for CF-only / host-cache modes. bless or bypass the edge. the HTML comment is written only with a disk snapshot.
 	public static function finalize_edge_headers($html)
 	{
 		if(!is_string($html)) {
@@ -289,7 +296,9 @@ class Cloudflare
 		}
 
 		Storage::load_runtime();
-		self::send_edge_headers(Storage::is_cacheable_response($html));
+		$cacheable = Storage::is_cacheable_response($html);
+
+		self::send_edge_headers($cacheable);
 
 		return $html;
 	}
@@ -315,6 +324,9 @@ class Cloudflare
 
 		//token swaps clear the zone in store_token(); zone ID field changes clear here
 		$zone_changed = self::manual_zone_id($old) !== self::manual_zone_id($options);
+
+		//zone change or Edge Cache off. clear the status flag only after Cloudflare confirms off.
+		self::release_development_mode($old, $options, $zone_changed);
 
 		if($zone_changed) {
 			self::clear_resolved_zone();
@@ -522,11 +534,13 @@ class Cloudflare
 		self::after_settings_save($options, $options, true);
 
 		if(self::$last_skip_message !== '') {
+			$response = self::ajax_sync_response(self::$last_skip_message);
+
 			if(self::$last_skip_reason === 'noop') {
-				wp_send_json_success(self::ajax_sync_response(self::$last_skip_message));
+				wp_send_json_success($response);
 			}
 
-			wp_send_json_error(self::ajax_sync_response(self::$last_skip_message));
+			wp_send_json_error($response);
 		}
 
 		$status = self::status();
@@ -611,6 +625,16 @@ class Cloudflare
 		}
 
 		if($state === 'ready') {
+			$remaining = self::development_mode_remaining();
+
+			if($remaining !== '') {
+				return array(
+					'cf_value' => __('Development Mode', 'perfmatters'),
+					'cf_meta' => $remaining,
+					'cf_class' => 'is-devmode'
+				);
+			}
+
 			return array(
 				'cf_value' => __('Connected', 'perfmatters'),
 				'cf_meta' => !empty($status['zone_domain'])
@@ -718,7 +742,9 @@ class Cloudflare
 		$had_token = self::get_option_token() !== '';
 		$zone_id = !empty($status['zone_id']) ? (string) $status['zone_id'] : '';
 
-		//must finish API cleanup before the secret is gone
+		//must finish API cleanup before the secret is gone. Development Mode included: the zone would keep bypassing after the token is gone.
+		self::end_development_mode();
+
 		if($had_token && $zone_id !== '') {
 			$options = \Perfmatters\Config::$options['cache'] ?? array();
 			$options['cf_zone_id'] = $zone_id;
@@ -843,6 +869,9 @@ class Cloudflare
 	//ready UI + zone after credentials are gone (UI remove, wp-config constant deleted, or settings save with no token)
 	private static function clear_status_after_token_loss()
 	{
+		//secret is already gone, so Cloudflare cannot be asked. drop the local flag and cron anyway.
+		self::end_development_mode();
+
 		self::set_status(array(
 			'state' => 'error',
 			'message' => __('Add a Cloudflare API token with Zone Cache Purge, Zone Read, and Cache Settings Edit.', 'perfmatters'),
@@ -948,15 +977,22 @@ class Cloudflare
 			'last_sync_at' => 0,
 			'sync_lock_at' => 0,
 			'sync_cooldown_until' => 0,
+			//1 while Development Mode is on. until is the unix time Cloudflare's window ends.
+			'development_mode' => 0,
+			'development_mode_until' => 0,
 			'updated' => 0
 		));
 	}
 
-	//remove our Cache Rules when the plugin is deactivated
-	public static function uninstall()
+	//remove our Cache Rules when the plugin is deactivated.
+	//$remove_token is clean uninstall only — a troubleshooting deactivate keeps the saved API token.
+	public static function uninstall($remove_token = false)
 	{
 		$options = \Perfmatters\Config::$options['cache'] ?? array();
 		$status = self::status();
+
+		//while the token still works. end_development_mode() also clears the cron before the option is deleted.
+		self::end_development_mode();
 
 		if(self::has_token() && !empty($status['zone_id'])) {
 			$options['cf_zone_id'] = $status['zone_id'];
@@ -964,10 +1000,34 @@ class Cloudflare
 			self::api('POST', '/purge_cache', array('purge_everything' => true), true, $options, false);
 		}
 
-		delete_option(self::STATUS_OPTION);
-		delete_option(self::TOKEN_OPTION);
-		delete_option(self::TOKEN_CONSTANT_FP);
 		delete_transient(self::AUTO_SYNC_NOTICE);
+
+		if($remove_token) {
+			delete_option(self::STATUS_OPTION);
+			delete_option(self::TOKEN_OPTION);
+			delete_option(self::TOKEN_CONSTANT_FP);
+			return;
+		}
+
+		//rules are gone. keep the token and the resolved zone so the next admin load can rebuild them.
+		//rules_auto_version has to be cleared or maybe_auto_sync_rules() will treat this version as already attempted.
+		if(get_option(self::STATUS_OPTION, null) === null) {
+			return;
+		}
+
+		self::set_status(array(
+			'state' => 'disabled',
+			'message' => '',
+			'rules_version' => 0,
+			'rules_auto_version' => 0,
+			'rules_hash' => '',
+			'last_sync_at' => 0,
+			'sync_lock_at' => 0,
+			'sync_cooldown_until' => 0,
+			'development_mode' => 0,
+			'development_mode_until' => 0,
+			'updated' => time()
+		));
 	}
 
 	//optional Zone ID from settings; resolved zone lives in status
@@ -1081,6 +1141,16 @@ class Cloudflare
 		$message = is_string($message) ? $message : '';
 
 		return $message !== '' && (stripos($message, 'rate limit') !== false || stripos($message, 'throttl') !== false);
+	}
+
+	//Zone Settings Edit missing. 401/403, or Cloudflare's auth error codes. timeouts and 5xx are not a denial.
+	private static function api_lacks_permission($code, $error_code)
+	{
+		if(in_array((int) $code, array(401, 403), true)) {
+			return true;
+		}
+
+		return in_array((int) $error_code, array(9106, 9109, 10000), true);
 	}
 
 	private static function persist_zone($zone_id, $zone_domain)
@@ -1646,6 +1716,208 @@ class Cloudflare
 		return self::$last_api_message;
 	}
 
+	//full action phrase, same pattern as Clear Minified JS. follows the status option, not a saved checkbox.
+	public static function development_mode_button_label()
+	{
+		return self::development_mode_active()
+			? __('Disable Development Mode', 'perfmatters')
+			: __('Enable Development Mode', 'perfmatters');
+	}
+
+	//button click. PATCH first, then write the status option only when Cloudflare confirms.
+	public static function ajax_development_mode()
+	{
+		\Perfmatters\Ajax::security_check();
+
+		if(function_exists('perfmatters_network_access') && !perfmatters_network_access()) {
+			wp_send_json_error(array(
+				'message' => __('Permission denied.', 'perfmatters')
+			));
+		}
+
+		$options = \Perfmatters\Config::$options['cache'] ?? array();
+
+		//half-connected clicks, before any Cloudflare request. the row is hidden while Edge Cache is off.
+		if(!self::is_enabled($options)) {
+			wp_send_json_error(array(
+				'message' => __('Enable Cloudflare edge cache and save before using Development Mode.', 'perfmatters')
+			));
+		}
+
+		if(!self::has_token()) {
+			wp_send_json_error(array(
+				'message' => __('Add a Cloudflare API token and save before using Development Mode.', 'perfmatters')
+			));
+		}
+
+		if(self::resolved_zone_id($options) === '') {
+			wp_send_json_error(array(
+				'message' => __('Connect this site to a Cloudflare zone before using Development Mode.', 'perfmatters')
+			));
+		}
+
+		$status = self::status();
+		$cooldown_until = (int) (isset($status['sync_cooldown_until']) ? $status['sync_cooldown_until'] : 0);
+
+		if($cooldown_until > time()) {
+			wp_send_json_error(array(
+				'message' => self::development_mode_rate_limit_message(),
+				'progress' => Warmer::progress()
+			));
+		}
+
+		$turning_on = !self::development_mode_active($status);
+		$value = $turning_on ? 'on' : 'off';
+		$result = self::api('PATCH', '/settings/development_mode', array('value' => $value), true, $options, false);
+
+		if(!is_array($result) || !isset($result['value']) || $result['value'] !== $value) {
+			//401/403 and Cloudflare's auth error codes. the docs cover the token setup. this line is for the click.
+			if(self::$last_api_denied) {
+				$message = __('This token needs Zone Settings Edit to change Development Mode.', 'perfmatters');
+			}
+			elseif(self::$last_api_rate_limited) {
+				$message = self::development_mode_rate_limit_message();
+			}
+			else {
+				$message = __('Cloudflare didn\'t respond. Development Mode is unchanged.', 'perfmatters');
+			}
+
+			wp_send_json_error(array(
+				'message' => $message,
+				'progress' => Warmer::progress()
+			));
+		}
+
+		if($turning_on) {
+			$delay = 3 * HOUR_IN_SECONDS;
+
+			if(isset($result['time_remaining']) && is_numeric($result['time_remaining']) && (int) $result['time_remaining'] > 0) {
+				$delay = (int) $result['time_remaining'];
+			}
+
+			self::store_development_mode(true, $delay);
+		}
+		else {
+			self::store_development_mode(false);
+		}
+
+		wp_send_json_success(array(
+			'message' => $turning_on
+				? __('Development Mode enabled.', 'perfmatters')
+				: __('Development Mode disabled.', 'perfmatters'),
+			'progress' => Warmer::progress(),
+			'label' => self::development_mode_button_label()
+		));
+	}
+
+	//status flag is on and Cloudflare's window is still ahead. local timestamp, not a Cloudflare read.
+	private static function development_mode_remaining()
+	{
+		$options = \Perfmatters\Config::$options['cache'] ?? array();
+
+		if(!self::is_enabled($options)) {
+			return '';
+		}
+
+		$status = self::status();
+
+		if(!self::development_mode_active($status)) {
+			return '';
+		}
+
+		return sprintf(
+			/* translators: %s: time remaining, such as "3 hours". */
+			__('On for %s', 'perfmatters'),
+			human_time_diff(time(), (int) $status['development_mode_until'])
+		);
+	}
+
+	private static function development_mode_active($status = null)
+	{
+		if(!is_array($status)) {
+			$status = self::status();
+		}
+
+		$until = (int) (isset($status['development_mode_until']) ? $status['development_mode_until'] : 0);
+
+		return !empty($status['development_mode']) && $until > time();
+	}
+
+	private static function development_mode_rate_limit_message()
+	{
+		return __('Cloudflare is rate limited. Try again in a few minutes.', 'perfmatters');
+	}
+
+	//three hours are up. clear the status flag only. Cloudflare has already turned Development Mode off.
+	public static function expire_development_mode()
+	{
+		self::store_development_mode(false);
+	}
+
+	//token is about to disappear, or already has. ask Cloudflare to turn Development Mode off when we still can, then drop the local flag either way.
+	private static function end_development_mode()
+	{
+		$options = \Perfmatters\Config::$options['cache'] ?? array();
+
+		if(self::development_mode_active() && self::has_token() && self::resolved_zone_id($options) !== '') {
+			self::api('PATCH', '/settings/development_mode', array('value' => 'off'), true, $options, false);
+		}
+
+		self::store_development_mode(false);
+	}
+
+	//zone change or Edge Cache turned off. one PATCH off the zone we still have, and only then drop the flag.
+	private static function release_development_mode($old, $options, $zone_changed)
+	{
+		if(!self::development_mode_active()) {
+			return;
+		}
+
+		$disabling = self::is_enabled($old) && !self::is_enabled($options);
+
+		if(!$zone_changed && !$disabling) {
+			return;
+		}
+
+		if(!self::has_token() || self::resolved_zone_id($old) === '') {
+			return;
+		}
+
+		$result = self::api('PATCH', '/settings/development_mode', array('value' => 'off'), true, $old, false);
+
+		if(is_array($result) && isset($result['value']) && $result['value'] === 'off') {
+			self::store_development_mode(false);
+		}
+	}
+
+	private static function store_development_mode($on, $delay = 0)
+	{
+		if($on) {
+			$until = time() + (int) $delay;
+
+			self::set_status(array(
+				'development_mode' => 1,
+				'development_mode_until' => $until,
+				'updated' => time()
+			));
+			wp_clear_scheduled_hook(self::DEVMODE_EXPIRE);
+			wp_schedule_single_event($until, self::DEVMODE_EXPIRE);
+			return;
+		}
+
+		self::set_status(array(
+			'development_mode' => 0,
+			'development_mode_until' => 0,
+			'updated' => time()
+		));
+		self::unschedule_development_mode();
+	}
+
+	private static function unschedule_development_mode()
+	{
+		wp_clear_scheduled_hook(self::DEVMODE_EXPIRE);
+	}
+
 	private static function api($method, $endpoint, $body = array(), $blocking = true, $options = null, $record_error = true)
 	{
 		if(!is_array($options)) {
@@ -1683,6 +1955,8 @@ class Cloudflare
 	private static function api_request($method, $url, $body, $options, $blocking, $record_error = true)
 	{
 		self::$last_api_message = '';
+		self::$last_api_rate_limited = false;
+		self::$last_api_denied = false;
 		$token = self::get_token();
 		$args = array(
 			'method' => $method,
@@ -1729,12 +2003,18 @@ class Cloudflare
 			}
 
 			self::$last_api_message = $message;
+			self::$last_api_rate_limited = self::is_rate_limited($code, $message);
+
+			if(!self::$last_api_rate_limited) {
+				$error_code = (is_array($json) && isset($json['errors'][0]['code'])) ? (int) $json['errors'][0]['code'] : 0;
+				self::$last_api_denied = self::api_lacks_permission($code, $error_code);
+			}
 
 			$patch = array(
 				'updated' => time()
 			);
 
-			if(self::is_rate_limited($code, $message)) {
+			if(self::$last_api_rate_limited) {
 				$patch['sync_cooldown_until'] = time() + self::SYNC_THROTTLE_COOLDOWN;
 			}
 

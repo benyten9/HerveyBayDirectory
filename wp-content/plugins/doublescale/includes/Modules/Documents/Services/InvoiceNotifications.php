@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 use DoubleScale\Core\Communication\EmailIdentityResolver;
 use DoubleScale\Modules\Emails\Emails;
+use DoubleScale\Modules\Documents\Constants\InvoiceStatus;
 use DoubleScale\Modules\Documents\Models\InvoiceModel;
 use DoubleScale\Modules\Sales\Services\SalesEmailHtml;
 use DoubleScale\Modules\Sales\Services\SalesEmailMergeTags;
@@ -40,26 +41,35 @@ final class InvoiceNotifications {
 		}
 
 		$context = SalesEmailMergeTags::for_invoice( $invoice );
+		$is_paid = InvoiceStatus::PAID === (string) $invoice->status;
 
 		$host_user_id = $invoice->sale_agent_user_id ? (int) $invoice->sale_agent_user_id : null;
 		$identity     = EmailIdentityResolver::resolve( $host_user_id );
 
 		$customer_name = $this->resolve_customer_name( $invoice );
-		$subject_tpl   = (string) SalesSettings::get( 'invoice_email_subject', '' );
+		// A paid invoice has its own subject and intro (Sales settings, "Paid
+		// Invoice Emails"): the regular ones ask the customer to pay.
+		$subject_tpl   = (string) SalesSettings::get( $is_paid ? 'paid_invoice_email_subject' : 'invoice_email_subject', '' );
 		$subject       = trim( SalesEmailHtml::resolve_template( $subject_tpl, $context, 'invoice' ) );
 		if ( '' === trim( $subject ) ) {
 			$subject = sprintf(
-				/* translators: %s: invoice number */
-				__( 'Invoice: %s', 'doublescale' ),
+				$is_paid
+					/* translators: %s: invoice number */
+					? __( 'Invoice %s (Paid)', 'doublescale' )
+					/* translators: %s: invoice number */
+					: __( 'Invoice: %s', 'doublescale' ),
 				(string) $invoice->invoice_number
 			);
 		}
 
-		$intro_tpl  = (string) SalesSettings::get( 'invoice_email_intro', '' );
+		// A message typed for this send still wins over the saved intro.
+		$intro_tpl  = (string) SalesSettings::get( $is_paid ? 'paid_invoice_email_intro' : 'invoice_email_intro', '' );
 		$intro_html = SalesEmailHtml::resolve_intro_html(
 			$custom_message,
 			$intro_tpl,
-			__( 'Please review your invoice and pay the balance due when ready.', 'doublescale' ),
+			$is_paid
+				? __( 'Thank you for your payment. This invoice is paid in full; you can view or download it any time using the link below.', 'doublescale' )
+				: __( 'Please review your invoice and pay the balance due when ready.', 'doublescale' ),
 			$context,
 			'invoice'
 		);
@@ -181,18 +191,36 @@ final class InvoiceNotifications {
 			\DoubleScale\Core\Settings\Settings::document_currency( $invoice->currency, $invoice->sent_at )
 		);
 
+		$is_paid = InvoiceStatus::PAID === (string) $invoice->status;
+
 		$summary_rows = array(
 			array(
 				'label' => __( 'Reference', 'doublescale' ),
 				'value' => (string) $invoice->invoice_number,
 			),
-			array(
-				'label' => __( 'Balance Due', 'doublescale' ),
-				'value' => $formatted_total,
-			),
 		);
 
-		if ( $invoice->due_date ) {
+		if ( $is_paid ) {
+			$summary_rows[] = array(
+				'label' => __( 'Amount Paid', 'doublescale' ),
+				'value' => sprintf(
+					'%1$s %2$s',
+					number_format_i18n( (float) $invoice->amount_paid, 2 ),
+					\DoubleScale\Core\Settings\Settings::document_currency( $invoice->currency, $invoice->sent_at )
+				),
+			);
+			$summary_rows[] = array(
+				'label' => __( 'Status', 'doublescale' ),
+				'value' => __( 'Paid', 'doublescale' ),
+			);
+		} else {
+			$summary_rows[] = array(
+				'label' => __( 'Balance Due', 'doublescale' ),
+				'value' => $formatted_total,
+			);
+		}
+
+		if ( ! $is_paid && $invoice->due_date ) {
 			$summary_rows[] = array(
 				'label' => __( 'Due Date', 'doublescale' ),
 				'value' => (string) $invoice->due_date,

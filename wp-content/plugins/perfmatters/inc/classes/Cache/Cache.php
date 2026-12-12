@@ -385,11 +385,12 @@ class Cache
 		return !empty($options['page']) && self::disk_available();
 	}
 
-	//full page-cache teardown for deactivate / clean uninstall (idempotent)
-	public static function uninstall()
+	//full page-cache teardown for deactivate / clean uninstall (idempotent).
+	//$remove_token true only on clean uninstall — deactivate keeps the Cloudflare API token.
+	public static function uninstall($remove_token = false)
 	{
 		//CF first while a token may still exist to delete rules + purge
-		Cloudflare::uninstall();
+		Cloudflare::uninstall($remove_token);
 
 		Warmer::uninstall();
 		Purge::unschedule_expire();
@@ -403,11 +404,16 @@ class Cache
 		//belt-and-suspenders if an earlier step skipped an option
 		delete_option('perfmatters_cache_files_version');
 		delete_option(self::DISABLED_CLEANED);
+		delete_option(Queue::VERSION_OPTION);
+		delete_option(Warmer::STATE);
+
+		if(!$remove_token) {
+			return;
+		}
+
 		delete_option(Cloudflare::STATUS_OPTION);
 		delete_option(Cloudflare::TOKEN_OPTION);
 		delete_option(Cloudflare::TOKEN_CONSTANT_FP);
-		delete_option(Queue::VERSION_OPTION);
-		delete_option(Warmer::STATE);
 	}
 
 	//remove leftover drop-in / html when a host owns page cache or a foreign drop-in blocks disk. idempotent — no option write

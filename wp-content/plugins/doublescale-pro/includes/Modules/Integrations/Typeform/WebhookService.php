@@ -51,7 +51,13 @@ class WebhookService {
 		}
 
 		if ( 'active' !== $form->status ) {
-			self::delete_for_typeform_id( $form->form_id );
+			// The webhook is shared with any active automation on the same form:
+			// switching the connection off must not take it away from them.
+			if ( class_exists( \DoubleScale\Pro\Modules\Forms\SaasFormAutomationWebhookSync::class ) ) {
+				\DoubleScale\Pro\Modules\Forms\SaasFormAutomationWebhookSync::remove_webhook_if_unused( 'typeform', (string) $form->form_id );
+			} else {
+				self::delete_for_typeform_id( $form->form_id );
+			}
 			return true;
 		}
 

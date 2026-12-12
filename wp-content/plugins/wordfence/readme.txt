@@ -4,7 +4,7 @@ Tags: security, malware, 2fa, firewall, scanner
 Requires at least: 4.7
 Requires PHP: 7.0
 Tested up to: 7.2
-Stable tag: 9.2.0
+Stable tag: 9.2.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -207,6 +207,12 @@ Secure your website with Wordfence.
 9. Logging in is easy with Wordfence 2FA.
 
 == Changelog ==
+
+= 9.2.1 - December 9, 2026 =
+* Improvement: Better accuracy with the SQLi parser to reduce false positives
+* Improvement: Updated GeoIP database
+* Improvement: Updated CA certificate database
+* Fix: Reduce unnecessary logging/reporting on some sites
 
 = 9.2.0 - December 2, 2026 =
 * Improvement: Better error context preservation in WAF failure logging

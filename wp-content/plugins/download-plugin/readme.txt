@@ -2,8 +2,8 @@
 Contributors: metagauss
 Tags: plugin, plugins, download-plugin, download-plugin-zip, plugin-zip, download, zip, wordpress, admin, download-plugin-from-wordpress-admin-panel, code, development, plugin-download
 Requires at least: 2.7
-Tested up to: 7.1
-Stable tag: 2.4.7
+Tested up to: 7.2
+Stable tag: 2.4.8
 License: GPLv3
 
 Download any plugin from your WordPress admin panel's Plugins page by just one click! Now, download themes, users, blog posts, pages, custom posts, comments, attachments and much more.
@@ -88,10 +88,16 @@ If you DIY type and made modifications to plugin files to suit your requirements
 
 == Upgrade Notice ==
 
+= 2.4.8 =
+Update recommended after 2.4.7 for administrators who use the bulk Download action on the Users screen, which could show a link expired error.
+
 = 2.4.7 =
 Security hardening: bulk Download actions for comments and users now require administrator permission. Recommended update for all sites.
 
 == Changelog ==
+
+= 2.4.8: December 9, 2026 =
+* Fixed: bulk Download on the Users screen showing 'The link you followed has expired.' for administrators.
 
 = 2.4.7: December 8, 2026 =
 * Security: hardened permission checks on bulk Download actions for comments and users.

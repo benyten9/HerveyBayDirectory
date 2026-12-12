@@ -987,8 +987,13 @@ class Config
 		}
 
 		//host cache or a foreign drop-in — disk cannot run; clear disk fields on save
+		//query strings also decide which params the warmer requests, so keep them while it is on
 		if(!\Perfmatters\Cache::disk_available()) {
-			unset($input['page'], $input['page_mobile'], $input['page_ttl'], $input['query_strings']);
+			unset($input['page'], $input['page_mobile'], $input['page_ttl']);
+
+			if(empty($input['warmer'])) {
+				unset($input['query_strings']);
+			}
 		}
 
 		return $input;

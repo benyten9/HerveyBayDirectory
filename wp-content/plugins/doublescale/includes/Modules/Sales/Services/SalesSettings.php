@@ -44,6 +44,8 @@ final class SalesSettings {
 			'proposal_email_intro'          => __( 'Please review the proposal below and let us know if you would like to accept or decline.', 'doublescale' ),
 			'invoice_email_subject'         => __( 'Invoice: {{sales:invoice_number}}', 'doublescale' ),
 			'invoice_email_intro'           => __( 'Please review your invoice and pay the balance due when ready.', 'doublescale' ),
+			'paid_invoice_email_subject'    => __( 'Invoice {{sales:invoice_number}} (Paid)', 'doublescale' ),
+			'paid_invoice_email_intro'      => __( 'Thank you for your payment. This invoice is paid in full; you can view or download it any time using the link below.', 'doublescale' ),
 			'credit_note_email_subject'     => __( 'Credit Note: {{sales:credit_note_number}}', 'doublescale' ),
 			'credit_note_email_intro'       => __( 'Please review your credit note and keep it for your records.', 'doublescale' ),
 			'contract_email_subject'        => __( 'Contract: {{sales:contract_subject}}', 'doublescale' ),
@@ -200,6 +202,7 @@ final class SalesSettings {
 		$subject_keys = array(
 			'proposal_email_subject',
 			'invoice_email_subject',
+			'paid_invoice_email_subject',
 			'credit_note_email_subject',
 			'contract_email_subject',
 			'contract_signed_email_subject',
@@ -208,6 +211,7 @@ final class SalesSettings {
 		$intro_keys   = array(
 			'proposal_email_intro',
 			'invoice_email_intro',
+			'paid_invoice_email_intro',
 			'credit_note_email_intro',
 			'contract_email_intro',
 			'contract_signed_email_intro',
@@ -339,6 +343,7 @@ final class SalesSettings {
 		return array(
 			'proposal_email_subject'        => 'proposal',
 			'invoice_email_subject'         => 'invoice',
+			'paid_invoice_email_subject'    => 'invoice',
 			'credit_note_email_subject'     => 'credit_note',
 			'contract_email_subject'        => 'contract',
 			'contract_signed_email_subject' => 'contract',

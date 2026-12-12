@@ -46,7 +46,7 @@ final class Lifecycle {
 	private static function define_constants( string $plugin_file ): void {
 		$defaults = array(
 			'DOUBLESCALE_PLUGIN_FILE'   => $plugin_file,
-			'DOUBLESCALE_VERSION'       => '1.11.2',
+			'DOUBLESCALE_VERSION'       => '1.11.3',
 			// Bump when a build changes the schema without a new version, so the
 			// schema check reruns on sites that already ran an earlier build of it.
 			'DOUBLESCALE_SCHEMA_REV'    => '1.11.0.1',
@@ -225,6 +225,8 @@ final class Lifecycle {
 		// Priority 4 guarantees the path is set before that first call.
 		add_action( 'plugins_loaded', array( __CLASS__, 'load_textdomain' ), 4 );
 		add_action( 'plugins_loaded', array( __CLASS__, 'on_plugins_loaded' ), 5 );
+		add_filter( 'load_textdomain_mofile', array( __CLASS__, 'fallback_locale_file' ), 10, 2 );
+		add_filter( 'load_script_translation_file', array( __CLASS__, 'fallback_locale_file' ), 10, 3 );
 		add_action( 'loco_file_written', array( \DoubleScale\I18n\LocoJsonSync::class, 'on_file_written' ) );
 
 		// Suppress WP 6.7+'s "translation loaded too early" notice for the
@@ -248,6 +250,30 @@ final class Lifecycle {
 			10,
 			3
 		);
+	}
+
+	/**
+	 * Map regional locale variants to a shipped catalog.
+	 *
+	 * Plugin catalogs resolve by exact locale name, so de_DE_formal, de_AT,
+	 * de_CH and de_CH_informal would otherwise stay in English. When the exact
+	 * file is missing, fall back to the de_DE one.
+	 *
+	 * @param string $file         Path to the .mo or JED .json file.
+	 * @param string $domain       Text domain (load_textdomain_mofile) or script handle.
+	 * @param string $maybe_domain Text domain (load_script_translation_file only).
+	 * @return string
+	 */
+	public static function fallback_locale_file( $file, $domain = '', $maybe_domain = '' ) {
+		$domain = '' !== $maybe_domain ? $maybe_domain : $domain;
+		if ( 'doublescale' !== $domain || ! is_string( $file ) || file_exists( $file ) ) {
+			return $file;
+		}
+		if ( ! preg_match( '/doublescale-(de_(?:DE_formal|AT|AT_formal|CH|CH_informal))([.-])/', $file, $m ) ) {
+			return $file;
+		}
+		$alt = str_replace( 'doublescale-' . $m[1] . $m[2], 'doublescale-de_DE' . $m[2], $file );
+		return file_exists( $alt ) ? $alt : $file;
 	}
 
 	/**

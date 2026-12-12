@@ -154,6 +154,16 @@ class Form extends Abstracts_Form {
 
 			$attrs = $block['attrs'] ?? array();
 
+			// A repeater answers with rows under its own name; its inner fields
+			// have no answer of their own, so offer the repeater as one field.
+			if ( 'jet-forms/repeater-field' === $block_name && ! empty( $attrs['name'] ) ) {
+				$fields[ $attrs['name'] ] = array(
+					'label' => $attrs['label'] ?? ucfirst( str_replace( array( '-', '_' ), ' ', $attrs['name'] ) ),
+					'type'  => 'repeater',
+				);
+				continue;
+			}
+
 			if ( in_array( $block_name, $this->container_blocks, true ) ) {
 				if ( ! empty( $block['innerBlocks'] ) ) {
 					$fields = array_merge( $fields, $this->extract_fields_from_blocks( $block['innerBlocks'] ) );
@@ -307,11 +317,7 @@ class Form extends Abstracts_Form {
 					continue;
 				}
 
-				if ( is_array( $value ) ) {
-					$value = implode( ', ', array_filter( array_map( 'strval', $value ) ) );
-				}
-
-				$entry_fields[ $key ] = (string) $value;
+				$entry_fields[ $key ] = self::value_to_text( $value );
 			}
 
 			$std_data               = $this->get_default_data();
@@ -341,5 +347,41 @@ class Form extends Abstracts_Form {
 				)
 			);
 		}
+	}
+
+	/**
+	 * An answer as text. Lists (checkboxes, multi-selects) become "a, b";
+	 * repeater rows become "a, b; c, d" (each row's values, rows split by ";").
+	 * Before, a repeater row came out as the word "Array".
+	 *
+	 * @param mixed $value Answer.
+	 * @return string
+	 */
+	public static function value_to_text( $value ) {
+		if ( is_object( $value ) ) {
+			$value = (array) $value;
+		}
+		if ( ! is_array( $value ) ) {
+			return is_scalar( $value ) ? (string) $value : '';
+		}
+
+		$has_rows = false;
+		$parts    = array();
+		foreach ( $value as $item ) {
+			if ( is_object( $item ) ) {
+				$item = (array) $item;
+			}
+			if ( is_array( $item ) ) {
+				$has_rows = true;
+				$item     = implode( ', ', array_filter( array_map( array( __CLASS__, 'value_to_text' ), $item ), 'strlen' ) );
+			} else {
+				$item = is_scalar( $item ) ? trim( (string) $item ) : '';
+			}
+			if ( '' !== $item ) {
+				$parts[] = $item;
+			}
+		}
+
+		return implode( $has_rows ? '; ' : ', ', $parts );
 	}
 }

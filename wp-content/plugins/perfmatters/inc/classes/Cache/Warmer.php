@@ -1329,7 +1329,7 @@ class Warmer
 	}
 
 	//same host and trailing slash for every url in the list. off-site hosts are dropped
-	//Cache Query Strings params are kept (sorted) so the warmer hits the same q- files disk uses
+	//Cache Query Strings params stay in request order. disk lookup sorts them for the file hash
 	private static function normalize($url)
 	{
 		$home = wp_parse_url(home_url('/'));
@@ -1368,10 +1368,22 @@ class Warmer
 			return $normalized;
 		}
 
-		$kept = perfmatters_cache_filter_allowed_query_args($args, Config::ignored_queries(), Config::cache_queries());
+		$allowed = perfmatters_cache_filter_allowed_query_args($args, Config::ignored_queries(), Config::cache_queries());
 
-		if(empty($kept)) {
+		if(empty($allowed)) {
 			return $normalized;
+		}
+
+		//the filter sorts for a stable disk hash. rebuild the request in the original order
+		//so a host or edge cache that keys on the raw query string stores the visitor's URL
+		$kept = array();
+
+		foreach($args as $key => $value) {
+			$name = strtolower((string) $key);
+
+			if(array_key_exists($name, $allowed)) {
+				$kept[$name] = $allowed[$name];
+			}
 		}
 
 		return $normalized . '?' . http_build_query($kept, '', '&', PHP_QUERY_RFC3986);

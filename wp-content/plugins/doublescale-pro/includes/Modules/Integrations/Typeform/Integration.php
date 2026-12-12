@@ -3,7 +3,7 @@
  * Typeform integration.
  *
  * Stores the personal access token only. Each form connection is configured
- * under Forms → SaaS Forms → Typeform.
+ * under Forms → Create Form → Connect a form plugin → Typeform.
  *
  * @package DoubleScale\Pro\Pro
  */

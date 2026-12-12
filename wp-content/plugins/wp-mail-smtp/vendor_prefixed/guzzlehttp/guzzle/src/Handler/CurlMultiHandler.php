@@ -235,9 +235,6 @@ class CurlMultiHandler
             throw new \BadMethodCallException("Can not get other property as '_mh'.");
         }
         $multiHandle = \curl_multi_init();
-        if (\false === $multiHandle) {
-            throw new \RuntimeException('Can not initialize curl multi handle.');
-        }
         try {
             foreach ($this->options as $option => $value) {
                 if (\true === @\curl_multi_setopt($multiHandle, $option, $value)) {
@@ -274,6 +271,13 @@ class CurlMultiHandler
                 unset($this->_mh);
             }
         }
+        // Nothing can drive these transfers once the multi handle is gone.
+        $this->handles = [];
+        $this->delays = [];
+        $this->deferredAdds = [];
+        $this->activeProxyTunnelSignatures = [];
+        $this->activeProxyTunnelHandles = [];
+        $this->active = 0;
     }
     public function __invoke(RequestInterface $request, array $options) : PromiseInterface
     {
@@ -298,15 +302,32 @@ class CurlMultiHandler
         }
         $id = (int) $easy->handle;
         $waitToken = new \stdClass();
-        $promise = new Promise(function () use($id, $waitToken) : void {
-            if ($this->multiExecDepth > 0) {
-                // Waiting cannot drive native cURL while a callback has
-                // the multi handle busy; fail the wait promptly instead
-                // of self-deadlocking.
-                $this->failNestedWait($id, $waitToken);
+        $promise = null;
+        $promise = new Promise(function () use($id, $waitToken, $easy, &$promise) : void {
+            // Waiting cannot drive native cURL while a callback has the
+            // multi handle busy; fail the wait promptly instead of
+            // self-deadlocking.
+            try {
+                $idReused = $this->multiExecDepth > 0 ? $this->failNestedWait($id, $waitToken) : $this->executeUntil($id, $waitToken);
+            } catch (\Throwable $e) {
+                throw $this->discardInterruptedRequest($id, $waitToken, $e);
+            }
+            // Settling can be queued, and guzzlehttp/promises drains the
+            // queue before deciding a wait function achieved nothing.
+            P\Utils::queue()->run();
+            // Never null: assigned below before any wait can invoke this.
+            /** @var Promise $promise */
+            if (!P\State::isPending($promise)) {
                 return;
             }
-            $this->executeUntil($id, $waitToken);
+            // Neither path guarantees the transfer settled, and returning
+            // while pending makes guzzlehttp/promises reject with a bare
+            // string naming nothing.
+            $stalled = $idReused ? 'its native cURL handle ID was reused by another request' : 'its entry was removed without settling';
+            $message = \sprintf('Waiting on cURL multi handler transfer %d cannot make progress (%s).', $id, $stalled);
+            // The entry is gone or belongs to another request, so
+            // attribute from this easy handle.
+            $promise->reject(new RequestException($message, $easy->request, $easy->response));
         }, function () use($id, $waitToken) {
             return $this->cancel($id, $waitToken);
         });
@@ -749,7 +770,7 @@ class CurlMultiHandler
                         // The promise has already escaped, so reject it
                         // rather than throw.
                         $rejection = $this->discardPendingRequest($id, $entry, $e);
-                        if (P\Is::pending($entry['deferred'])) {
+                        if (P\State::isPending($entry['deferred'])) {
                             $entry['deferred']->reject($rejection);
                         }
                     }
@@ -886,8 +907,11 @@ class CurlMultiHandler
      * The native cURL handle ID can be reused by a request created from a
      * completion callback, so the wait token guards against waiting on an
      * unrelated transfer that inherited the ID.
+     *
+     * @return bool Whether another request had reused the native cURL handle
+     *              ID by the time the loop stopped
      */
-    private function executeUntil(int $id, object $waitToken) : void
+    private function executeUntil(int $id, object $waitToken) : bool
     {
         $queue = P\Utils::queue();
         while ($this->hasRequest($id, $waitToken)) {
@@ -898,9 +922,13 @@ class CurlMultiHandler
             }
             $this->tickFor($id, $waitToken);
         }
+        // Sample before the drain below, which can add or remove an entry
+        // under this ID and so rewrite the answer.
+        $idReused = isset($this->handles[$id]);
         if (!$queue->isEmpty()) {
             $queue->run();
         }
+        return $idReused;
     }
     /**
      * Checks that the request with the given handle ID is still pending and,
@@ -919,6 +947,15 @@ class CurlMultiHandler
         $easy = $entry['easy'];
         $id = (int) $easy->handle;
         $entry['attached'] = \false;
+        $displaced = $this->handles[$id] ?? null;
+        if ($displaced !== null) {
+            // Never silently discard a tracked entry; settle it first.
+            unset($this->handles[$id], $this->delays[$id], $this->deferredAdds[$id]);
+            if (P\State::isPending($displaced['deferred'])) {
+                $message = \sprintf('cURL multi handler transfer %d was displaced by another request that reused its native cURL handle ID.', $id);
+                $displaced['deferred']->reject(new RequestException($message, $displaced['easy']->request, $displaced['easy']->response));
+            }
+        }
         $this->handles[$id] = $entry;
         if (!empty($easy->options['delay'])) {
             $this->delays[$id] = Utils::currentTime() + $easy->options['delay'] / 1000;
@@ -951,11 +988,15 @@ class CurlMultiHandler
     /**
      * Fails a synchronous wait attempted from inside a cURL callback, where
      * native execution cannot progress until the callback returns.
+     *
+     * @return bool Whether another request had reused the native cURL handle
+     *              ID, which only matters when no transfer was left to fail
      */
-    private function failNestedWait(int $id, object $token) : void
+    private function failNestedWait(int $id, object $token) : bool
     {
         if (!$this->hasRequest($id, $token)) {
-            return;
+            // Nothing left to fail, so report which way the entry went.
+            return isset($this->handles[$id]);
         }
         $entry = $this->handles[$id];
         $failure = new RequestException('Cannot synchronously wait for a transfer from inside a cURL callback on the same cURL multi handler; the callback must return before the transfer can progress.', $entry['easy']->request, $entry['easy']->response);
@@ -967,6 +1008,19 @@ class CurlMultiHandler
             $this->discardPendingRequest($id, $entry, $failure);
         }
         $entry['deferred']->reject($failure);
+        return \false;
+    }
+    /**
+     * Cancels a request whose wait threw, since that rejects its promise.
+     */
+    private function discardInterruptedRequest(int $id, object $waitToken, \Throwable $failure) : \Throwable
+    {
+        try {
+            $this->cancel($id, $waitToken);
+        } catch (\Throwable $e) {
+            // Preserve the original failure.
+        }
+        return $failure;
     }
     /**
      * Attaches requests whose native attachment was deferred because they
@@ -992,7 +1046,7 @@ class CurlMultiHandler
                 // throw. User code may have settled it directly; a settled
                 // promise must not abort the rest of the snapshot.
                 $rejection = $this->discardPendingRequest($id, $entry, $e);
-                if (P\Is::pending($entry['deferred'])) {
+                if (P\State::isPending($entry['deferred'])) {
                     $entry['deferred']->reject($rejection);
                 }
             }
@@ -1111,12 +1165,12 @@ class CurlMultiHandler
                 try {
                     $result = CurlFactory::finish($this, $entry['easy'], $this->factory);
                 } catch (\Throwable $e) {
-                    if (P\Is::pending($entry['deferred'])) {
+                    if (P\State::isPending($entry['deferred'])) {
                         $entry['deferred']->reject($e);
                     }
                     continue;
                 }
-                if (P\Is::pending($entry['deferred'])) {
+                if (P\State::isPending($entry['deferred'])) {
                     $entry['deferred']->resolve($result);
                 }
             }

@@ -2778,12 +2778,6 @@ function atbdp_email_html( $subject, $message ) {
 }
 
 function atbdp_create_required_pages() {
-    $options = get_option( 'atbdp_option' ); // we are retrieving all of our custom options because it contains all the page options too. and we can filter this array instead of calling get_directorist_option() over and over.
-    /*
-    Remember: We can not add new option to atbdp_option if there is no key matched. Because VafPress will override it.
-    Use normal update_option() instead if you need to add custom option that is not available in the settings fields of VP Framework.
-    */
-
     $directorist_pages = apply_filters(
         'atbdp_create_custom_pages', [
             'search_listing' => [
@@ -2848,65 +2842,86 @@ function atbdp_create_required_pages() {
             ), */
         ]
     );
-    $new_settings = 0; // lets keep track of new settings so that we do not update option unnecessarily.
-    // lets iterate over the array and insert a new page with with the appropriate shortcode if the page id is not available in the option array.
-    foreach ( $directorist_pages as $op_name => $page_settings ) {
-        // $op_name is the page option name in the database.
-        // if we do not have the page id assigned in the settings with the given page option name, then create an page
-        // and update the option.
+    if ( ! $directorist_pages ) {
+        return;
+    }
 
-        if ( empty( $options[$op_name] ) || ! get_post( $options[$op_name] ) ) {
+    $created = [];
+    $saved   = \Directorist\Modules\Webhook\Settings\Settings::save_options(
+        static function ( array $options ) use ( $directorist_pages, &$created ) {
+            foreach ( $directorist_pages as $key => $page ) {
+                if ( ! empty( $options[$key] ) && get_post( $options[$key] ) ) {
+                    continue;
+                }
+                if ( ! isset( $created[$key] ) ) {
+                    $id = wp_insert_post(
+                        [
+                            'post_title'     => $page['title'],
+                            'post_content'   => $page['content'],
+                            'post_status'    => 'publish',
+                            'post_type'      => 'page',
+                            'comment_status' => 'closed',
+                        ],
+                        true
+                    );
+                    if ( ! $id || is_wp_error( $id ) ) {
+                        return new \WP_Error( 'directorist_setup_page_failed' );
+                    }
+                    $created[$key] = $id;
+                }
+                $options[$key] = $created[$key];
+            }
+            return $options;
+        }
+    );
 
-            $id = wp_insert_post(
-                [
-                    'post_title' => $page_settings['title'],
-                    'post_content' => $page_settings['content'],
-                    'post_status' => 'publish',
-                    'post_type' => 'page',
-                    'comment_status' => 'closed'
-                ]
-            );
-            // if we have added the page successfully, lets add the page id to the options array to save the page settings in the database after the loop.
-            if ( $id ) {
-                $options[$op_name] = (int) $id;
+    $options  = (array) get_option( 'atbdp_option' );
+    $assigned = array_map( 'absint', array_intersect_key( $options, $directorist_pages ) );
+    foreach ( $created as $id ) {
+        if ( ! in_array( $id, $assigned, true ) ) {
+            wp_delete_post( $id, true );
+        }
+    }
+    if ( is_wp_error( $saved ) ) {
+        return;
+    }
+    foreach ( $directorist_pages as $key => $page ) {
+        if ( empty( $assigned[$key] ) || ! get_post( $assigned[$key] ) ) {
+            return;
+        }
+    }
 
-                /*TRYING TO SET THE DEFAULT PAGE TEMPLATE FOR THIS PAGE WHERE OUR SHORTCODE IS USED */
-                // get the template list of the theme and if it has any full width template then assign it.
-                $page_templates = wp_get_theme()->get_page_templates();
-                $custom_template = ''; // place holder for full width template
-                $temp_type = ( 'search_listing' == $op_name ) ? 'home-page.php' : 'full'; // look for home template for search_listing page
-                // lets see if we can find any full width template, then use it for the page where our shortcode is used.
-                foreach ( $page_templates as $slug => $name ) {
-                    // checkout page and payment receipt page looks better on non full-width template, so skip them.
-                    if ( in_array( $op_name, ['checkout_page', 'payment_receipt_page'] ) ) break;
-                    if ( strpos( $slug, $temp_type ) ) {
-                        $custom_template = $slug;
+    $page_templates = array_keys( wp_get_theme()->get_page_templates() );
+    foreach ( $directorist_pages as $key => $page ) {
+        $id = $assigned[$key];
+        if ( in_array( $id, $created, true ) ) {
+            if ( ! in_array( $key, [ 'checkout_page', 'payment_receipt_page' ], true ) ) {
+                $template_type = 'search_listing' === $key ? 'home-page.php' : 'full';
+                foreach ( $page_templates as $template ) {
+                    if ( strpos( $template, $template_type ) ) {
+                        update_post_meta( $id, '_wp_page_template', sanitize_file_name( $template ) );
                         break;
                     }
                 }
-                if ( ! empty( $custom_template ) ) update_post_meta( $id, '_wp_page_template', sanitize_text_field( $custom_template ) );
-
-
             }
-            $new_settings++;
-        } else {
-            $replace_shortcode = wp_update_post(
-                [
-                    'ID' => $options[$op_name],
-                    'post_title' => $page_settings['title'],
-                    'post_content' => $page_settings['content'],
-                    'post_status' => 'publish',
-                    'post_type' => 'page',
-                    'comment_status' => 'closed'
-                ], true
-            );
+            continue;
         }
-        // if we have new options then lets update the options with new option values.
-        if ( $new_settings ) {
-            update_option( 'atbdp_option', $options );
-        };
-        update_option( 'atbdp_pages_version', 1 );
+        $updated = wp_update_post(
+            [
+                'ID'             => $id,
+                'post_title'     => $page['title'],
+                'post_content'   => $page['content'],
+                'post_status'    => 'publish',
+                'post_type'      => 'page',
+                'comment_status' => 'closed',
+            ],
+            true
+        );
+        if ( ! $updated || is_wp_error( $updated ) ) {
+            return;
+        }
     }
+    update_option( 'atbdp_pages_version', 1 );
 }
 
 /**
@@ -4798,19 +4813,25 @@ function directorist_delete_temporary_upload_dirs() {
         return;
     }
 
-    $dirs = scandir( $temp_dir );
-    $date = date( 'nj' );
-
-    unset( $dirs[0], $dirs[1] ); // Remove '.' and '..' entries
+    $dirs        = scandir( $temp_dir );
+    $today       = strtotime( 'today' );
+    $current_dir = date( 'nj', $today );
 
     foreach ( $dirs as $dir ) {
-        // Check if it's a directory and older than current date
-        if ( is_dir( $temp_dir . $dir ) && $dir < $date ) {
-            try {
-                directorist_delete_dir( $temp_dir . $dir );
-            } catch ( Exception $e ) {
-                error_log( 'Error removing directory: ' . $temp_dir . $dir . ' - ' . $e->getMessage() );
-            }
+        $path = $temp_dir . $dir;
+        if ( $dir === $current_dir || ! ctype_digit( $dir ) || is_link( $path ) || ! is_dir( $path ) ) {
+            continue;
+        }
+
+        $last_modified = filemtime( $path );
+        if ( false === $last_modified || $last_modified >= $today ) {
+            continue;
+        }
+
+        try {
+            directorist_delete_dir( $path );
+        } catch ( Exception $e ) {
+            error_log( 'Error removing directory: ' . $path . ' - ' . $e->getMessage() );
         }
     }
 }

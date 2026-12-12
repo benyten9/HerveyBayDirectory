@@ -37,12 +37,12 @@ $section_label = isset( $section_data['label'] ) ? $section_data['label'] : '';
             ?>directorist-review-content__header--noreviews<?php endif;?>">
             <?php if ( ! have_comments() ) :
                 ?><?php endif;?>
-            <h3 class="directorist-card__header__title">
+            <h2 class="directorist-card__header__title">
                 <?php if ( ! empty( $section_icon ) ) : ?>
                     <span class="directorist-card__header-icon"><?php directorist_icon( $section_icon ); ?> </span>
                 <?php endif; ?>
                 <span class="directorist-card__header-text"><?php echo esc_html( $section_label ); ?></span>
-            </h3>
+            </h2>
 
             <?php if ( directorist_can_current_user_review() || directorist_can_guest_review() ) : ?>
                 <a href="#respond" rel="nofollow" class="directorist-btn"><?php directorist_icon( 'las la-star' ); ?><?php esc_attr_e( 'Write a Review', 'directorist' ); ?></a>

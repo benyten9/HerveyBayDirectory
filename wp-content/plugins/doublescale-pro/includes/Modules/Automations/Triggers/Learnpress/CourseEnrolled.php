@@ -20,6 +20,13 @@ use WP_User;
 class CourseEnrolled extends Trigger {
 
 	/**
+	 * user_id:course_id pairs already handled in this request.
+	 *
+	 * @var array<string, bool>
+	 */
+	private static $enrolled_this_request = array();
+
+	/**
 	 * Trigger Name
 	 *
 	 * @var string
@@ -85,10 +92,25 @@ class CourseEnrolled extends Trigger {
 	 * @return void
 	 */
 	public function course_enrolled( $course_id, $user_id ) {
+		$course_id = (int) $course_id;
+		$user_id   = (int) $user_id;
+		if ( $course_id <= 0 || $user_id <= 0 ) {
+			return;
+		}
+
+		// LearnPress can fire both enrolment hooks for one enrolment: run once
+		// per user + course per request.
+		$key = $user_id . ':' . $course_id;
+		if ( isset( self::$enrolled_this_request[ $key ] ) ) {
+			return;
+		}
+
 		$user = get_user_by( 'ID', $user_id );
 		if ( ! $user instanceof WP_User ) {
 			return;
 		}
+
+		self::$enrolled_this_request[ $key ] = true;
 
 		$data = array(
 			'email' => $user->user_email,

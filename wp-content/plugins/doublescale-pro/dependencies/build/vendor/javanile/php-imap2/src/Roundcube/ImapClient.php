@@ -788,7 +788,7 @@ class ImapClient
                 $auth_methods = $auth_caps;
             }
             // Use best (for security) supported authentication method
-            $all_methods = array('DIGEST-MD5', 'CRAM-MD5', 'CRAM_MD5', 'PLAIN', 'LOGIN', 'XOAUTH2');
+            $all_methods = array('CRAM-MD5', 'CRAM_MD5', 'PLAIN', 'LOGIN');
             if (!empty($this->prefs['gssapi_cn'])) {
                 \array_unshift($all_methods, 'GSSAPI');
             }

@@ -424,8 +424,7 @@ class RestEmailSequenceController extends RestController {
 				return new WP_Error( 'error', sprintf( __( '%s Email sequence not found', 'doublescale'), ucfirst( $this->campaign_type ) ), array( 'status' => 404 ) );
 			}
 			$parent_email_sequence        = Email_Sequence_Model::find( $email_sequence->parent_id );
-			$total_contacts               = ContactModel::whereIn( 'id', SequenceEnrollments::active_ids( (int) $parent_email_sequence->id ) )->count();
-			$email_sequence['sent_rate']  = round( ( $email_sequence->sent / ( $total_contacts > 0 ? $total_contacts : 1 ) * 100 ), 2 );
+			$email_sequence['sent_rate']  = self::step_sent_rate( $email_sequence, (int) $parent_email_sequence->id );
 			$email_sequence['open_rate']  = round( ( $email_sequence->opened / ( $email_sequence->sent > 0 ? $email_sequence->sent : 1 ) * 100 ), 2 );
 			$email_sequence['click_rate'] = round( ( $email_sequence->click / ( $email_sequence->sent > 0 ? $email_sequence->sent : 1 ) * 100 ), 2 );
 			$contacts                     = CommunicationTrackingModel::where( 'source_id', $email_sequence_id )
@@ -464,6 +463,44 @@ class RestEmailSequenceController extends RestController {
 			);
 			return new WP_Error( 'error', $e->getMessage(), array( 'status' => 500 ) );
 		}
+	}
+
+	/**
+	 * Sent rate of one sequence email: contacts who received it, out of the
+	 * contacts it applies to.
+	 *
+	 * The old formula divided every sent row (re-sends, and contacts who got
+	 * the email and then left the sequence) by the contacts enrolled right
+	 * now, so it could pass 100% (e.g. 105.88%). Both sides now count distinct
+	 * contacts, and the base is everyone still enrolled plus everyone who
+	 * already received this email, so the rate is never above 100%.
+	 *
+	 * @param Email_Sequence_Model $step      Sequence email (child campaign).
+	 * @param int                  $parent_id Parent sequence id.
+	 * @return float Percentage, 2 decimals.
+	 */
+	private static function step_sent_rate( $step, int $parent_id ): float {
+		$sent_query = method_exists( $step, 'messages_with_contacts' )
+			? $step->messages_with_contacts()
+			: CommunicationTrackingModel::where( 'source_id', $step->id )->where( 'source_type', MessageSourceTypes::CAMPAIGN );
+
+		$sent_ids = array_map(
+			'intval',
+			$sent_query->where( 'status', \DoubleScale\Core\Constants\TrackingStatus::SENT )->distinct()->pluck( 'contact_id' )->all()
+		);
+		$active_ids = array_map(
+			'intval',
+			ContactModel::whereIn( 'id', SequenceEnrollments::active_ids( $parent_id ) )->pluck( 'id' )->all()
+		);
+
+		$sent = count( array_unique( $sent_ids ) );
+		$base = count( array_unique( array_merge( $sent_ids, $active_ids ) ) );
+
+		if ( $base <= 0 ) {
+			return 0.0;
+		}
+
+		return (float) min( 100, round( $sent / $base * 100, 2 ) );
 	}
 
 	/**

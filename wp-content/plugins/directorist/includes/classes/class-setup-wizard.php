@@ -3,6 +3,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 use Directorist\Asset_Loader\Localized_Data;
+use Directorist\Modules\Webhook\Settings\Settings;
 use Directorist\Multi_Directory\Multi_Directory_Manager;
 /**
  * Setup wizard class
@@ -21,6 +22,10 @@ class Directorist_Setup_Wizard {
      * @var array
      */
     public $steps = [];
+
+    private $step_save_error = '';
+
+    private $unsaved_step_input = [];
 
     /**
      * Hook in tabs.
@@ -183,12 +188,8 @@ class Directorist_Setup_Wizard {
             return;
         }
 
-        if ( isset( $_GET['directorist-hide-notice'] ) && isset( $_GET['_atbdp_notice_nonce'] ) ) { // WPCS: input var ok, CSRF ok.
-            if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_atbdp_notice_nonce'] ) ), 'directorist_hide_notices_nonce' ) ) {
-                wp_die( esc_html__( 'Action failed. Please refresh the page and retry.', 'directorist' ) );
-            }
-
-            update_option( 'directorist_setup_wizard_completed', true );
+        if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_atbdp_notice_nonce'] ) ), 'directorist_hide_notices_nonce' ) ) {
+            wp_die( esc_html__( 'Action failed. Please refresh the page and retry.', 'directorist' ) );
         }
 
         $create_pages = [
@@ -205,26 +206,47 @@ class Directorist_Setup_Wizard {
                 'post_content'       => '[directorist_transaction_failure]',
             ],
         ];
-        $atbdp_option = get_option( 'atbdp_option' );
-
-        if ( ! empty( $atbdp_option['enable_monetization'] ) ) {
-            foreach ( $create_pages as $key => $name ) {
-
-                $args = [
-                    'post_title' => $name['post_title'],
-                    'post_content' => $name['post_content'],
-                    'post_status' => 'publish',
-                    'post_type' => 'page',
-                    'comment_status' => 'closed'
-                ];
-                if ( empty( $atbdp_option[$key] ) ) {
-                    $id = wp_insert_post( $args );
-
-                    if ( $id ) {
-                        $atbdp_option[$key] = $id;
-                    }
+        $created = [];
+        $saved   = Settings::save_options(
+            static function ( array $options ) use ( $create_pages, &$created ) {
+                if ( empty( $options['enable_monetization'] ) ) {
+                    return $options;
                 }
+                foreach ( $create_pages as $key => $page ) {
+                    if ( ! empty( $options[$key] ) ) {
+                        continue;
+                    }
+                    if ( ! isset( $created[$key] ) ) {
+                        $id = wp_insert_post( $page + [
+                            'post_status'    => 'publish',
+                            'post_type'      => 'page',
+                            'comment_status' => 'closed',
+                        ], true );
+                        if ( ! $id || is_wp_error( $id ) ) {
+                            return new \WP_Error( 'directorist_setup_page_failed' );
+                        }
+                        $created[$key] = $id;
+                    }
+                    $options[$key] = $created[$key];
+                }
+                return $options;
             }
+        );
+        $stored   = (array) get_option( 'atbdp_option' );
+        $assigned = array_map( 'absint', array_intersect_key( $stored, $create_pages ) );
+        // A retry may find that the other save has already assigned a page.
+        foreach ( $created as $id ) {
+            if ( ! in_array( $id, $assigned, true ) ) {
+                wp_delete_post( $id, true );
+            }
+        }
+        if ( is_wp_error( $saved ) || ( ! empty( $stored['enable_monetization'] ) && count( array_filter( $assigned ) ) !== count( $create_pages ) ) ) {
+            wp_die( esc_html__( 'Settings could not be saved. Please try again.', 'directorist' ), '', [ 'back_link' => true ] );
+        }
+
+        update_option( 'directorist_setup_wizard_completed', true );
+        if ( ! get_option( 'directorist_setup_wizard_completed' ) ) {
+            wp_die( esc_html__( 'Settings could not be saved. Please try again.', 'directorist' ), '', [ 'back_link' => true ] );
         }
 
         /**
@@ -232,8 +254,6 @@ class Directorist_Setup_Wizard {
          */
 
         do_action( 'directorist_setup_wizard_completed' );
-
-        update_option( 'atbdp_option', $atbdp_option );
     }
 
     public static function atbdp_dummy_data_import( $file = '', $type = '' ) {
@@ -471,17 +491,17 @@ class Directorist_Setup_Wizard {
         wp_enqueue_script( 'directorist-openstreet-layers', DIRECTORIST_VENDOR_JS . 'openstreet-map/openstreetlayers.js' );
         wp_enqueue_script( 'directorist-openstreet-unpkg-index', DIRECTORIST_VENDOR_JS . 'openstreet-map/unpkg-index.js' );
         wp_enqueue_script( 'directorist-openstreet-unpkg-libs', DIRECTORIST_VENDOR_JS . 'openstreet-map/unpkg-libs.js' );
-        wp_enqueue_script( 'directorist-openstreet-leaflet-versions', DIRECTORIST_VENDOR_JS . 'openstreet-map/leaflet-versions.js' );
-        wp_enqueue_script( 'directorist-openstreet-libs-setup', DIRECTORIST_VENDOR_JS . 'openstreet-map/libs-setup.js' );
-
-        wp_enqueue_script( 'directorist-openstreet-leaflet-markercluster-versions', DIRECTORIST_VENDOR_JS . 'openstreet-map/leaflet.markercluster-versions.js' );
+        wp_enqueue_script(
+            'directorist-openstreet-libs-setup', DIRECTORIST_VENDOR_JS . 'openstreet-map/local-leaflet-extensions.js',
+            [ 'directorist-openstreet-unpkg-libs' ], ATBDP_VERSION
+        );
+        Localized_Data::localize_openstreet_map_extensions();
 
         wp_enqueue_script(
             'directorist-test', DIRECTORIST_BUILD_ASSETS . 'js/global/openstreet-map.js', [
                 'jquery',
                 'directorist-openstreet-layers',
                 'directorist-openstreet-unpkg-libs',
-                'directorist-openstreet-leaflet-versions',
                 'directorist-openstreet-libs-setup',
                 'directorist-geolocation',
             ], ATBDP_VERSION, true
@@ -566,7 +586,7 @@ class Directorist_Setup_Wizard {
     }
 
     public function directorist_step_one() {
-        $map_data = $this->get_map_data();
+        $map_data = array_replace( $this->get_map_data(), array_filter( $this->unsaved_step_input, 'is_numeric' ) );
         Directorist\Helper::add_hidden_data_to_dom( 'map_data', $map_data );
         ?>
         <div class="directorist-setup-wizard__box">
@@ -579,8 +599,8 @@ class Directorist_Setup_Wizard {
                         <?php directorist_icon( 'fas fa-crosshairs' ); ?>
                     </span>
                     <input type="text" autocomplete="off" name="" class="directorist-setup-wizard__box__content__input directorist-location-js" value="" placeholder="Search your location">
-                    <input type="hidden" name="default_latitude" id="manual_lat" value="" />
-                    <input type="hidden" name="default_longitude" id="manual_lng" value="" />
+                    <input type="hidden" name="default_latitude" id="manual_lat" value="<?php echo esc_attr( $this->unsaved_step_input['default_latitude'] ?? '' ); ?>" />
+                    <input type="hidden" name="default_longitude" id="manual_lng" value="<?php echo esc_attr( $this->unsaved_step_input['default_longitude'] ?? '' ); ?>" />
                     <div class="directorist-setup-wizard__box__content__input--clear">
                         <?php directorist_icon( 'fas fa-times-circle' ); ?>
                     </div>
@@ -608,13 +628,14 @@ class Directorist_Setup_Wizard {
     public function directorist_step_one_save() {
         check_admin_referer( 'directorist-setup' );
 
-        $_post_data   = wp_unslash( $_POST );
-        $atbdp_option = get_option( 'atbdp_option' );
-
-        $atbdp_option['default_latitude'] = ! empty( $_post_data['default_latitude'] ) ? $_post_data['default_latitude'] : '';
-        $atbdp_option['default_longitude'] = ! empty( $_post_data['default_longitude'] ) ? $_post_data['default_longitude'] : '';
-
-        update_option( 'atbdp_option', $atbdp_option );
+        $coordinates = [
+            'default_latitude'  => sanitize_text_field( wp_unslash( $_POST['default_latitude'] ?? '' ) ),
+            'default_longitude' => sanitize_text_field( wp_unslash( $_POST['default_longitude'] ?? '' ) ),
+        ];
+        if ( ! $this->save_step_options( $coordinates ) ) {
+            $this->unsaved_step_input = $coordinates;
+            return;
+        }
 
         /**
         * @since 7.3.0
@@ -626,6 +647,7 @@ class Directorist_Setup_Wizard {
     }
 
     public function directorist_step_two() {
+        $active_gateways = $this->unsaved_step_input['active_gateways'] ?? [];
 
         ?>
         <div class="directorist-setup-wizard__content">
@@ -637,14 +659,14 @@ class Directorist_Setup_Wizard {
                     <h4 class="directorist-setup-wizard__content__section-title">Monetization</h4>
                     <div class="directorist-setup-wizard__content__pricing__checkbox">
                         <span class="feature-title">Enable Featured Listings</span>
-                        <input type="checkbox" name="featured_listing" id="enable_featured" value=1 />
+                        <input type="checkbox" name="featured_listing" id="enable_featured" value="1" <?php checked( ! empty( $this->unsaved_step_input['enable_featured_listing'] ) ); ?> />
                         <label for="enable_featured"></label>
 
                         <div class="directorist-setup-wizard__content__pricing__amount">
                             <span class="price-title">Featured Listing Fee</span>
                             <div class="price-amount">
                                 <span class="price-prefix">$</span>
-                                <input type="text" name='featured_listing_price' id='featured_listing_price' value=19.99 />
+                                <input type="text" name="featured_listing_price" id="featured_listing_price" value="<?php echo esc_attr( $this->unsaved_step_input['featured_listing_price'] ?? '19.99' ); ?>" />
                             </div>
                         </div>
                     </div>
@@ -653,12 +675,12 @@ class Directorist_Setup_Wizard {
                     <h4 class="directorist-setup-wizard__content__section-title">Payment Gateways</h4>
                     <div class="directorist-setup-wizard__content__gateway__checkbox">
                         <span class="gateway-title">Enable payments via <strong>Bank Transfer</strong></span>
-                        <input type="checkbox" name="active_gateways[]" id="enable_bank_transfer" value="bank_transfer" />
+                        <input type="checkbox" name="active_gateways[]" id="enable_bank_transfer" value="bank_transfer" <?php checked( in_array( 'bank_transfer', $active_gateways, true ) ); ?> />
                         <label for="enable_bank_transfer"></label>
                     </div>
                     <div class="directorist-setup-wizard__content__gateway__checkbox">
                         <span class="gateway-title">Enable payments via <strong>PayPal</strong></span>
-                        <input type="checkbox" name="active_gateways[]" id="enable_paypal" value="paypal_gateway" />
+                        <input type="checkbox" name="active_gateways[]" id="enable_paypal" value="paypal_gateway" <?php checked( in_array( 'paypal_gateway', $active_gateways, true ) ); ?> />
                         <label for="enable_paypal"></label>
                         <span class="enable-warning">This will install the PayPal extension</span>
                     </div>
@@ -674,21 +696,24 @@ class Directorist_Setup_Wizard {
     public function directorist_step_two_save() {
         check_admin_referer( 'directorist-setup' );
 
-        $_post_data = wp_unslash( $_POST );
+        $input            = wp_unslash( $_POST );
+        $featured_listing = sanitize_text_field( $input['featured_listing'] ?? '' );
+        $active_gateways  = empty( $input['active_gateways'] ) ? [] : array_map( 'sanitize_key', (array) $input['active_gateways'] );
+        $changes          = [
+            'map_api_key'                => sanitize_text_field( $input['map_api_key'] ?? '' ),
+            'enable_monetization'        => empty( $featured_listing ) ? false : 1,
+            'enable_featured_listing'    => empty( $featured_listing ) ? '' : $featured_listing,
+            'featured_listing_price'     => sanitize_text_field( $input['featured_listing_price'] ?? '' ),
+            'active_gateways'            => $active_gateways,
+            'paypal_gateway_title'      => __( 'PayPal', 'directorist' ),
+            'paypal_gateway_description' => __( 'You can make payment using paypal if you choose this payment gateway.', 'directorist' ),
+        ];
+        if ( ! $this->save_step_options( $changes ) ) {
+            $this->unsaved_step_input = $changes;
+            return;
+        }
 
-        $atbdp_option = get_option( 'atbdp_option' );
-        $pages = ! empty( $_post_data['share_essentials'] ) ? $_post_data['share_essentials'] : '';
-        $atbdp_option['map_api_key'] = ! empty( $_post_data['map_api_key'] ) ? $_post_data['map_api_key'] : '';
-        $atbdp_option['enable_monetization'] = ! empty( $_post_data['featured_listing'] ) ? 1 : false;
-        $atbdp_option['enable_featured_listing'] = ! empty( $_post_data['featured_listing'] ) ? $_post_data['featured_listing'] : '';
-        $atbdp_option['featured_listing_price'] = ! empty( $_post_data['featured_listing_price'] ) ? $_post_data['featured_listing_price'] : '';
-        $atbdp_option['active_gateways'] = ! empty( $_post_data['active_gateways'] ) ? $_post_data['active_gateways'] : [];
-        $atbdp_option['paypal_gateway_title'] = __( 'PayPal', 'directorist' );
-        $atbdp_option['paypal_gateway_description'] = __( 'You can make payment using paypal if you choose this payment gateway.', 'directorist' );
-
-
-        if ( ! empty( $_post_data['active_gateways'] ) && in_array( 'paypal_gateway',$_post_data['active_gateways'] ) ) {
-
+        if ( in_array( 'paypal_gateway', $active_gateways, true ) ) {
             include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
             
             directorist_download_plugin( [ 'url' => 'https://app.directorist.com/wp-content/uploads/2026/06/directorist-paypal-3.0.0.zip' ] );
@@ -701,42 +726,6 @@ class Directorist_Setup_Wizard {
         }
 
         do_action( 'directorist_admin_setup_wizard_save_step_two' );
-
-        $create_pages = [
-            'checkout_page'        => [
-                'post_title'         => 'Checkout',
-                'post_content'       => '[directorist_checkout]',
-            ],
-            'payment_receipt_page' => [
-                'post_title'         => 'Payment Receipt',
-                'post_content'       => '[directorist_payment_receipt]',
-            ],
-            'transaction_failure_page' => [
-                'post_title'         => 'Transaction Failure',
-                'post_content'       => '[directorist_transaction_failure]',
-            ],
-        ];
-
-        // if (!empty($atbdp_option['enable_monetization'])) {
-        //     foreach ($create_pages as $key => $name) {
-
-        //         $args = [
-        //             'post_title' => $name['post_title'],
-        //             'post_content' => $name['post_content'],
-        //             'post_status' => 'publish',
-        //             'post_type' => 'page',
-        //             'comment_status' => 'closed'
-        //         ];
-        //         if (empty($atbdp_option[$key])) {
-        //             $id = wp_insert_post($args);
-
-        //             if ($id) {
-        //                 $atbdp_option[$key] = $id;
-        //             }
-        //         }
-        //     }
-        // }
-        update_option( 'atbdp_option', $atbdp_option );
 
         wp_redirect( esc_url_raw( $this->get_next_step_link() ) );
         exit;
@@ -850,6 +839,7 @@ class Directorist_Setup_Wizard {
      * Introduction step.
      */
     public function directorist_setup_introduction() {
+        $selected_types = $this->unsaved_step_input['directory_type'] ?? [ 'business' ];
         ?>
         <div class="directorist-setup-wizard__content">
             <div class="directorist-setup-wizard__content__header">
@@ -859,16 +849,16 @@ class Directorist_Setup_Wizard {
             <div class="directorist-setup-wizard__content__items">
                 <div class="directorist-setup-wizard__counter">
                     <h3 class="directorist-setup-wizard__counter__title">
-                        Selected Types: <span class="selected_count">1</span>/<span class="max_count">5</span>
+                        Selected Types: <span class="selected_count"><?php echo esc_html( count( $selected_types ) ); ?></span>/<span class="max_count">5</span>
                     </h3>
                     <p class="directorist-setup-wizard__counter__desc">You can add more from the directory builder </p>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="business-directory" value="business" checked />
+                    <input type="checkbox" name="directory_type[]" id="business-directory" value="business" <?php checked( in_array( 'business', $selected_types, true ) ); ?> />
                     <label for="business-directory">Business Directory</label>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="classified-listing" value="classified" />
+                    <input type="checkbox" name="directory_type[]" id="classified-listing" value="classified" <?php checked( in_array( 'classified', $selected_types, true ) ); ?> />
                     <label for="classified-listing">Classified Listing</label>
                 </div>
                 <!-- <div class="directorist-setup-wizard__checkbox">
@@ -876,7 +866,7 @@ class Directorist_Setup_Wizard {
                     <label for="car-directory">Car Rent Directory</label>
                 </div> -->
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="car-rent-directory" value="car_sell" />
+                    <input type="checkbox" name="directory_type[]" id="car-rent-directory" value="car_sell" <?php checked( in_array( 'car_sell', $selected_types, true ) ); ?> />
                     <label for="car-rent-directory">Car Sell Directory</label>
                 </div>
                 <!-- <div class="directorist-setup-wizard__checkbox">
@@ -888,7 +878,7 @@ class Directorist_Setup_Wizard {
                     <label for="real-estate-sell">Real Estate (Sell)</label>
                 </div> -->
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="place" value="place" />
+                    <input type="checkbox" name="directory_type[]" id="place" value="place" <?php checked( in_array( 'place', $selected_types, true ) ); ?> />
                     <label for="place">Place</label>
                 </div>
                 <!-- <div class="directorist-setup-wizard__checkbox">
@@ -900,15 +890,15 @@ class Directorist_Setup_Wizard {
                     <label for="service-directory">Service Directory</label>
                 </div> -->
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="job-directory" value="job" />
+                    <input type="checkbox" name="directory_type[]" id="job-directory" value="job" <?php checked( in_array( 'job', $selected_types, true ) ); ?> />
                     <label for="job-directory">Job Directory</label>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="hotel-directory" value="hotel" />
+                    <input type="checkbox" name="directory_type[]" id="hotel-directory" value="hotel" <?php checked( in_array( 'hotel', $selected_types, true ) ); ?> />
                     <label for="hotel-directory">Hotel Directory</label>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="restaurant-directory" value="restaurant" />
+                    <input type="checkbox" name="directory_type[]" id="restaurant-directory" value="restaurant" <?php checked( in_array( 'restaurant', $selected_types, true ) ); ?> />
                     <label for="restaurant-directory">Restaurant Directory</label>
                 </div>
                 <!-- <div class="directorist-setup-wizard__checkbox">
@@ -916,15 +906,15 @@ class Directorist_Setup_Wizard {
                     <label for="multipurpose-directory">Multipurpose Directory</label>
                 </div> -->
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="lawyers-directory" value="lawyers" />
+                    <input type="checkbox" name="directory_type[]" id="lawyers-directory" value="lawyers" <?php checked( in_array( 'lawyers', $selected_types, true ) ); ?> />
                     <label for="lawyers-directory">Lawyers Directory</label>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="doctors-directory" value="doctors" />
+                    <input type="checkbox" name="directory_type[]" id="doctors-directory" value="doctors" <?php checked( in_array( 'doctors', $selected_types, true ) ); ?> />
                     <label for="doctors-directory">Doctors Directory</label>
                 </div>
                 <div class="directorist-setup-wizard__checkbox">
-                    <input type="checkbox" name="directory_type[]" id="need-directory" value="post_your_need" />
+                    <input type="checkbox" name="directory_type[]" id="need-directory" value="post_your_need" <?php checked( in_array( 'post_your_need', $selected_types, true ) ); ?> />
                     <label for="need-directory">Post Your Need</label>
                 </div>
                 <!-- <div class="directorist-setup-wizard__checkbox">
@@ -936,7 +926,7 @@ class Directorist_Setup_Wizard {
                     <label for="others-listing">Others</label>
                 </div> -->
                 <div class="directorist-setup-wizard__checkbox directorist-setup-wizard__checkbox--custom">
-                    <input type="text" name="other_directory_type" id="others-listing" placeholder="Type Your Preferred Directory Name" />
+                    <input type="text" name="other_directory_type" id="others-listing" placeholder="Type Your Preferred Directory Name" value="<?php echo esc_attr( $this->unsaved_step_input['other_directory_type'] ?? '' ); ?>" />
                 </div>
                 <span class="directorist-setup-wizard__notice" style="display: none">
                     Minimum 1 selection is required
@@ -952,27 +942,23 @@ class Directorist_Setup_Wizard {
 
     public function directorist_step_intro_save() {
         check_admin_referer( 'directorist-setup' );
-        \Directorist\AI_Builder::end_setup_context();
-
-        $_post_data      = wp_unslash( $_POST );
-        $expiration_time = 24 * HOUR_IN_SECONDS;
-        $atbdp_option    = get_option( 'atbdp_option' );
-
-        $directory_type = ! empty( $_post_data['directory_type'] ) ? $_post_data['directory_type'] : [];
-
-        if ( count( $directory_type ) > 1 ) {
-            $atbdp_option['enable_multi_directory'] = true;
-            update_option( 'atbdp_option', $atbdp_option );
-        }
-
-        if ( ! empty( $_post_data['other_directory_type'] ) ) {
-            $other_directory_type = [
-                'other_directory_type' => $_post_data['other_directory_type'],
+        $input                = wp_unslash( $_POST );
+        $directory_type       = empty( $input['directory_type'] ) ? [] : array_map( 'sanitize_key', (array) $input['directory_type'] );
+        $other_directory_type = sanitize_text_field( $input['other_directory_type'] ?? '' );
+        if ( count( $directory_type ) > 1 && ! $this->save_step_options( [ 'enable_multi_directory' => true ] ) ) {
+            $this->unsaved_step_input = [
+                'directory_type'       => $directory_type,
+                'other_directory_type' => $other_directory_type,
             ];
-            ATBDP()->insights->add_extra( $other_directory_type );
+            return;
         }
 
-        set_transient( 'directory_type', $directory_type, $expiration_time );
+        \Directorist\AI_Builder::end_setup_context();
+        if ( '' !== $other_directory_type ) {
+            ATBDP()->insights->add_extra( [ 'other_directory_type' => $other_directory_type ] );
+        }
+
+        set_transient( 'directory_type', $directory_type, DAY_IN_SECONDS );
 
         /**
         * @since 7.3.0
@@ -981,6 +967,28 @@ class Directorist_Setup_Wizard {
 
         wp_redirect( esc_url_raw( $this->get_next_step_link() ) );
         exit;
+    }
+
+    private function save_step_options( array $changes ): bool {
+        $saved = Settings::save_options(
+            static function ( array $options ) use ( $changes ): array {
+                return array_replace( $options, $changes );
+            }
+        );
+        if ( is_wp_error( $saved ) ) {
+            $this->step_save_error = $saved->get_error_message();
+            return false;
+        }
+
+        // An option filter can reject a change without producing a write error.
+        $stored = (array) get_option( 'atbdp_option' );
+        foreach ( $changes as $key => $value ) {
+            if ( ( $stored[ $key ] ?? null ) !== $value ) {
+                $this->step_save_error = __( 'Settings could not be saved. Please try again.', 'directorist' );
+                return false;
+            }
+        }
+        return true;
     }
 
     public function get_next_step_link() {
@@ -1143,6 +1151,9 @@ class Directorist_Setup_Wizard {
         }
         $introduction_class = ! isset( $_GET['step'] ) ? 'directorist-setup-wizard__introduction' : '';
         echo '<div class="directorist-setup-wizard__step ' . esc_attr( $introduction_class ) . '">';
+        if ( '' !== $this->step_save_error ) {
+            echo '<div class="notice notice-error inline" role="alert"><p>' . esc_html( $this->step_save_error ) . '</p></div>';
+        }
         call_user_func( $this->steps[$this->step]['view'] );
         echo '</div>';
     }

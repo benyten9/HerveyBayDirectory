@@ -9,6 +9,7 @@ namespace DoubleScale\Pro\Modules\Integrations\Jotform;
 
 use DoubleScale\Core\Managers\IntegrationsManager;
 use DoubleScale\Modules\Forms\Models\FormModel;
+use DoubleScale\Pro\Modules\Forms\SaasFormAutomationWebhookSync;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -53,7 +54,13 @@ class WebhookService {
 		}
 
 		if ( 'active' !== $form->status ) {
-			self::delete_for_jotform_id( $form->form_id );
+			// The webhook is shared with any active automation on the same Jotform
+			// form: switching the connection off must not take it away from them.
+			if ( class_exists( SaasFormAutomationWebhookSync::class ) ) {
+				SaasFormAutomationWebhookSync::remove_webhook_if_unused( 'jotform', (string) $form->form_id );
+			} else {
+				self::delete_for_jotform_id( $form->form_id );
+			}
 			return true;
 		}
 
@@ -69,18 +76,7 @@ class WebhookService {
 			);
 		}
 
-		// Ensure the token exists before building the URL.
-		self::ensure_integration_secret();
-		$url = $integration->get_webhook_url();
-
-		// Skip if a webhook already points at our URL (Jotform allows duplicates).
-		if ( null !== self::find_webhook_index( $api, $form->form_id, $url ) ) {
-			return true;
-		}
-
-		$result = $api->create_webhook( $form->form_id, $url );
-
-		if ( empty( $result['success'] ) ) {
+		if ( ! self::ensure_webhook( $api, $integration, (string) $form->form_id ) ) {
 			return new \WP_Error(
 				'jotform_webhook_failed',
 				__( 'Could not register the Jotform webhook. Ensure your site URL is publicly reachable.', 'doublescale' ),
@@ -89,6 +85,35 @@ class WebhookService {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Register our webhook on a Jotform form unless one already points at our URL.
+	 *
+	 * Jotform accepts the same URL many times, and every copy delivers the
+	 * submission again, so always look before adding.
+	 *
+	 * @param Api         $api         Jotform API client.
+	 * @param Integration $integration Jotform integration.
+	 * @param string      $jotform_id  External Jotform form ID.
+	 * @return bool True when the webhook exists (already or now).
+	 */
+	public static function ensure_webhook( $api, $integration, $jotform_id ) {
+		if ( ! $api || '' === (string) $jotform_id ) {
+			return false;
+		}
+
+		// Ensure the token exists before building the URL.
+		self::ensure_integration_secret();
+		$url = $integration->get_webhook_url();
+
+		if ( null !== self::find_webhook_index( $api, $jotform_id, $url ) ) {
+			return true;
+		}
+
+		$result = $api->create_webhook( $jotform_id, $url );
+
+		return ! empty( $result['success'] );
 	}
 
 	/**

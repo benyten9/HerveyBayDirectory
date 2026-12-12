@@ -44,6 +44,16 @@ class Api extends IntegrationApi {
 	}
 
 	/**
+	 * Get a single form (id, title, status...).
+	 *
+	 * @param string $form_id Form ID.
+	 * @return array
+	 */
+	public function get_form( $form_id ) {
+		return $this->get( 'form/' . rawurlencode( $form_id ) );
+	}
+
+	/**
 	 * Get a single form's questions (fields).
 	 *
 	 * @param string $form_id Form ID.

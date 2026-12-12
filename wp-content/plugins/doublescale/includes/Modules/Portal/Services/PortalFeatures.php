@@ -102,6 +102,13 @@ final class PortalFeatures {
 	public const SUPPORTS_TASK_THREAD = true;
 
 	/**
+	 * The portal shows any add-on section registered with a `render` callback
+	 * ({@see PortalSections}). An add-on checks this before registering one,
+	 * so an older portal never gets a page it cannot show.
+	 */
+	public const SUPPORTS_RENDERED_SECTIONS = true;
+
+	/**
 	 * The built-in areas, in the order and under the names the client sees them
 	 * in the portal menu: Main (the Dashboard), CRM (Support Tickets, Bookings,
 	 * Projects) and Other (Documents and its tabs, Files, My Profile).

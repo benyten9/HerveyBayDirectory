@@ -19,7 +19,23 @@ if ( ! empty( $data['file_type'] ) ) {
     }
 }
 
-$file_size         = ! empty( $data['file_size'] ) ? $data['file_size'] : '2mb';
+$file_size = ! empty( $data['file_size'] ) ? $data['file_size'] : '2mb';
+if ( ! is_user_logged_in() && directorist_is_guest_submission_enabled() ) {
+    $conditional_logic_attr = $listing_form->get_conditional_logic_attributes( $data );
+    $accept = 'all_types' === $file_types || 'all' === $file_types ? '' : '.' . implode( ',.', array_map( 'trim', explode( ',', $file_types ) ) );
+    $guest_limits = ATBDP_Guest_Listing_Media::field_limits( \Directorist\Fields\Fields::create( $data ), ATBDP_Guest_Listing_Media::request_limits() );
+    ?>
+    <div class="directorist-form-group directorist-custom-field-file-upload"<?php echo $conditional_logic_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the form helper. ?>>
+        <?php $listing_form->field_label_template( $data ); ?>
+        <input type="file" id="<?php echo esc_attr( $post_id ); ?>" data-directorist-guest-file="<?php echo esc_attr( $data['field_key'] ); ?>" accept="<?php echo esc_attr( $accept ); ?>">
+        <small><?php echo esc_html( sprintf( __( 'Maximum file size: %s', 'directorist' ), size_format( $guest_limits['per_file'], 2 ) ) ); ?></small>
+        <?php $listing_form->field_description_template( $data ); ?>
+    </div>
+    <?php
+    do_action( 'directorist_after_file_upload_form_field', $data );
+    return;
+}
+
 $upload_token      = wp_generate_password( 32, false );
 $upload_token_data = [
     'directory' => (int) $data['form']->current_listing_type,

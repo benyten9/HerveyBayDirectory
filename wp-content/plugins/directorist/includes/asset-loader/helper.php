@@ -56,12 +56,14 @@ class Helper {
         if ( $script['type'] == 'css' ) {
             wp_register_style( $handle, $url, $dep, $version );
         } else {
-            // Refresh cached bundles when replacing legacy Places autocomplete.
+            // Refresh cached bundles whose behavior changes within this release.
             $script_version = $version;
             if ( 'directorist-google-map' === $handle ) {
                 $script_version .= '-places-new-20261009';
             } elseif ( 'directorist-search-form' === $handle ) {
                 $script_version .= '-places-new-search-20261112';
+            } elseif ( 'directorist-add-listing' === $handle ) {
+                $script_version .= '-guest-media-batch';
             }
             wp_register_script( $handle, $url, $dep, $script_version, true );
         }

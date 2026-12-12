@@ -76,6 +76,14 @@ class FormSubmissionsTable extends Migration {
 		parent::ensure_columns();
 
 		global $wpdb;
+		// The column sync runs for every module, on or off. On a fresh install
+		// this table may not exist yet, and SHOW INDEX / ALTER TABLE on a missing
+		// table prints database errors during activation.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $this->table_name ) ) !== $this->table_name ) {
+			return;
+		}
+
 		$wanted = array(
 			'form_id'    => 'form_id',
 			'contact_id' => 'contact_id',

@@ -470,20 +470,23 @@ class ATBDP_Upgrade
 
     public function run_v8_migration() {
 
-        //create account page
-        $options = get_option( 'atbdp_option' );
-        $account = wp_insert_post(
-            [
-                'post_title'     => 'Sign In',
-                'post_content'   => '[directorist_signin_signup]',
-                'post_status'    => 'publish',
-                'post_type'      => 'page',
-                'comment_status' => 'closed'
-            ]
-        );
+        $options = (array) get_option( 'atbdp_option', [] );
+        $account_id = absint( $options['signin_signup_page'] ?? 0 );
+        $account = $account_id ? get_post( $account_id ) : null;
+        if ( ! $account instanceof \WP_Post || 'page' !== $account->post_type || 'publish' !== $account->post_status ) {
+            $account_id = wp_insert_post(
+                [
+                    'post_title'     => 'Sign In',
+                    'post_content'   => '[directorist_signin_signup]',
+                    'post_status'    => 'publish',
+                    'post_type'      => 'page',
+                    'comment_status' => 'closed',
+                ]
+            );
+        }
 
-        if ( $account ) {
-            $options['signin_signup_page']      = (int) $account;
+        if ( $account_id ) {
+            $options['signin_signup_page']      = (int) $account_id;
             $options['marker_shape_color']      = '#444752';
             $options['marker_icon_color']       = '#ffffff';
             $options['all_listing_layout']      = 'no_sidebar';
@@ -491,10 +494,12 @@ class ATBDP_Upgrade
 
             update_option( 'atbdp_option', $options );
         }
-        // need to update adons kit for elementor
         $path = WP_PLUGIN_DIR . '/addonskit-for-elementor/addonskit-for-elementor.php';
 
-        if ( did_action( 'elementor/loaded' ) && ! file_exists( $path ) ) {
+        if ( did_action( 'elementor/loaded' )
+            && ! is_plugin_active( 'directorist-elementor/directorist-elementor.php' )
+            && ! file_exists( $path )
+        ) {
 
             directorist_download_plugin( [ 'url' => 'https://downloads.wordpress.org/plugin/addonskit-for-elementor.zip' ] );
 

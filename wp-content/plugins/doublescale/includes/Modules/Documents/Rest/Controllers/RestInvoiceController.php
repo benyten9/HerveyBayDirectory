@@ -699,10 +699,6 @@ class RestInvoiceController extends RestController {
 			return $forbidden;
 		}
 
-		if ( InvoiceStatus::PAID === (string) $invoice->status ) {
-			return new WP_Error( 'invalid_status', __( 'Paid invoices cannot be sent.', 'doublescale' ), array( 'status' => 400 ) );
-		}
-
 		$no_page = $this->require_public_page(
 			'invoice',
 			'no_invoice_page',

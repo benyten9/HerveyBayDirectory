@@ -5898,13 +5898,41 @@ HTML;
 	}
 
 	/**
-	 * Format a bounded cause chain using only fixed diagnostic reasons.
+	 * Check for a confirmed missing plugin API key when a compiled rules include fails.
+	 *
+	 * @return bool Whether registration settings were readable and the key was empty.
+	 */
+	private static function isWafReportingApiKeyAbsent() {
+		global $wpdb;
+		// A nested site's registration cannot establish whether the parent WAF has a key.
+		if (WFWAF_SUBDIRECTORY_INSTALL) {
+			return false;
+		}
+		try {
+			if (!wfConfig::tableExists()) {
+				return false;
+			}
+			// wfConfig::get() returns the same default for a missing row and a failed query.
+			$table = wfDB::networkTable('wfConfig');
+			if ($wpdb->query("SELECT val FROM {$table} WHERE name = 'apiKey'") === false) {
+				return false;
+			}
+			$key = $wpdb->get_var();
+			return empty($key);
+		}
+		catch (Throwable $e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Classify a bounded cause chain and format reportable failures using fixed reasons.
 	 *
 	 * @param Exception|Throwable $throwable Captured failure.
 	 * @param mixed $context Optional internal capture context.
-	 * @return string Safe diagnostic for persistence and transmission.
+	 * @return string|null Safe diagnostic for persistence and transmission, or null for an expected failure.
 	 */
-	private static function formatWafFailure($throwable, $context) {
+	private static function getWafFailureReport($throwable, $context) {
 		$contexts = array(
 			'rule-evaluation' => 'rule-evaluation-failed',
 			'storage' => 'storage-unavailable',
@@ -5929,6 +5957,12 @@ HTML;
 				$reason = 'database-storage-failed';
 			}
 			elseif ($cause instanceof wfWAFBuildRulesException) {
+				if ($context === 'rules') {
+					$code = $cause->getCode();
+					if ($code === 1002 || ($code === 1001 && self::isWafReportingApiKeyAbsent())) {
+						return null;
+					}
+				}
 				$reason = 'rules-load-failed';
 			}
 			elseif ($cause instanceof Error) {
@@ -5956,6 +5990,18 @@ HTML;
 				break;
 			}
 			$cause = $previous;
+		}
+		if ($context === 'rule-evaluation' && ($reason === 'configuration-invalid' || $reason === 'configuration-decode-failed')) {
+			return null;
+		}
+		// Only the WAF configuration opener captures native fopen warnings.
+		if (
+			($context === 'storage' || $context === 'rule-evaluation')
+			&& $cause instanceof wfWAFFileReadWarning
+			&& $operation === 'fopen'
+			&& $reason === 'file-permission-denied'
+		) {
+			return null;
 		}
 		$report = 'WAF failure ' . self::summarizeWafThrowable($cause) . '; context=' . $context . '; reason=' . $reason;
 		if ($cause !== $throwable) {
@@ -5985,11 +6031,12 @@ HTML;
 			if (!($throwable instanceof Throwable || $throwable instanceof Exception)) {
 				return;
 			}
-			$table = wfDB::networkTable('wfWafFailures');
 			$context = isset($wf_waf_failure['context']) ? $wf_waf_failure['context'] : (isset($wf_waf_failure['rule_id']) ? 'rule-evaluation' : 'execution');
-			$data = [
-				'throwable' => self::formatWafFailure($throwable, $context)
-			];
+			$report = self::getWafFailureReport($throwable, $context);
+			if ($report === null) {
+				return;
+			}
+			$data = array('throwable' => $report);
 			if (array_key_exists('rule_id', $wf_waf_failure)) {
 				$ruleId = $wf_waf_failure['rule_id'];
 				if (is_numeric($ruleId) && $ruleId >= 0) {
@@ -6004,7 +6051,7 @@ HTML;
 			if (isset($recent[$fingerprint]) && $recent[$fingerprint] > time() - 300) {
 				return;
 			}
-			if ($wpdb->insert($table, $data) === false) {
+			if ($wpdb->insert(wfDB::networkTable('wfWafFailures'), $data) === false) {
 				throw new RuntimeException('WAF telemetry could not be saved');
 			}
 			$recent[$fingerprint] = time();

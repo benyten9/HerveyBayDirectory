@@ -22,12 +22,12 @@ $avatar_img     = get_avatar( $author_id, 32 );
 
     <header class="directorist-card__header">
 
-        <h3 class="directorist-card__header__title">
+        <h2 class="directorist-card__header__title">
             <?php if ( ! empty( $icon ) ) : ?>
                 <span class="directorist-card__header-icon"><?php directorist_icon( $icon ); ?></span>
             <?php endif; ?>
             <span class="directorist-card__header-text"><?php echo esc_html( $label ); ?></span>
-        </h3>
+        </h2>
 
     </header>
 
@@ -46,7 +46,7 @@ $avatar_img     = get_avatar( $author_id, 32 );
                 </figure>
 
                 <div class="directorist-single-author-name">
-                    <h4><?php echo esc_html( $listing->author_info( 'name' ) ); ?></h4>
+                    <h3><?php echo esc_html( $listing->author_info( 'name' ) ); ?></h3>
                     <span class="directorist-single-author-membership"><?php printf( esc_html__( 'Member since %s ago', 'directorist' ), esc_html( $listing->author_info( 'member_since' ) ) ); ?></span>
                 </div>
 

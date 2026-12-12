@@ -241,6 +241,8 @@ class OrderRepository extends Repository {
         return \Directorist\Order\Mutation::run(
             function () use ( $dto ) {
                 $before = \Directorist\Order\Mutation::locked_row( $this->get_query_builder()->where( 'id', $dto->get_id() ) );
+                // Snapshot the previous order for webhook observers while the row is locked.
+                do_action( 'directorist_order_before_silent_update', $dto );
                 $result = \Directorist\Order\Mutation::check_result( parent::update( $dto ) );
                 $after  = \Directorist\Order\Mutation::locked_row( $this->get_query_builder()->where( 'id', $dto->get_id() ) );
                 if ( $before && $after ) {
@@ -260,14 +262,16 @@ class OrderRepository extends Repository {
             $query->where( 'checkout_quote', $previous );
         }
 
-        if ( $query->update( [
-            'checkout_quote' => $dto->get_checkout_quote(),
-            'amount'         => $dto->get_amount(),
-            'sub_total'      => $dto->get_sub_total(),
-            'currency'       => $dto->get_currency(),
-            'coupon_discount' => $dto->get_coupon_discount(),
-            'tax_rate'        => $dto->get_tax_rate(),
-        ] ) ) {
+        if ( $query->update(
+            [
+                'checkout_quote'  => $dto->get_checkout_quote(),
+                'amount'          => $dto->get_amount(),
+                'sub_total'       => $dto->get_sub_total(),
+                'currency'        => $dto->get_currency(),
+                'coupon_discount' => $dto->get_coupon_discount(),
+                'tax_rate'        => $dto->get_tax_rate(),
+            ]
+        ) ) {
             return true;
         }
 

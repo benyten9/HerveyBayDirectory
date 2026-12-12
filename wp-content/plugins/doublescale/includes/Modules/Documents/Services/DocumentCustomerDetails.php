@@ -172,12 +172,20 @@ final class DocumentCustomerDetails {
 	}
 
 	/**
-	 * Snapshot billing address from contact at send time.
+	 * Fill the billing address from the contact at send time.
+	 *
+	 * Only an empty Bill To is filled: a block the user typed or edited on the
+	 * document is what they want printed, so sending never replaces it (it did,
+	 * and a hand-typed address became the contact's name and email).
 	 *
 	 * @param object $document Invoice or credit note model with contact_id + billing_address.
 	 * @return void
 	 */
 	public static function snapshot_billing_from_contact( $document ): void {
+		if ( '' !== trim( (string) ( $document->billing_address ?? '' ) ) ) {
+			return;
+		}
+
 		$contact = null;
 		if ( isset( $document->contact ) && $document->contact instanceof ContactModel ) {
 			$contact = $document->contact;

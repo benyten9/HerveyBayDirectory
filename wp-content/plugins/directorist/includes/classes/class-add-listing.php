@@ -17,6 +17,8 @@ use Directorist\Helper;
 use Directorist\Fields\Fields;
 use Directorist\Fields\Conditional_Logic;
 
+require_once __DIR__ . '/class-guest-listing-media.php';
+
 if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
 
     /**
@@ -55,11 +57,22 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
             add_action( 'wp_ajax_nopriv_add_listing_action', [ $this, 'atbdp_submit_listing' ] );
 
             add_action( 'wp_ajax_directorist_upload_listing_image', [ __CLASS__, 'upload_listing_image' ] );
-            add_action( 'wp_ajax_nopriv_directorist_upload_listing_image', [ __CLASS__, 'upload_listing_image' ] );
+
+            add_action( 'template_redirect', [ 'ATBDP_Guest_Listing_Media', 'serve' ], 0 );
+            add_action( 'delete_attachment', [ 'ATBDP_Guest_Listing_Media', 'delete_attachment' ] );
+            add_action( 'before_delete_post', [ 'ATBDP_Guest_Listing_Media', 'delete_listing' ], 10, 2 );
+            add_action( 'directorist_cleanup_temporary_uploads', [ 'ATBDP_Guest_Listing_Media', 'cleanup' ] );
+            add_filter( 'wp_get_attachment_url', [ 'ATBDP_Guest_Listing_Media', 'attachment_url' ], 10, 2 );
+            add_filter( 'get_attached_file', [ 'ATBDP_Guest_Listing_Media', 'attached_file' ], 10, 2 );
+            add_filter( 'site_status_tests', [ 'ATBDP_Guest_Listing_Media', 'site_health_tests' ] );
         }
 
         public static function upload_listing_image() {
             try {
+                if ( ! self::current_user_can_upload_media() ) {
+                    throw new Exception( __( 'You are not allowed to upload listing files.', 'directorist' ), 403 );
+                }
+
                 if ( ! directorist_verify_nonce() ) {
                     throw new Exception( __( 'Invalid request.', 'directorist' ), 400 );
                 }
@@ -138,21 +151,79 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
          * @since 5.6.3
          */
         public function atbdp_submit_listing() {
+            $guest_media = null;
             try {
+                $guest_enabled = directorist_is_guest_submission_enabled();
+                $submission_id = isset( $_POST['directorist_guest_submission'] ) && is_string( $_POST['directorist_guest_submission'] ) ? sanitize_text_field( wp_unslash( $_POST['directorist_guest_submission'] ) ) : '';
+                $attempt_key = $guest_enabled && preg_match( '/^[a-f0-9]{32}$/D', $submission_id ) ? 'directorist_guest_submission_' . hash_hmac( 'sha256', $submission_id, wp_salt() ) : '';
+
+                // A completed submission can be retried after its guest cookie has changed.
+                $completed = $attempt_key ? get_transient( $attempt_key ) : false;
+                if ( is_array( $completed ) ) {
+                    return wp_send_json( $completed );
+                }
+
                 if ( ! directorist_verify_nonce() ) {
                     throw new Exception( __( 'Invalid request!', 'directorist' ), 400 );
                 }
 
                 $posted_data = wp_unslash( $_POST );
+                $phase = sanitize_key( $posted_data['directorist_guest_phase'] ?? '' );
+                $ticket = $posted_data['directorist_guest_ticket'] ?? '';
+                $file_count = absint( $posted_data['directorist_guest_media_count'] ?? 0 );
+                $draft = '';
 
-                do_action( 'directorist_ajax_before_request_handling', [ 'params' => $posted_data ] );
+                if ( $phase ) {
+                    if ( ! in_array( $phase, [ 'prepare', 'upload', 'finish' ], true ) || ! $attempt_key
+                        || ! empty( $posted_data['listing_id'] ) || ( is_user_logged_in() && ! self::current_user_can_create() ) ) {
+                        throw new RuntimeException( __( 'This listing does not accept files with the submission.', 'directorist' ), 403 );
+                    }
 
-                /**
-                 * It fires before processing a submitted listing from the front end
-                 *
-                 * @param array $_POST the array containing the submitted listing data.
-                 * */
-                do_action( 'atbdp_before_processing_submitted_listing_frontend', $posted_data );
+                    $upload = $_FILES['directorist_guest_media'] ?? []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- The media handler validates raw uploaded files.
+                    if ( 'upload' !== $phase && $upload ) {
+                        throw new RuntimeException( __( 'Send the listing files in their own upload requests.', 'directorist' ), 400 );
+                    }
+                    $guest_media = new ATBDP_Guest_Listing_Media( $upload, 'upload' === $phase ? 1 : 0 );
+                    $completed = $guest_media->start( $attempt_key, 'prepare' === $phase );
+                    if ( is_array( $completed ) ) {
+                        return wp_send_json( $completed );
+                    }
+
+                    if ( 'upload' === $phase ) {
+                        $index = filter_var( $posted_data['directorist_guest_file_index'] ?? null, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 0 ] ] );
+                        if ( false === $index ) {
+                            throw new RuntimeException( __( 'Invalid listing file.', 'directorist' ), 400 );
+                        }
+                        $guest_media->upload_batch_file( $attempt_key, $ticket, $index );
+                        $guest_media->rollback();
+                        return wp_send_json( [ 'uploaded' => true ] );
+                    }
+
+                    $manifest = $posted_data['directorist_guest_manifest'] ?? '';
+                    unset( $posted_data['directorist_guest_phase'], $posted_data['directorist_guest_manifest'], $posted_data['directorist_guest_ticket'] );
+                    $encoded_draft = wp_json_encode( $posted_data );
+                    if ( false === $encoded_draft ) {
+                        throw new RuntimeException( __( 'Invalid listing submission.', 'directorist' ), 400 );
+                    }
+                    $draft = hash_hmac( 'sha256', $encoded_draft, wp_salt() );
+                    if ( 'prepare' === $phase ) {
+                        $guest_media->describe( $manifest, $file_count );
+                    } else {
+                        $guest_media->finish_batch( $attempt_key, $ticket, $draft, $file_count );
+                    }
+                }
+
+                // Captcha and the other first-submit checks have already run for a claimed batch.
+                if ( 'finish' !== $phase ) {
+                    do_action( 'directorist_ajax_before_request_handling', [ 'params' => $posted_data ] );
+
+                    /**
+                     * It fires before processing a submitted listing from the front end
+                     *
+                     * @param array $_POST the array containing the submitted listing data.
+                     * */
+                    do_action( 'atbdp_before_processing_submitted_listing_frontend', $posted_data );
+                }
 
                 $maybe_directory_id = sanitize_text_field( directorist_get_var( $posted_data['directory_type'], '' ) );
                 $directory          = get_term_by( ( is_numeric( $maybe_directory_id ) ? 'id' : 'slug' ), $maybe_directory_id, ATBDP_DIRECTORY_TYPE );
@@ -172,14 +243,33 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                     throw new Exception( __( 'Not allowed to edit this listing.', 'directorist' ), 200 );
                 }
 
-                if ( ! directorist_is_guest_submission_enabled() && ! self::current_user_can_create() ) {
+                if ( ! $guest_enabled && ! self::current_user_can_create() ) {
                     throw new Exception( __( 'Not allowed to create listing.', 'directorist' ), 200 );
                 }
 
+                $is_guest = ! is_user_logged_in();
+                if ( ! $phase && ( $file_count || isset( $_FILES['directorist_guest_media'] ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw PHP uploads are validated by the guest media handler.
+                    if ( ! $attempt_key || $listing_id || ( ! $is_guest && ! self::current_user_can_create() ) ) {
+                        throw new RuntimeException( __( 'This listing does not accept files with the submission.', 'directorist' ), 403 );
+                    }
+                    $guest_media = new ATBDP_Guest_Listing_Media( $_FILES['directorist_guest_media'] ?? [], $file_count ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Do not alter temporary file paths.
+                    if ( $guest_media->has_files() ) {
+                        $completed = $guest_media->start( $attempt_key );
+                        if ( is_array( $completed ) ) {
+                            return wp_send_json( $completed );
+                        }
+                    } else {
+                        $guest_media = null;
+                    }
+                }
+                $combined_media = $is_guest || $guest_media;
+
                 // Guest submission handle.
-                $nonce_expired       = false;
                 $pending_guest_email = '';
-                if ( directorist_is_guest_submission_enabled() && isset( $posted_data['guest_user_email'] ) && ! self::current_user_can_create() ) {
+                if ( $is_guest && $guest_media && ( ! isset( $posted_data['guest_user_email'] ) || ! is_string( $posted_data['guest_user_email'] ) || ! is_email( $posted_data['guest_user_email'] ) ) ) {
+                    throw new RuntimeException( __( 'Invalid guest email.', 'directorist' ), 200 );
+                }
+                if ( $guest_enabled && isset( $posted_data['guest_user_email'] ) && ! self::current_user_can_create() ) {
                     $guest_email = sanitize_email( $posted_data['guest_user_email'] );
 
                     if ( ! is_email( $guest_email ) ) {
@@ -201,12 +291,7 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                      * @return bool  True to allow guest account creation, false to prevent it.
                      */
                     if ( apply_filters( 'directorist_should_create_guest_user_account', true, $guest_email, $posted_data ) ) {
-                        if ( directorist_is_email_verification_enabled() ) {
-                            $pending_guest_email = $guest_email;
-                        } else {
-                            atbdp_guest_submission( $guest_email );
-                            $nonce_expired = true;
-                        }
+                        $pending_guest_email = $guest_email;
                     }
                 }
 
@@ -252,11 +337,25 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                 );
 
                 $choice_fields = directorist_get_choice_fields( $form_fields );
+                if ( $combined_media ) {
+                    foreach ( $form_fields as $form_field ) {
+                        $field = Fields::create( $form_field );
+                        if ( in_array( $field->type, [ 'file', 'image_upload' ], true ) ) {
+                            unset( $posted_data[ $field->get_key() ], $posted_data[ $field->get_key() . '_old' ] );
+                        }
+                    }
+                }
                 foreach ( $form_fields as $form_field ) {
                     $field = Fields::create( $form_field );
 
                     // Ignore admin only fields when current user do not have that capability.
                     if ( self::is_admin_only_field( $field ) ) {
+                        continue;
+                    }
+
+                    if ( $guest_media && in_array( $field->type, [ 'file', 'image_upload' ], true )
+                        && ! self::should_ignore_conditional_logic_field( $field, $posted_data, $choice_fields )
+                        && $guest_media->validate_field( $field ) ) {
                         continue;
                     }
 
@@ -334,10 +433,12 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                 // }
 
                 if ( $error->has_errors() ) {
+                    if ( $guest_media ) {
+                        $guest_media->rollback();
+                    }
                     return wp_send_json(
                         apply_filters(
                             'atbdp_listing_form_submission_info', [
-                                'nonce_expired' => $nonce_expired,
                                 'error'         => true,
                                 'error_msg'     => implode( '<br>', $error->get_error_messages() ),
                             ]
@@ -345,7 +446,17 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                     );
                 }
 
-                // Validate the listing first so guests can correct errors before registering.
+                if ( $guest_media ) {
+                    if ( 'prepare' === $phase ) {
+                        $ticket = $guest_media->begin_batch( $attempt_key, $draft );
+                        $guest_media->rollback();
+                        return wp_send_json( [ 'batch_ticket' => $ticket ] );
+                    }
+                    $guest_media->stage();
+                }
+
+                // Validate the listing and files before creating the guest account.
+                $requires_verification = $pending_guest_email && directorist_is_email_verification_enabled();
                 if ( $pending_guest_email ) {
                     atbdp_guest_submission( $pending_guest_email );
                 }
@@ -448,13 +559,17 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                      */
                     $listing_data = apply_filters( 'directorist_insert_listing_data', $listing_data, $posted_data, $form_fields );
 
-                    $listing_id = wp_insert_post( $listing_data );
+                    $listing_id = wp_insert_post( $listing_data, true );
 
                     if ( is_wp_error( $listing_id ) ) {
                         throw new Exception( $listing_id->get_error_message() );
                     }
 
                     directorist_set_listing_directory( $listing_id, $directory_id );
+
+                    if ( $guest_media ) {
+                        $guest_media->attach( $listing_id );
+                    }
 
                     do_action( 'atbdp_listing_inserted', $listing_id ); // for sending email notification
 
@@ -490,7 +605,9 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
                 ];
 
                 // handling media files
-                self::upload_images( $listing_id, $posted_data, $form_fields );
+                if ( ! $guest_media ) {
+                    self::upload_images( $listing_id, $posted_data, $form_fields );
+                }
 
                 $permalink = get_permalink( $listing_id );
 
@@ -528,12 +645,21 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
 
                 $data = apply_filters( 'atbdp_listing_form_submission_info', $data );
 
-                if ( $pending_guest_email && empty( $data['error'] ) ) {
+                if ( $requires_verification && empty( $data['error'] ) ) {
                     $data = self::require_guest_verification( $data );
                 }
 
+                if ( $guest_media ) {
+                    if ( empty( $data['error'] ) ) {
+                        $guest_media->commit( $attempt_key, $data );
+                    }
+                    $guest_media->rollback();
+                }
                 wp_send_json( $data );
             } catch ( Exception $e ) {
+                if ( $guest_media ) {
+                    $guest_media->rollback();
+                }
                 return wp_send_json(
                     [
                         'error'     => true,
@@ -587,6 +713,10 @@ if ( ! class_exists( 'ATBDP_Add_Listing' ) ) :
 
         public static function current_user_can_create() {
             return current_user_can( get_post_type_object( ATBDP_POST_TYPE )->cap->edit_posts );
+        }
+
+        public static function current_user_can_upload_media() {
+            return is_user_logged_in() && ( current_user_can( 'upload_files' ) || self::current_user_can_create() );
         }
 
         public static function filter_empty_meta_data( $meta_data ) {

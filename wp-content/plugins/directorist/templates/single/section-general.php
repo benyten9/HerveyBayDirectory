@@ -14,14 +14,14 @@ if ( ! defined( 'ABSPATH' ) ) exit;
     <?php if ( $label || $icon ) : ?>
         <header class="directorist-card__header">
 
-            <h3 class="directorist-card__header__title">
+            <h2 class="directorist-card__header__title">
                 <?php if ( $icon ) : ?>
                     <span class="directorist-card__header-icon"><?php directorist_icon( $icon ); ?></span>
                 <?php endif; ?>
                 <?php if ( $label ) : ?>
                     <span class="directorist-card__header-text"><?php echo esc_html( $label ); ?></span>
                 <?php endif; ?>
-            </h3>
+            </h2>
 
         </header>
     <?php endif; ?>

@@ -4,9 +4,9 @@ Contributors: seopress, rainbowgeek, corsonr, gmulti, juliobox, maigret, mgris, 
 Donate link: https://www.seopress.org/
 Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 10.4
+Stable tag: 10.4.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -315,6 +315,9 @@ By using our contact form (select Misc as subject), or directly from <a href="ht
 11. Schema metabox
 
 == Changelog ==
+= 10.4.1 =
+* FIX Compatibility issues with WordPress 7.2 (schemas, redirections and broken links post types)
+
 = 10.4 <a href="https://www.seopress.org/newsroom/product-news/seopress-10-4/">Read the blog post update</a> =
 NEW Cookie banner: visitors can allow analytics and advertising separately, each Google Consent Mode v2 signal following its own category
 NEW Instant Indexing: history of every submitted URL (manual and automatic, Google and IndexNow), with a History tab and a per-post view in the metabox

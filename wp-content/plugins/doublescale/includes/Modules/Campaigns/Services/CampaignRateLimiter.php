@@ -62,7 +62,7 @@ class CampaignRateLimiter {
 	 * @var array
 	 */
 	private $default_daily_limits = array(
-		'email' => 10000,
+		'email' => 100000,
 	);
 
 	/**

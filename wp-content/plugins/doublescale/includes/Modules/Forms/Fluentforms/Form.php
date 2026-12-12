@@ -108,6 +108,16 @@ class Form extends Abstracts_Form {
 				continue;
 			}
 
+			// A repeater answers with rows of values under its own name: offer it
+			// whole (its columns have no answer of their own).
+			if ( isset( $field->element ) && in_array( $field->element, array( 'repeater_field', 'repeater_container' ), true ) && ! empty( $field->attributes->name ) ) {
+				$result[ $field->attributes->name ] = array(
+					'label' => isset( $field->settings->label ) && '' !== (string) $field->settings->label ? $field->settings->label : $field->attributes->name,
+					'type'  => 'repeater',
+				);
+				continue;
+			}
+
 			if ( isset( $field->fields ) && ! empty( $field->fields ) ) {
 				$result = array_merge( $result, $this->get_fields_recursive( $field->fields ) );
 				continue;
@@ -184,6 +194,10 @@ class Form extends Abstracts_Form {
 	 * @return void
 	 */
 	public function process( $submission_id, $form_data, $form ) {
+		if ( self::is_spam_submission( $submission_id ) ) {
+			return;
+		}
+
 		$data               = $this->get_default_data();
 		$data['form_id']    = $form['id'];
 		$data['entry_id']   = $submission_id;
@@ -214,13 +228,20 @@ class Form extends Abstracts_Form {
 		$result = array();
 
 		foreach ( $fields as $key => $field ) {
-			if ( is_array( $field ) ) {
-				$result = array_merge( $result, $this->prepare_form_fields_recursive( $field ) );
-				continue;
+			if ( is_object( $field ) ) {
+				$field = (array) $field;
 			}
 
-			if ( is_object( $field ) ) {
-				$result = array_merge( $result, $this->prepare_form_fields_recursive( (array) $field ) );
+			if ( is_array( $field ) ) {
+				// Checkboxes, multi-selects and file lists answer with a list of
+				// values, repeaters with a list of rows: keep them under the field's
+				// own name as readable text. Named parts (name, address) are
+				// answers of their own, so they are spread out as before.
+				if ( self::is_list( $field ) ) {
+					$result[ $key ] = self::list_to_text( $field );
+					continue;
+				}
+				$result = array_merge( $result, $this->prepare_form_fields_recursive( $field ) );
 				continue;
 			}
 
@@ -228,5 +249,81 @@ class Form extends Abstracts_Form {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether an answer is a plain list (0, 1, 2... keys), not named parts.
+	 *
+	 * @param array $value Answer.
+	 * @return bool
+	 */
+	private static function is_list( array $value ) {
+		return array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 );
+	}
+
+	/**
+	 * A list answer as text: "a, b" for values, "a, b; c, d" for repeater rows.
+	 *
+	 * @param array $values List answer.
+	 * @return string
+	 */
+	private static function list_to_text( array $values ) {
+		$parts    = array();
+		$has_rows = false;
+
+		foreach ( $values as $value ) {
+			if ( is_object( $value ) ) {
+				$value = (array) $value;
+			}
+			if ( is_array( $value ) ) {
+				$has_rows = true;
+				$value    = implode( ', ', array_filter( array_map( array( __CLASS__, 'scalar_text' ), $value ), 'strlen' ) );
+			} else {
+				$value = self::scalar_text( $value );
+			}
+			if ( '' !== $value ) {
+				$parts[] = $value;
+			}
+		}
+
+		return implode( $has_rows ? '; ' : ', ', $parts );
+	}
+
+	/**
+	 * One value as trimmed text (nested values joined with spaces).
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	private static function scalar_text( $value ) {
+		if ( is_object( $value ) ) {
+			$value = (array) $value;
+		}
+		if ( is_array( $value ) ) {
+			return trim( implode( ' ', array_filter( array_map( array( __CLASS__, 'scalar_text' ), $value ), 'strlen' ) ) );
+		}
+		return is_scalar( $value ) ? trim( (string) $value ) : '';
+	}
+
+	/**
+	 * Whether Fluent Forms stored the submission as spam (Akismet, CleanTalk,
+	 * reCAPTCHA... with "mark as spam"): it must not reach the CRM or start a
+	 * "form submitted" automation.
+	 *
+	 * @param int $submission_id Fluent Forms submission ID.
+	 * @return bool
+	 */
+	public static function is_spam_submission( $submission_id ) {
+		if ( empty( $submission_id ) || ! function_exists( 'wpFluent' ) ) {
+			return false;
+		}
+
+		try {
+			$row = wpFluent()->table( 'fluentform_submissions' )->find( $submission_id );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return is_object( $row ) && isset( $row->status ) && 'spam' === (string) $row->status;
 	}
 }

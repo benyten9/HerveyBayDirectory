@@ -82,6 +82,13 @@ final class ArticlePageHandler {
 			return;
 		}
 
+		// Kept from this reader by another plugin (a membership): the page is
+		// left to it, with no help center frame or description that would
+		// tell what the article holds.
+		if ( ! current_user_can( 'edit_post', (int) $post->ID ) && in_array( (int) $article->id, KbPublicArticles::hidden_article_ids(), true ) ) {
+			return;
+		}
+
 		$this->article = $article;
 	}
 

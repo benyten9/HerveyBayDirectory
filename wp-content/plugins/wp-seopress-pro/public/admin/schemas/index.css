@@ -529,20 +529,24 @@ body:not(.admin-bar) .seopress-dataviews-page-header {
 
 /* ── Bulk action: Delete (destructive) ── */
 /*
- * @wordpress/dataviews does not yet forward `isDestructive` to the bulk
- * action toolbar, so we re-color the buttons that have a visible label
- * (the Cancel icon-only button has aria-label="Cancel" — we exclude it).
+ * @wordpress/dataviews renders every bulk action with a neutral tone and
+ * ignores `isDestructive`, so the buttons of the bulk actions bar are
+ * re-colored here. Delete is the only bulk action on these screens; the
+ * close button of the bar sits outside `__actions`. The `@wordpress/ui`
+ * button draws its outline with `border-color`. On narrow screens DataViews
+ * puts an "Actions" menu trigger (`aria-haspopup`) in the same container
+ * instead; it stays neutral, like the Delete entry of its popup.
  */
-.seopress-schemas-dataview-wrapper .dataviews-bulk-actions-footer__action-buttons > .components-button:not([aria-label]) {
+.seopress-schemas-dataview-wrapper .dataviews-bulk-actions__actions > button:not([aria-haspopup]) {
 	color: var(--colorAlert, #eb0f00);
-	box-shadow: inset 0 0 0 1px var(--colorAlert, #eb0f00);
+	border-color: var(--colorAlert, #eb0f00);
 }
 
-.seopress-schemas-dataview-wrapper .dataviews-bulk-actions-footer__action-buttons > .components-button:not([aria-label]):hover:not(:disabled),
-.seopress-schemas-dataview-wrapper .dataviews-bulk-actions-footer__action-buttons > .components-button:not([aria-label]):focus:not(:disabled) {
+.seopress-schemas-dataview-wrapper .dataviews-bulk-actions__actions > button:not([aria-haspopup]):hover:not([aria-disabled="true"]),
+.seopress-schemas-dataview-wrapper .dataviews-bulk-actions__actions > button:not([aria-haspopup]):focus-visible:not([aria-disabled="true"]) {
 	background: var(--colorAlert, #eb0f00);
+	border-color: var(--colorAlert, #eb0f00);
 	color: #fff;
-	box-shadow: inset 0 0 0 1px var(--colorAlert, #eb0f00);
 }
 
 /* ── Schema Editor ── */

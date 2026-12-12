@@ -6,9 +6,11 @@
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
+
+$heading = 'related' === $listings->type ? 'h3' : 'h2';
 ?>
 
-<h2 class="directorist-listing-title"><?php echo wp_kses_post( $listings->loop_get_title() );?></h2>
+<<?php echo tag_escape( $heading ); ?> class="directorist-listing-title"><?php echo wp_kses_post( $listings->loop_get_title() ); ?></<?php echo tag_escape( $heading ); ?>>
 
 <?php if ( ! empty( $data['show_tagline'] ) && ! empty( $listings->loop_get_tagline() ) ) { ?>
     

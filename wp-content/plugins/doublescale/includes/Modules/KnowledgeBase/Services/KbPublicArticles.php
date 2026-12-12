@@ -5,6 +5,10 @@
  * ability all go through here, so the "published + allowed visibility" rule
  * lives in one place.
  *
+ * Another plugin may also keep some articles from a reader (a membership
+ * locking the article's page): {@see hidden_article_ids()}. Those leave every
+ * list, search, count and route here, and the help assistant's answers.
+ *
  * An article links to its own page ({@see ArticlePages}), under the help
  * center page's address: `/help-center/<slug>/`. A category links to the help
  * center page (`[doublescale_help_center]`, created on its own by
@@ -46,6 +50,18 @@ final class KbPublicArticles {
 	public const CATEGORY_VAR = 'ds_kb_category';
 
 	/**
+	 * Filter: the article pages (post ids) the current reader may not read.
+	 */
+	public const HIDDEN_FILTER = 'doublescale_kb_hidden_post_ids';
+
+	/**
+	 * Hidden article ids per reader, this request.
+	 *
+	 * @var array<int, int[]>
+	 */
+	private static $hidden = array();
+
+	/**
 	 * Published articles in the given visibilities.
 	 *
 	 * @param string[] $visibilities Allowed visibilities ({@see KbAudience::current()}).
@@ -59,9 +75,58 @@ final class KbPublicArticles {
 			)
 		);
 
-		return KbArticleModel::query()
+		$query = KbArticleModel::query()
 			->where( 'status', KbArticleModel::STATUS_PUBLISHED )
 			->whereIn( 'visibility', array() !== $allowed ? $allowed : array( KbArticleModel::VISIBILITY_PUBLIC ) );
+
+		$hidden = self::hidden_article_ids();
+		if ( array() !== $hidden ) {
+			$query->whereNotIn( 'id', $hidden );
+		}
+
+		return $query;
+	}
+
+	/**
+	 * Articles the current reader may not read, whatever their visibility:
+	 * whose page another plugin keeps from them.
+	 *
+	 * @return int[]
+	 */
+	public static function hidden_article_ids(): array {
+		$reader = get_current_user_id();
+		if ( isset( self::$hidden[ $reader ] ) ) {
+			return self::$hidden[ $reader ];
+		}
+
+		/**
+		 * The help article pages the current reader may not read.
+		 *
+		 * @param int[] $post_ids Post ids of `ds_kb_article` pages.
+		 */
+		$post_ids = array_values( array_filter( array_map( 'intval', (array) apply_filters( self::HIDDEN_FILTER, array() ) ) ) );
+
+		$ids = array();
+		if ( array() !== $post_ids ) {
+			try {
+				$ids = array_map( 'intval', KbArticleModel::query()->whereIn( 'post_id', $post_ids )->pluck( 'id' )->all() );
+			} catch ( \Throwable $e ) {
+				$ids = array();
+			}
+		}
+
+		self::$hidden[ $reader ] = $ids;
+
+		return $ids;
+	}
+
+	/**
+	 * Forget what was hidden this request (a rule or a membership changed).
+	 *
+	 * @return void
+	 */
+	public static function flush_hidden(): void {
+		self::$hidden = array();
 	}
 
 	/**

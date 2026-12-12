@@ -22,6 +22,7 @@ use DoubleScale\Core\Settings\PhoneAsWhatsappSetting;
 use DoubleScale\Core\Utils\Utils;
 use DoubleScale\Core\Validators\PhoneValidator;
 use DoubleScale\Modules\Contacts\Models\ContactModel;
+use DoubleScale\Modules\Contacts\Services\ContactIdentityMatcher;
 use DoubleScale\Modules\Contacts\Services\ContactOwnershipGuard;
 use DoubleScale\Modules\Contacts\Services\LeadRouter;
 use DoubleScale\Modules\Contacts\Models\ListModel;
@@ -146,6 +147,21 @@ abstract class Importer {
 	protected $status;
 
 	/**
+	 * SMS status for new contacts when no SMS status column is mapped.
+	 *
+	 * Defaults to "unsubscribed": an import never grants SMS consent unless the
+	 * file says so or the user picks "Subscribed" in the import screen.
+	 *
+	 * @var string
+	 */
+	protected $sms_status = 'unsubscribed';
+
+	/**
+	 * SMS statuses an import may set.
+	 */
+	const SMS_STATUSES = array( 'subscribed', 'unsubscribed', 'blocked' );
+
+	/**
 	 * Send double opt-in email
 	 *
 	 * @var bool
@@ -194,6 +210,7 @@ abstract class Importer {
 		$this->assign_owner_id       = (int) ( $args['assign_owner_id'] ?? 0 );
 		$this->status                = $args['status'] ?? 'unverified';
 		$this->send_double_optin     = $args['send_double_optin'] ?? false;
+		$this->sms_status            = in_array( $args['sms_status'] ?? '', self::SMS_STATUSES, true ) ? $args['sms_status'] : 'unsubscribed';
 		$this->lists_mapping         = $args['lists_mapping'] ?? array();
 		$this->tags_mapping          = $args['tags_mapping'] ?? array();
 		$this->custom_fields_mapping = $args['custom_fields_mapping'] ?? array();
@@ -315,7 +332,9 @@ abstract class Importer {
 			$tags  = is_object( $subscriber ) ? $subscriber->tags ?? array() : $subscriber['tags'] ?? array();
 			$tags  = $tags ? explode( ',', $tags ) : array();
 
-			$contact  = ContactModel::find_by_identifiers(
+			// Email decides alone; phone / WhatsApp only match rows without an email
+			// (a known phone with a new email is another person sharing the number).
+			$match    = ContactIdentityMatcher::find_match(
 				array(
 					'email'          => $email,
 					'phone'          => $phone,
@@ -323,6 +342,7 @@ abstract class Importer {
 					'country'        => $country,
 				)
 			);
+			$contact  = $match ? $match['contact'] : null;
 			$existing = $contact ? true : false;
 
 			// An agent cannot take over a contact someone else owns: the row is
@@ -359,11 +379,12 @@ abstract class Importer {
 
 			if ( ( $this->update_existing && $existing ) || ! $existing ) {
 				$custom_field_values = array();
+				$attributes          = array();
 
 				foreach ( $mapping as $key => $value ) {
 					if ( 'status' === $key ) {
-						$status                = $this->subscriber_value( $subscriber, 'status' );
-						$contact->email_status = isset( $value[ $status ] ) ? $value[ $status ] : 'unverified';
+						$status                     = $this->subscriber_value( $subscriber, 'status' );
+						$attributes['email_status'] = isset( $value[ $status ] ) ? $value[ $status ] : 'unverified';
 						continue;
 					}
 
@@ -372,17 +393,57 @@ abstract class Importer {
 					if ( is_numeric( $key ) ) {
 						$custom_field_values[ (int) $key ] = $raw_value;
 					} else {
-						$contact->$key = $raw_value;
+						$attributes[ $key ] = $raw_value;
 					}
 				}
 
 				if ( ! empty( $this->status ) && ! isset( $mapping['status'] ) ) {
-					$contact->email_status = $this->status;
+					$attributes['email_status'] = $this->status;
 				}
 
+				// A mapped SMS status column wins when it holds a known value; otherwise new
+				// contacts get the import's SMS status (not subscribed unless chosen).
+				if ( array_key_exists( 'sms_status', $attributes ) ) {
+					$sms = is_string( $attributes['sms_status'] ) ? strtolower( trim( $attributes['sms_status'] ) ) : '';
+					if ( in_array( $sms, self::SMS_STATUSES, true ) ) {
+						$attributes['sms_status'] = $sms;
+					} else {
+						unset( $attributes['sms_status'] );
+					}
+				}
+				if ( ! $existing && ! array_key_exists( 'sms_status', $attributes ) ) {
+					$attributes['sms_status'] = $this->sms_status;
+				}
+
+				$held_numbers = array();
+				if ( $existing ) {
+					// "Update existing" fills blanks in email / phone / WhatsApp (never replaces
+					// them) and never re-subscribes an unsubscribed, bounced or blocked contact.
+					$attributes = ContactIdentityMatcher::safe_update_attributes( $contact, $attributes );
+				} else {
+					// A number another contact holds stays theirs; the new contact gets a note.
+					$held_numbers = ContactIdentityMatcher::numbers_held_by_others( $attributes );
+					foreach ( array_keys( $held_numbers ) as $field ) {
+						unset( $attributes[ $field ] );
+					}
+				}
+
+				foreach ( $attributes as $key => $value ) {
+					$contact->$key = $value;
+				}
+
+				$whatsapp_before = $contact->whatsapp_phone;
 				$this->maybe_copy_phone_to_whatsapp( $contact );
+				if ( $contact->whatsapp_phone !== $whatsapp_before && ! empty( $contact->whatsapp_phone )
+					&& ContactModel::find_identifier_conflict( array( 'whatsapp_phone' => $contact->whatsapp_phone ), $existing ? (int) $contact->id : null ) ) {
+					$contact->whatsapp_phone = $whatsapp_before;
+				}
 
 				$contact->save();
+
+				if ( ! empty( $held_numbers ) ) {
+					ContactIdentityMatcher::note_held_numbers( $contact, $held_numbers, __( 'Contact import', 'doublescale' ) );
+				}
 
 				if ( ! empty( $custom_field_values ) && class_exists( 'DoubleScale\Pro\Modules\CustomFields\Models\CustomFieldModel' ) ) {
 					foreach ( $custom_field_values as $custom_field_id => $cf_value ) {

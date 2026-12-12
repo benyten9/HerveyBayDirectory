@@ -1,17 +1,19 @@
 <?php
 namespace Directorist;
+
+use Directorist\Modules\Webhook\Settings\Settings;
+
 class Listings_Exporter {
+
+    private const EXPORT_OPTION = 'directorist_export_attachent_id';
+
+    private const EXPORT_EXPIRY_META = '_directorist_listing_export_expires';
 
     // get_prepared_listings_export_file
     public static function get_prepared_listings_export_file() {
-        $filename      = "listings-export-data";
-        $file_name     = "{$filename}.csv";
+        $filename      = 'listings-export-data';
+        $file_name     = $filename . '-' . wp_generate_uuid4() . '.csv';
         $file_contents = self::get_listings_data_as_csv_content();
-
-        $old_file_id = get_directorist_option( 'directorist_export_attachent_id', '', true );
-        if ( ! empty( $old_file_id ) ) {
-            wp_delete_attachment( $old_file_id, true );
-        }
 
         $upload_dir = wp_upload_dir();
 
@@ -21,7 +23,10 @@ class Listings_Exporter {
             $file = $upload_dir['basedir'] . '/' . $file_name;
         }
 
-        file_put_contents( $file, $file_contents );
+        $failure = [ 'success' => false, 'message' => __( 'The listings export could not be saved. Please try again.', 'directorist' ) ];
+        if ( false === file_put_contents( $file, $file_contents ) ) {
+            return $failure;
+        }
 
         $wp_filetype = wp_check_filetype( $file_name, null );
         $attachment  = [
@@ -31,12 +36,72 @@ class Listings_Exporter {
             'post_status'    => 'inherit'
         ];
 
-        $attach_id  = wp_insert_attachment( $attachment, $file );
+        $attach_id = wp_insert_attachment( $attachment, $file, 0, true );
+        if ( is_wp_error( $attach_id ) || ! $attach_id ) {
+            wp_delete_file( $file );
+            return $failure;
+        }
         $attach_url = wp_get_attachment_url( $attach_id );
+        if ( ! $attach_url ) {
+            wp_delete_attachment( $attach_id, true );
+            return $failure;
+        }
 
-        update_directorist_option( 'directorist_export_attachent_id', $attach_id );
+        $old_file_id = 0;
+        $recorded    = false;
+        // Observe this write even if another export replaces it before the response returns.
+        $record_save = static function ( $old, $new ) use ( $attach_id, &$old_file_id, &$recorded ): void {
+            if ( (int) ( $new[self::EXPORT_OPTION] ?? 0 ) === $attach_id ) {
+                $old_file_id = (int) ( $old[self::EXPORT_OPTION] ?? 0 );
+                $recorded    = true;
+            }
+        };
+        add_action( 'update_option_atbdp_option', $record_save, 0, 2 );
+        add_action( 'add_option_atbdp_option', $record_save, 0, 2 );
+        try {
+            $saved = Settings::save_options(
+                static function ( array $options ) use ( $attach_id ): array {
+                    $options[self::EXPORT_OPTION] = $attach_id;
+                    return $options;
+                }
+            );
+        } finally {
+            remove_action( 'update_option_atbdp_option', $record_save, 0 );
+            remove_action( 'add_option_atbdp_option', $record_save, 0 );
+        }
+        if ( is_wp_error( $saved ) || ! $recorded ) {
+            wp_delete_attachment( $attach_id, true );
+            return $failure;
+        }
+        if ( $old_file_id && $old_file_id !== $attach_id && 'attachment' === get_post_type( $old_file_id ) ) {
+            update_post_meta( $old_file_id, self::EXPORT_EXPIRY_META, time() + HOUR_IN_SECONDS );
+        }
 
-        return [ 'success' => true, 'file_url' => $attach_url];
+        return [ 'success' => true, 'file_url' => $attach_url ];
+    }
+
+    public static function cleanup_expired_exports(): void {
+        $expired = get_posts(
+            [
+                'post_type'      => 'attachment',
+                'post_status'    => 'inherit',
+                'title'          => 'listings-export-data',
+                'fields'         => 'ids',
+                'posts_per_page' => 100,
+                'post__not_in'   => [ (int) get_directorist_option( self::EXPORT_OPTION ) ],
+                'meta_query'     => [
+                    [
+                        'key'     => self::EXPORT_EXPIRY_META,
+                        'value'   => time(),
+                        'compare' => '<=',
+                        'type'    => 'NUMERIC',
+                    ],
+                ],
+            ]
+        );
+        foreach ( $expired as $attachment_id ) {
+            wp_delete_attachment( $attachment_id, true );
+        }
     }
 
     // get_listings_data_as_csv_content

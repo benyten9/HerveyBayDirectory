@@ -3,12 +3,12 @@
 *  Plugin Name: Download Plugin
 *  Plugin URI: http://metagauss.com
 *  Description: Download any plugin from your WordPress admin panel's Plugins page by just one click! Now, download themes, users, blog posts, pages, custom posts, comments, attachments and much more.
-*  Version: 2.4.7
+*  Version: 2.4.8
 *  Author: Download Plugin
 *  Author URI: https://profiles.wordpress.org/downloadplugin/
 *  Text Domain: download-plugin
 *  Requires at least: 4.8
-*  Tested up to: 7.1
+*  Tested up to: 7.2
 *  Requires PHP: 5.6
 */
 
@@ -19,7 +19,7 @@ if ( !defined( 'ABSPATH' ) ) {
 if( !is_admin() ) return;
 
 // plugin version
-define('DPWAP_VERSION', '2.4.7');
+define('DPWAP_VERSION', '2.4.8');
 // directory separator
 if ( !defined( 'DS' ) ) define( 'DS', DIRECTORY_SEPARATOR );
 // plugin file name
@@ -472,22 +472,39 @@ function dpwap_register_user_bulk_action($bulk_actions) {
 }
 add_filter('bulk_actions-users', 'dpwap_register_user_bulk_action');
 
-// Handle the bulk action for users
-function dpwap_handle_user_bulk_action($redirect_to, $doaction, $user_ids) {
-	if ( 'export_users_to_csv' === $doaction ) {
-		if ( ! dpwap_user_can_export() ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
-		}
-		check_admin_referer( 'bulk-users' );
-		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $user_ids ) ) ) );
-		if ( empty( $ids ) ) {
-			return $redirect_to;
-		}
-		dpwap_export_users( $ids );
-    }
-    return $redirect_to;
+/**
+ * Handle the users bulk Download action.
+ *
+ * Runs on load-users.php, before core's users.php strips _wpnonce in its
+ * redirect (the Users list form is a GET form that always sends
+ * _wp_http_referer), so the nonce can still be verified here.
+ */
+function dpwap_maybe_export_users_bulk() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Nonce is verified below with check_admin_referer() once the action is known to be ours.
+	$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+	if ( '' === $action || '-1' === $action ) {
+		$action = isset( $_REQUEST['action2'] ) ? sanitize_key( wp_unslash( $_REQUEST['action2'] ) ) : '';
+	}
+	if ( 'export_users_to_csv' !== $action || ! empty( $_REQUEST['filter_action'] ) ) {
+		return;
+	}
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+	if ( ! dpwap_user_can_export() ) {
+		wp_die( esc_html__( 'You do not have permission to perform this action.', 'download-plugin' ), '', array( 'response' => 403 ) );
+	}
+	check_admin_referer( 'bulk-users' );
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified above; ids are cast with absint().
+	$raw_ids = isset( $_REQUEST['users'] ) ? (array) wp_unslash( $_REQUEST['users'] ) : array();
+	$ids     = array_values( array_unique( array_filter( array_map( 'absint', $raw_ids ) ) ) );
+	if ( empty( $ids ) ) {
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'users.php' ) );
+		exit;
+	}
+	dpwap_export_users( $ids );
 }
-add_filter('handle_bulk_actions-users', 'dpwap_handle_user_bulk_action', 10, 3);
+add_action( 'load-users.php', 'dpwap_maybe_export_users_bulk' );
 
 function dpwap_export_users($user_ids) {
 	if ( ! dpwap_user_can_export() ) {

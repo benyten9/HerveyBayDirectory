@@ -13,6 +13,7 @@ use DoubleScale\Core\Settings\PhoneAsWhatsappSetting;
 use DoubleScale\Modules\Automations\Models\AutomationContactModel;
 use DoubleScale\Modules\Automations\Models\AutomationModel;
 use DoubleScale\Modules\Contacts\Models\ContactModel;
+use DoubleScale\Modules\Contacts\Services\ContactIdentityMatcher;
 use DoubleScale\Modules\Contacts\Services\LeadRouter;
 use DoubleScale\Core\Validators\PhoneValidator;
 
@@ -135,20 +136,34 @@ final class ContactEnrollment {
 	public function maybe_create_contact(): ContactModel {
 		$lookup     = ContactModel::normalize_contact_data( $this->args );
 		$contact    = $this->find_contact( $lookup );
-		$attributes = $this->without_numbers_held_by_others(
-			$this->prepare_contact_attributes( $contact ),
-			$contact
-		);
+		$attributes = $this->prepare_contact_attributes( $contact );
 
 		if ( ! $contact ) {
+			$held = ContactIdentityMatcher::numbers_held_by_others( $attributes );
+			foreach ( array_keys( $held ) as $field ) {
+				unset( $attributes[ $field ] );
+			}
+
 			$contact = self::creating_for(
 				$this->automation,
 				static function () use ( $attributes ) {
 					return ContactModel::create( $attributes );
 				}
 			);
+
+			ContactIdentityMatcher::note_held_numbers(
+				$contact,
+				$held,
+				/* translators: %s: automation name */
+				sprintf( __( 'Automation: %s', 'doublescale' ), (string) $this->automation->name )
+			);
 		} else {
-			$contact->update( $attributes );
+			// Fill blanks only: identifiers are never replaced (or taken from someone
+			// else) and a status never re-subscribes an unsubscribed contact.
+			$attributes = ContactIdentityMatcher::safe_update_attributes( $contact, $attributes );
+			if ( ! empty( $attributes ) ) {
+				$contact->update( $attributes );
+			}
 		}
 
 		return $contact;
@@ -218,55 +233,20 @@ final class ContactEnrollment {
 	/**
 	 * The existing contact these trigger args belong to.
 	 *
-	 * An email names one person. A phone or WhatsApp match only joins the args
-	 * to a contact that has no email of its own; one with a different email is
-	 * someone else sharing the number (a household, a company line), and taking
-	 * it over would overwrite their email and name with the buyer's.
+	 * An email names one person and decides alone. A phone or WhatsApp number
+	 * only matches when the args carry no email: with an email that no contact
+	 * has, the person is new, even if a phone-only contact shares the number (a
+	 * household, a company line). The new contact is then created without the
+	 * number, with a note ({@see ContactIdentityMatcher}).
 	 *
 	 * @param array<string, mixed> $lookup Normalized trigger args.
 	 *
 	 * @return ContactModel|null
 	 */
 	private function find_contact( array $lookup ) {
-		$match = ContactModel::find_identifier_conflict( $lookup );
-		if ( ! $match ) {
-			return null;
-		}
+		$match = ContactIdentityMatcher::find_match( $lookup );
 
-		$has_email = null !== ( $lookup['email'] ?? null );
-		if ( $has_email && 'email' !== $match['field'] && '' !== trim( (string) $match['contact']->email ) ) {
-			return null;
-		}
-
-		return $match['contact'];
-	}
-
-	/**
-	 * Drop a phone or WhatsApp number that another contact already holds.
-	 *
-	 * Both columns are unique, so saving it would throw and the contact would
-	 * never enter the automation. The run matters more than the number, which
-	 * stays with the contact who has it.
-	 *
-	 * @param array<string, mixed> $attributes Contact attributes about to be saved.
-	 * @param ContactModel|null    $contact    Contact being updated, null when creating.
-	 *
-	 * @return array<string, mixed>
-	 */
-	private function without_numbers_held_by_others( array $attributes, $contact ): array {
-		$exclude_id = $contact ? (int) $contact->id : null;
-
-		foreach ( array( 'phone', 'whatsapp_phone' ) as $field ) {
-			if ( empty( $attributes[ $field ] ) ) {
-				continue;
-			}
-
-			if ( ContactModel::find_identifier_conflict( array( $field => $attributes[ $field ] ), $exclude_id ) ) {
-				unset( $attributes[ $field ] );
-			}
-		}
-
-		return $attributes;
+		return $match ? $match['contact'] : null;
 	}
 
 	/**
