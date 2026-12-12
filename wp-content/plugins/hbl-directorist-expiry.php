@@ -8,7 +8,7 @@
  *               the pricing plan is swapped, and the premium-only fields
  *               (website URL, contact email, extra gallery images) are stripped.
  *               A QuillCRM automation trigger stub is included for wiring up later.
- * Version:      1.1.10
+ * Version:      1.1.11
  * Requires PHP: 7.4
  * Author:       HBL
  * License:      GPL-2.0+
@@ -93,7 +93,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-define( 'HBL_EXPIRY_VERSION', '1.1.10' );
+define( 'HBL_EXPIRY_VERSION', '1.1.11' );
 
 /**
  * Post-meta key that stores the Unix timestamp when a Silver/Gold listing
@@ -135,6 +135,10 @@ function hbl_expiry_boot(): void {
 	if ( ! defined( 'ATBDP_POST_TYPE' ) ) {
 		return;
 	}
+
+	// Never let Directorist's expiry cleanup delete or trash any listing.
+	add_filter( 'pre_delete_post', 'hbl_expiry_block_auto_delete', 10, 3 );
+	add_filter( 'pre_trash_post', 'hbl_expiry_block_auto_delete', 10, 2 );
 
 	// ① Intercept Directorist's expiry action for Silver/Gold listings.
 	add_action( 'atbdp_listing_expired', 'hbl_expiry_on_listing_expired', 10, 1 );
@@ -330,11 +334,13 @@ function hbl_expiry_on_listing_expired( int $listing_id ): void {
 
 	if ( ! $plan_id ) {
 		hbl_expiry_log( sprintf( 'Listing %d ("%s") has no _fm_plans meta — skipping HBL management.', $listing_id, $listing_title ) );
+		hbl_expiry_keep_published( $listing_id );
 		return;
 	}
 
 	if ( ! hbl_expiry_is_premium_plan( $plan_id ) ) {
-		hbl_expiry_log( sprintf( 'Listing %d ("%s") is plan %d (not Silver/Gold) — leaving Directorist to handle it.', $listing_id, $listing_title, $plan_id ) );
+		hbl_expiry_log( sprintf( 'Listing %d ("%s") is plan %d (not Silver/Gold) — keeping it published (never deleted).', $listing_id, $listing_title, $plan_id ) );
+		hbl_expiry_keep_published( $listing_id );
 		return;
 	}
 
@@ -372,6 +378,35 @@ function hbl_expiry_on_listing_expired( int $listing_id ): void {
 	hbl_expiry_log( sprintf( 'Listing %d ("%s") restored to publish. Grace period starts now.', $listing_id, $listing_title ) );
 
 	do_action( 'hbl_premium_listing_kept_visible', $listing_id, $plan_id );
+}
+
+
+/**
+ * Safety net: blocks Directorist's automatic expiry cleanup from deleting or
+ * trashing any listing. Listings are never removed automatically.
+ */
+function hbl_expiry_block_auto_delete( $pre, $post = null ) {
+	if ( $post && class_exists( 'ATBDP_Cron' ) && ATBDP_Cron::is_deleting_expired_listing( (int) $post->ID ) ) {
+		return false;
+	}
+	return $pre;
+}
+
+/**
+ * Keeps a non-premium (Bronze or plan-less) listing published and never expiring.
+ * Nothing is stripped; no CRM tag is fired.
+ */
+function hbl_expiry_keep_published( int $listing_id ): void {
+	update_post_meta( $listing_id, '_never_expire', 1 );
+	delete_post_meta( $listing_id, '_expiry_date' );
+	delete_post_meta( $listing_id, '_deletion_date' );
+	delete_post_meta( $listing_id, '_renewal_reminder_sent' );
+	if ( 'publish' !== get_post_status( $listing_id ) ) {
+		remove_action( 'atbdp_listing_expired', 'hbl_expiry_on_listing_expired', 10 );
+		wp_update_post( [ 'ID' => $listing_id, 'post_status' => 'publish' ] );
+		add_action( 'atbdp_listing_expired', 'hbl_expiry_on_listing_expired', 10, 1 );
+	}
+	hbl_expiry_log( sprintf( 'Listing %d kept published and never expiring (non-premium).', $listing_id ) );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
