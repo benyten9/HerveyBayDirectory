@@ -8,7 +8,7 @@
  *               the pricing plan is swapped, and the premium-only fields
  *               (website URL, contact email, extra gallery images) are stripped.
  *               A QuillCRM automation trigger stub is included for wiring up later.
- * Version:      1.1.11
+ * Version:      1.1.12
  * Requires PHP: 7.4
  * Author:       HBL
  * License:      GPL-2.0+
@@ -93,7 +93,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-define( 'HBL_EXPIRY_VERSION', '1.1.11' );
+define( 'HBL_EXPIRY_VERSION', '1.1.12' );
 
 /**
  * Post-meta key that stores the Unix timestamp when a Silver/Gold listing
@@ -407,6 +407,24 @@ function hbl_expiry_keep_published( int $listing_id ): void {
 		add_action( 'atbdp_listing_expired', 'hbl_expiry_on_listing_expired', 10, 1 );
 	}
 	hbl_expiry_log( sprintf( 'Listing %d kept published and never expiring (non-premium).', $listing_id ) );
+}
+
+
+// Do not send the 'Listing to expire' renewal notice to Complimentary or Beta members
+// (they do not renew automatically). Tag ids: 23 = Silver: Beta, 24 = Silver: Complimentary.
+add_filter( 'directorist_notify_owner_listing_to_expire', 'hbl_expiry_skip_notice_for_free_members', 10, 2 );
+function hbl_expiry_skip_notice_for_free_members( $notify, $listing_id ) {
+	global $wpdb;
+	$owner = get_userdata( (int) get_post_field( 'post_author', $listing_id ) );
+	if ( ! $owner || ! $owner->user_email ) {
+		return $notify;
+	}
+	$c = $wpdb->prefix . 'doublescale_';
+	$found = $wpdb->get_var( $wpdb->prepare(
+		"SELECT COUNT(*) FROM {$c}contact_taxonomy_relationship r JOIN {$c}contacts k ON k.id = r.contact_id WHERE k.email = %s AND r.taxonomy_type = 'tag' AND r.taxonomy_id IN (23,24)",
+		$owner->user_email
+	) );
+	return $found ? false : $notify;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
