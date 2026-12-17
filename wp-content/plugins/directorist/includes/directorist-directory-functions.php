@@ -223,6 +223,74 @@ function directorist_is_directory( $directory_id ) {
     return ( ! empty( $directory ) );
 }
 
+/**
+ * Resolve the directory used to display or edit a listing.
+ *
+ * @param int $listing_id Listing ID.
+ * @return int Directory ID, or zero when no valid directory can be resolved.
+ */
+function directorist_resolve_listing_directory( $listing_id ) {
+    $directory_ids = directorist_get_object_terms( $listing_id, ATBDP_DIRECTORY_TYPE, 'term_id' );
+    if ( ! empty( $directory_ids ) ) {
+        return (int) $directory_ids[0];
+    }
+
+    // Older listings can retain a valid saved directory after losing their term relationship.
+    $saved_directory = directorist_get_listing_directory( $listing_id );
+
+    return $saved_directory > 0 && directorist_is_directory( $saved_directory ) ? $saved_directory : 0;
+}
+
+/**
+ * Replace a listing's directory relationship after confirming the new term was linked.
+ *
+ * @param int $listing_id Listing ID.
+ * @param int $directory_id Directory term ID.
+ * @return true|WP_Error Whether the directory was assigned, or the assignment error.
+ */
+function directorist_assign_listing_directory_term( $listing_id, $directory_id ) {
+    $directory_id = (int) $directory_id;
+    $query_args   = [
+        'fields'                 => 'ids',
+        'orderby'                => 'none',
+        'update_term_meta_cache' => false,
+        'cache_results'          => false,
+    ];
+    $previous_ids = wp_get_object_terms( $listing_id, ATBDP_DIRECTORY_TYPE, $query_args );
+    if ( is_wp_error( $previous_ids ) ) {
+        return $previous_ids;
+    }
+
+    // WordPress can return the requested term even when its relationship insert fails.
+    $assignment = wp_set_object_terms( $listing_id, $directory_id, ATBDP_DIRECTORY_TYPE, true );
+    if ( is_wp_error( $assignment ) ) {
+        return $assignment;
+    }
+
+    $assigned_ids = wp_get_object_terms( $listing_id, ATBDP_DIRECTORY_TYPE, $query_args );
+    if ( is_wp_error( $assigned_ids ) ) {
+        return $assigned_ids;
+    }
+
+    $assignment_error = new WP_Error( 'directorist_directory_assignment_failed', __( 'The listing directory could not be saved.', 'directorist' ) );
+    if ( ! in_array( $directory_id, wp_parse_id_list( $assigned_ids ), true ) ) {
+        return $assignment_error;
+    }
+
+    $obsolete_ids = array_diff( wp_parse_id_list( $assigned_ids ), [ $directory_id ] );
+    if ( $obsolete_ids ) {
+        $removed = wp_remove_object_terms( $listing_id, $obsolete_ids, ATBDP_DIRECTORY_TYPE );
+        if ( true !== $removed ) {
+            if ( ! in_array( $directory_id, wp_parse_id_list( $previous_ids ), true ) ) {
+                wp_remove_object_terms( $listing_id, $directory_id, ATBDP_DIRECTORY_TYPE );
+            }
+            return is_wp_error( $removed ) ? $removed : $assignment_error;
+        }
+    }
+
+    return true;
+}
+
 function directorist_set_listing_directory( $listing_id, $directory_id ) {
     if ( ! directorist_is_listing_post_type( $listing_id ) ) {
         return new WP_Error( 'invalid_listing', __( 'Invalid listing id.', 'directorist' ) );
@@ -232,8 +300,12 @@ function directorist_set_listing_directory( $listing_id, $directory_id ) {
         return new WP_Error( 'invalid_directory', __( 'Invalid directory id.', 'directorist' ) );
     }
 
+    $assigned = directorist_assign_listing_directory_term( $listing_id, $directory_id );
+    if ( is_wp_error( $assigned ) ) {
+        return $assigned;
+    }
+
     update_post_meta( $listing_id, '_directory_type', $directory_id );
-    wp_set_object_terms( $listing_id, $directory_id, ATBDP_DIRECTORY_TYPE );
 
     return true;
 }

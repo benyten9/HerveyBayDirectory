@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SEOPress\Helpers\RichSnippetType;
 use SEOPress\Models\GetJsonData;
+use SEOPressPro\Helpers\RecipeSchemaDuration;
 use SEOPressPro\Models\JsonSchemaValue;
 
 class Recipe extends JsonSchemaValue implements GetJsonData {
@@ -27,10 +28,10 @@ class Recipe extends JsonSchemaValue implements GetJsonData {
 	 * @param array $schemaManual
 	 */
 	protected function getVariablesForManualSnippet( $schemaManual ) {
-		$total = '';
-		if ( isset( $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'], $schemaManual['_seopress_pro_rich_snippets_recipes_cook_time'] ) ) {
-			$total = (int) $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'] + (int) $schemaManual['_seopress_pro_rich_snippets_recipes_cook_time'];
-		}
+		$durations = RecipeSchemaDuration::resolve(
+			isset( $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'] : '',
+			isset( $schemaManual['_seopress_pro_rich_snippets_recipes_cook_time'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_cook_time'] : ''
+		);
 
 		$variables = array(
 			'type'           => isset( $schemaManual['_seopress_pro_rich_snippets_type'] ) ? $schemaManual['_seopress_pro_rich_snippets_type'] : '',
@@ -39,8 +40,9 @@ class Recipe extends JsonSchemaValue implements GetJsonData {
 			'recipeCategory' => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_cat'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_cat'] : '',
 			'image'          => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_img'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_img'] : '',
 			'video'          => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_video'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_video'] : '',
-			'prepTime'       => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'] ) ? sprintf( 'PT%sM', $schemaManual['_seopress_pro_rich_snippets_recipes_prep_time'] ) : '',
-			'totalTime'      => ! empty( $total ) ? sprintf( 'PT%sM', $total ) : '',
+			'prepTime'       => $durations['prepTime'],
+			'cookTime'       => $durations['cookTime'],
+			'totalTime'      => $durations['totalTime'],
 			'recipeYield'    => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_yield'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_yield'] : '',
 			'keywords'       => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_keywords'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_keywords'] : '',
 			'recipeCuisine'  => isset( $schemaManual['_seopress_pro_rich_snippets_recipes_cuisine'] ) ? $schemaManual['_seopress_pro_rich_snippets_recipes_cuisine'] : '',

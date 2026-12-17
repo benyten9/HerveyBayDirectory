@@ -41,21 +41,32 @@ function seopress_pro_register_bulk_actions( $hook, $key, $actions ) {
 	}
 }
 
-$post_types = seopress_get_service( 'WordPressData' )->getPostTypes();
+/**
+ * Register the AI title and description bulk actions on the list table of every post type
+ * whose SEO metabox is not disabled.
+ *
+ * @since 10.5
+ *
+ * @return void
+ */
+function seopress_pro_register_ai_post_type_bulk_actions() {
+	$post_types = seopress_get_service( 'WordPressData' )->getPostTypes();
 
-
-foreach ( (array) $post_types as $key => $value ) {
-	if ( method_exists( seopress_get_service( 'TitleOption' ), 'getSingleCptEnable' ) && null === seopress_get_service( 'TitleOption' )->getSingleCptEnable( $key ) && '' != $key ) {
-		seopress_pro_register_bulk_actions(
-			'bulk_actions-edit-' . $key,
-			$key,
-			array(
-				'seopress_bulk_actions_ai_title' => null,
-				'seopress_bulk_actions_ai_desc'  => null,
-			)
-		);
+	foreach ( (array) $post_types as $key => $value ) {
+		// Skip only when "Disable SEO metabox" is on: the value is '' once the settings form has been saved with it off.
+		if ( method_exists( seopress_get_service( 'TitleOption' ), 'getSingleCptEnable' ) && '1' !== seopress_get_service( 'TitleOption' )->getSingleCptEnable( $key ) && '' !== $key ) {
+			seopress_pro_register_bulk_actions(
+				'bulk_actions-edit-' . $key,
+				$key,
+				array(
+					'seopress_bulk_actions_ai_title' => null,
+					'seopress_bulk_actions_ai_desc'  => null,
+				)
+			);
+		}
 	}
 }
+seopress_pro_register_ai_post_type_bulk_actions();
 
 // Media library bulk actions.
 seopress_pro_register_bulk_actions(

@@ -202,11 +202,11 @@ add_action( 'restrict_manage_posts', 'seopress_bot_filters_cpt' );
  */
 function seopress_bot_filters_action( $query ) {
 	global $pagenow;
-	$current_page = isset( $_GET['post_type'] ) ? wp_unslash( $_GET['post_type'] ) : '';
+	$current_page = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : '';
 
 	if ( is_admin() && 'seopress_bot' === $current_page && 'edit.php' === $pagenow && isset( $_GET['bot-status'] ) &&
 		'' !== $_GET['bot-status'] ) {
-		$code                              = wp_unslash( $_GET['bot-status'] );
+		$code                              = sanitize_text_field( wp_unslash( $_GET['bot-status'] ) );
 		$query->query_vars['meta_key']     = 'seopress_bot_status';
 		$query->query_vars['meta_value']   = $code;
 		$query->query_vars['meta_compare'] = '=';

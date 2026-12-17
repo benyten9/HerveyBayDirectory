@@ -197,7 +197,7 @@ class GetSEOIssues implements ExecuteHooks {
 		global $wpdb;
 		$table_name = $wpdb->prefix . 'seopress_seo_issues';
 
-		$sql = $wpdb->prepare( "SELECT * FROM $table_name WHERE post_id = %d", absint( $id ) );
+		$sql = $wpdb->prepare( "SELECT * FROM {$table_name} WHERE post_id = %d", absint( $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name built from $wpdb->prefix, never from user input.
 
 		$data = $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $sql is the prepared statement built above.
 

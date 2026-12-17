@@ -33,11 +33,19 @@ add_filter(
 				'ignore_sticky_posts' => true,
 				'posts_per_page'      => 1,
 				'orderby'             => 'modified',
+				// As in the news sitemap itself: the meta may also hold `index`.
+				// The first clause is the one this query had before, unchanged.
 				'meta_query'          => array(
+					'relation' => 'OR',
 					array(
 						'key'     => '_seopress_robots_index',
 						'value'   => 'yes',
 						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => '_seopress_robots_index',
+						'value'   => 'yes',
+						'compare' => '!=',
 					),
 				),
 				'order'               => 'DESC',
@@ -50,8 +58,16 @@ add_filter(
 
 			$args = apply_filters( 'seopress_sitemaps_index_gnews_query', $args );
 
-			$get_latest_post = new WP_Query( $args );
-			if ( $get_latest_post->have_posts() ) {
+			// The posts of a noindex post type are left out, unless set to index.
+			$latest_modified = '';
+			foreach ( \SEOPressPro\Helpers\NoIndexPostTypes::split_query( $args ) as $query_args ) {
+				$get_latest_post = new WP_Query( $query_args );
+				if ( $get_latest_post->have_posts() ) {
+					$latest_modified = max( $latest_modified, $get_latest_post->posts[0]->post_modified );
+				}
+			}
+
+			if ( '' !== $latest_modified ) {
 				$seopress_sitemaps .= "\n";
 				$seopress_sitemaps .= '<sitemap>';
 				$seopress_sitemaps .= "\n";
@@ -60,7 +76,7 @@ add_filter(
 				$seopress_sitemaps .= '</loc>';
 				$seopress_sitemaps .= "\n";
 				$seopress_sitemaps .= '<lastmod>';
-				$seopress_sitemaps .= gmdate( 'c', strtotime( $get_latest_post->posts[0]->post_modified ) );
+				$seopress_sitemaps .= gmdate( 'c', strtotime( $latest_modified ) );
 				$seopress_sitemaps .= '</lastmod>';
 				$seopress_sitemaps .= "\n";
 				$seopress_sitemaps .= '</sitemap>';
@@ -95,7 +111,10 @@ add_filter(
 
 			$cpt_placeholders = implode( ',', array_fill( 0, count( $cpt ), '%s' ) );
 
-			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// The posts of a noindex post type are left out, unless set to index.
+			list( $noindex_clause, $noindex_values ) = \SEOPressPro\Helpers\NoIndexPostTypes::get_sql( $cpt );
+
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 			$sql = $wpdb->prepare(
 				"SELECT p.ID FROM {$wpdb->posts} p
 				WHERE p.post_type IN ($cpt_placeholders)
@@ -126,10 +145,11 @@ add_filter(
 					WHERE pm_disabled.post_id = p.ID
 					AND pm_disabled.meta_key = '_seopress_video_disabled'
 					AND pm_disabled.meta_value = 'yes'
-				)",
-				...$cpt
+				)
+				{$noindex_clause}",
+				array_merge( $cpt, $noindex_values )
 			);
-			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
 			$ids = $wpdb->get_col( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 

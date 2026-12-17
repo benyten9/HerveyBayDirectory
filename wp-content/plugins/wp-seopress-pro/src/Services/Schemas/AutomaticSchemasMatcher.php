@@ -2,13 +2,19 @@
 
 namespace SEOPressPro\Services\Schemas;
 
+use SEOPressPro\Helpers\Schemas\CollectionPage;
+use SEOPressPro\Helpers\Schemas\CourseList;
+use SEOPressPro\Helpers\Schemas\SchemaTarget;
+use SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule;
+use SEOPressPro\Helpers\Schemas\SchemaView;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Match `seopress_schemas` CPT posts against a target post.
  *
  * Evaluates the per-schema rules stored in `_seopress_pro_rich_snippets_rules`
- * (post_type / taxonomy / postId filters combined with equal / not_equal
+ * (post_type / taxonomy / tax / postId / view filters combined with equal / not_equal
  * conditions) and returns the list of schema IDs that should apply to the
  * given post.
  *
@@ -58,11 +64,20 @@ class AutomaticSchemasMatcher {
 		$target_cpt   = get_post_type( $target_post );
 		$target_terms = $this->getTargetTermIds( $target_post );
 
+		// The front end prints only the schemas naming a page rendered as a list.
+		$named_only = SchemaTarget::isListingPage( $post_id );
+
 		$matching_ids = array();
 
 		foreach ( $query->posts as $schema_post ) {
 			$schema_id = (int) $schema_post->ID;
-			$rules     = get_post_meta( $schema_id, '_seopress_pro_rich_snippets_rules', true );
+
+			// A Course list and a Collection page describe an archive, never a single post.
+			if ( in_array( get_post_meta( $schema_id, '_seopress_pro_rich_snippets_type', true ), array( CourseList::TYPE, CollectionPage::TYPE ), true ) ) {
+				continue;
+			}
+
+			$rules = get_post_meta( $schema_id, '_seopress_pro_rich_snippets_rules', true );
 
 			if ( ! is_array( $rules ) ) {
 				$rules = seopress_get_default_schemas_rules( $rules );
@@ -70,6 +85,10 @@ class AutomaticSchemasMatcher {
 
 			foreach ( $rules as $rule_group ) {
 				if ( ! is_array( $rule_group ) || empty( $rule_group ) ) {
+					continue;
+				}
+
+				if ( $named_only && ! SchemaTarget::rulesNamePost( $rule_group, $post_id ) ) {
 					continue;
 				}
 
@@ -156,6 +175,14 @@ class AutomaticSchemasMatcher {
 				return true;
 			}
 			return false;
+		}
+
+		if ( SchemaView::FILTER === $filter ) {
+			return SchemaView::matchesSingle( $rule );
+		}
+
+		if ( SchemaTaxonomyRule::FILTER === $filter ) {
+			return SchemaTaxonomyRule::matchesPost( $rule, $post_id );
 		}
 
 		if ( 'postId' === $filter && isset( $rule['postId'] ) ) {

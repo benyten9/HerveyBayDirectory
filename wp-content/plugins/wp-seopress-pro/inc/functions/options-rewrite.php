@@ -16,7 +16,7 @@ if ( ! empty( seopress_pro_get_service( 'AdvancedOptionPro' )->getRewriteSearch(
 	 */
 	function seopress_search_url_rewrite() {
 		if ( is_search() && ! empty( $_GET['s'] ) ) {
-			wp_redirect( home_url( '/' . seopress_pro_get_service( 'AdvancedOptionPro' )->getRewriteSearch() . '/' ) . urlencode( get_query_var( 's' ) ) );
+			wp_safe_redirect( home_url( '/' . seopress_pro_get_service( 'AdvancedOptionPro' )->getRewriteSearch() . '/' ) . urlencode( get_query_var( 's' ) ) );
 			exit();
 		}
 	}

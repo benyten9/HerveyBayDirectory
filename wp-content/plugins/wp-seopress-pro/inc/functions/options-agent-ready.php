@@ -7,7 +7,11 @@
  *
  * Covers the following checks from Cloudflare's agent-readiness framework:
  *  - Discoverability: Link response headers (markdown alternate, sitemap, llms.txt).
- *  - Content Accessibility: Markdown content negotiation (Accept: text/markdown).
+ *  - Content Accessibility: Markdown version of a page on ?format=md, and
+ *    content negotiation on Accept: text/markdown unless the
+ *    seopress_agent_ready_markdown_accept_negotiation filter turns it off.
+ *    Kept out of page caches, except ?format=md on a site that opts in
+ *    through the seopress_agent_ready_markdown_query_cacheable filter.
  *  - Bot Access Control: Content-Signal directive injected into robots.txt.
  *  - Protocol Discovery: /.well-known/mcp.json, /.well-known/api-catalog,
  *    /.well-known/agent-card.json, /.well-known/agent-skills/index.json.
@@ -160,12 +164,124 @@ add_filter( 'robots_txt', 'seopress_agent_ready_inject_content_signal_robots', 9
  * ---------------------------------------------------------------------------*/
 
 /**
+ * Replace each element the way a lazy `#<name[^>]*>(.*?)</name>#is` regex would, in linear time.
+ *
+ * PCRE retries such a pattern at every opening tag, and an opening tag with no
+ * closing tag after it scans the rest of the content before failing: a long
+ * run of unclosed tags made the conversion quadratic, minutes for a few
+ * hundred KB when PCRE JIT is off. This walks the content once and pairs the
+ * same tags as the regex: an opening tag ends at the first ">" after it, and
+ * is closed by the first closing tag of the same name after that. Once no
+ * closing tag of that name is left, no later opening tag can be paired.
+ *
+ * @since 10.5.0
+ *
+ * @param string   $html     HTML.
+ * @param string   $open     Regex matching the start of the opening tag, its first group being the
+ *                           element name: `#<(h1)#i`, or `#<(strong|b)\b#i` to close each one on its
+ *                           own name.
+ * @param callable $callback Receives the HTML, the offset of the opening tag, of the inner HTML and of
+ *                           the closing tag. Returns the replacement of the whole element, or null to
+ *                           leave this opening tag alone.
+ * @return string
+ */
+function seopress_agent_ready_replace_elements( $html, $open, $callback ) {
+	$out    = '';
+	$pos    = 0;       // End of the last element replaced.
+	$offset = 0;       // Where to look for the next opening tag.
+	$gt     = -1;      // First ">" after the last opening tag looked at.
+	$closes = array(); // Element name => offset of its next closing tag, false once there is none left.
+
+	while ( preg_match( $open, $html, $m, PREG_OFFSET_CAPTURE, $offset ) ) {
+		$start  = $m[0][1];
+		$offset = $start + 1;
+		$name   = strtolower( $m[1][0] );
+
+		if ( isset( $closes[ $name ] ) && false === $closes[ $name ] ) {
+			continue;
+		}
+
+		$from = $start + strlen( $m[0][0] );
+		if ( $gt < $from ) {
+			$gt = strpos( $html, '>', $from );
+			if ( false === $gt ) {
+				break;
+			}
+		}
+		$inner = $gt + 1;
+
+		if ( ! isset( $closes[ $name ] ) || $closes[ $name ] < $inner ) {
+			$closes[ $name ] = preg_match( '#</' . preg_quote( $name, '#' ) . '>#i', $html, $c, PREG_OFFSET_CAPTURE, $inner ) ? $c[0][1] : false;
+			if ( false === $closes[ $name ] ) {
+				continue;
+			}
+		}
+
+		$replacement = call_user_func( $callback, $html, $start, $inner, $closes[ $name ] );
+		if ( null === $replacement ) {
+			continue;
+		}
+
+		$out   .= substr( $html, $pos, $start - $pos ) . $replacement;
+		$pos    = $closes[ $name ] + strlen( $name ) + 3;
+		$offset = $pos;
+	}
+
+	return $out . substr( $html, $pos );
+}
+
+/**
+ * Wrap the inner HTML of each element in Markdown, in linear time.
+ *
+ * @since 10.5.0
+ *
+ * @param string $html   HTML.
+ * @param string $open   Regex matching the start of the opening tag, see seopress_agent_ready_replace_elements().
+ * @param string $before Markdown that replaces the opening tag.
+ * @param string $after  Markdown that replaces the closing tag.
+ * @return string
+ */
+function seopress_agent_ready_wrap_elements( $html, $open, $before, $after ) {
+	return seopress_agent_ready_replace_elements(
+		$html,
+		$open,
+		function ( $html, $start, $inner, $end ) use ( $before, $after ) {
+			return $before . substr( $html, $inner, $end - $inner ) . $after;
+		}
+	);
+}
+
+/**
+ * Same result as wp_strip_all_tags(), in linear time.
+ *
+ * The regex wp_strip_all_tags() drops script and style elements with is
+ * closed on a backreference, and rescans the rest of the content for each
+ * unclosed script or style tag. Those elements are dropped here instead, and
+ * a NUL byte is inserted after the "<" of the opening tags left, so the regex
+ * no longer sees them: strip_tags() skips NUL bytes and still removes the tag.
+ *
+ * @since 10.5.0
+ *
+ * @param string $html HTML.
+ * @return string
+ */
+function seopress_agent_ready_strip_all_tags( $html ) {
+	$html = seopress_agent_ready_replace_elements( $html, '#<(script|style)#i', '__return_empty_string' );
+	$html = preg_replace( '#<(?=script|style)#i', "<\0", $html );
+
+	return wp_strip_all_tags( $html );
+}
+
+/**
  * Convert a post's rendered HTML to a reasonable Markdown approximation.
  *
  * Handles headings, paragraphs, lists, links, emphasis, inline code,
  * and code blocks. Anything else is flattened to plain text. Sites
  * that need richer output can replace this via the
  * 'seopress_agent_ready_html_to_markdown' filter.
+ *
+ * Runs in linear time whatever the content: elements are paired by
+ * seopress_agent_ready_replace_elements() rather than with lazy regexes.
  *
  * @param string $html Rendered post HTML.
  * @return string
@@ -176,42 +292,109 @@ function seopress_agent_ready_html_to_markdown( $html ) {
 		return $short;
 	}
 
-	$html = preg_replace( '#<style\b[^>]*>.*?</style>#is', '', $html );
-	$html = preg_replace( '#<script\b[^>]*>.*?</script>#is', '', $html );
+	$html = seopress_agent_ready_replace_elements( (string) $html, '#<(style)\b#i', '__return_empty_string' );
+	$html = seopress_agent_ready_replace_elements( $html, '#<(script)\b#i', '__return_empty_string' );
 
-	$patterns = array(
-		'#<h1[^>]*>(.*?)</h1>#is'         => "\n# $1\n\n",
-		'#<h2[^>]*>(.*?)</h2>#is'         => "\n## $1\n\n",
-		'#<h3[^>]*>(.*?)</h3>#is'         => "\n### $1\n\n",
-		'#<h4[^>]*>(.*?)</h4>#is'         => "\n#### $1\n\n",
-		'#<h5[^>]*>(.*?)</h5>#is'         => "\n##### $1\n\n",
-		'#<h6[^>]*>(.*?)</h6>#is'         => "\n###### $1\n\n",
-		'#<(strong|b)[^>]*>(.*?)</\1>#is' => '**$2**',
-		'#<(em|i)[^>]*>(.*?)</\1>#is'     => '*$2*',
-		'#<code[^>]*>(.*?)</code>#is'     => '`$1`',
-		'#<pre[^>]*>(.*?)</pre>#is'       => "\n```\n$1\n```\n",
-		'#<hr[^>]*/?>#i'                  => "\n---\n",
-		'#<br\s*/?>#i'                    => "\n",
-		'#<li[^>]*>(.*?)</li>#is'         => "- $1\n",
-		'#</?(ul|ol)[^>]*>#i'             => "\n",
-		'#<p[^>]*>(.*?)</p>#is'           => "$1\n\n",
+	for ( $level = 1; $level <= 6; $level++ ) {
+		$html = seopress_agent_ready_wrap_elements( $html, '#<(h' . $level . ')#i', "\n" . str_repeat( '#', $level ) . ' ', "\n\n" );
+	}
+
+	// \b keeps <b> from matching <br> or <blockquote>. Each element closes on
+	// its own name, so <b><strong>x</strong></b> gives **x**.
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(strong|b)\b#i', '**', '**' );
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(em|i)\b#i', '*', '*' );
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(code)#i', '`', '`' );
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(pre)#i', "\n```\n", "\n```\n" );
+	$html = preg_replace( array( '#<hr[^>]*/?>#i', '#<br\s*/?>#i' ), array( "\n---\n", "\n" ), $html );
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(li)#i', '- ', "\n" );
+	$html = preg_replace( '#</?(ul|ol)[^>]*>#i', "\n", $html );
+	$html = seopress_agent_ready_wrap_elements( $html, '#<(p)#i', '', "\n\n" );
+
+	// Links keep the last href="…" of their opening tag. Opening tags found
+	// inside the same tag share its end, so the tag is read once.
+	$link = array(
+		'inner' => -1,
+		'href'  => -1,
+		'url'   => '',
 	);
-	$html = preg_replace( array_keys( $patterns ), array_values( $patterns ), $html );
+	$html = seopress_agent_ready_replace_elements(
+		$html,
+		'#<(a)\b#i',
+		function ( $html, $start, $inner, $end ) use ( &$link ) {
+			if ( $link['inner'] !== $inner ) {
+				$link = array(
+					'inner' => $inner,
+					'href'  => -1,
+					'url'   => '',
+				);
+				if ( preg_match( '#^.*(href=["\'])([^"\']+)["\']#is', substr( $html, $start, $inner - $start ), $m, PREG_OFFSET_CAPTURE ) ) {
+					$link['href'] = $start + $m[1][1];
+					$link['url']  = $m[2][0];
+				}
+			}
+			if ( $link['href'] < $start ) {
+				return null;
+			}
 
-	$html = preg_replace_callback( '#<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>#is', function ( $m ) {
-		$text = trim( wp_strip_all_tags( $m[2] ) );
-		$url  = esc_url_raw( $m[1], array( 'http', 'https', 'mailto' ) );
-		if ( '' === $url ) {
-			return $text;
+			$text = trim( seopress_agent_ready_strip_all_tags( substr( $html, $inner, $end - $inner ) ) );
+			$url  = esc_url_raw( $link['url'], array( 'http', 'https', 'mailto' ) );
+			if ( '' === $url ) {
+				return $text;
+			}
+			return '[' . $text . '](' . $url . ')';
 		}
-		return '[' . $text . '](' . $url . ')';
-	}, $html );
+	);
 
-	$text = wp_strip_all_tags( $html );
+	$text = seopress_agent_ready_strip_all_tags( $html );
 	$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	$text = preg_replace( "/\n{3,}/", "\n\n", $text );
 
 	return trim( $text );
+}
+
+/**
+ * Convert a post's rendered content to Markdown, once per content version.
+ *
+ * The Markdown view is kept out of page caches by default (only `?format=md`
+ * can be cached, and only on a site that opts in through the
+ * 'seopress_agent_ready_markdown_query_cacheable' filter), so most requests
+ * reach the converter. The result is kept per post and reused while the
+ * rendered content and the plugin version are the same. A site that filters
+ * 'seopress_agent_ready_html_to_markdown' converts on every request: its
+ * filter may depend on the visitor or the language, and a stored result
+ * would outlive a change to it.
+ *
+ * @since 10.5.0
+ *
+ * @param int    $post_id Post ID.
+ * @param string $html    Rendered post HTML.
+ * @return string
+ */
+function seopress_agent_ready_cached_markdown( $post_id, $html ) {
+	if ( has_filter( 'seopress_agent_ready_html_to_markdown' ) ) {
+		return seopress_agent_ready_html_to_markdown( $html );
+	}
+
+	$key    = 'seopress_agent_ready_md_' . (int) $post_id;
+	$hash   = md5( ( defined( 'SEOPRESS_PRO_VERSION' ) ? SEOPRESS_PRO_VERSION : '' ) . '|' . (string) $html );
+	$cached = get_transient( $key );
+
+	if ( is_array( $cached ) && isset( $cached['hash'], $cached['markdown'] ) && $hash === $cached['hash'] ) {
+		return (string) $cached['markdown'];
+	}
+
+	$markdown = seopress_agent_ready_html_to_markdown( $html );
+
+	set_transient(
+		$key,
+		array(
+			'hash'     => $hash,
+			'markdown' => $markdown,
+		),
+		DAY_IN_SECONDS
+	);
+
+	return $markdown;
 }
 
 /**
@@ -230,7 +413,7 @@ function seopress_agent_ready_render_markdown( $post ) {
 	$description = html_entity_decode( $description, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
 	$content_html = apply_filters( 'the_content', $post->post_content );
-	$content_md   = seopress_agent_ready_html_to_markdown( $content_html );
+	$content_md   = seopress_agent_ready_cached_markdown( $post->ID, $content_html );
 
 	$markdown  = '# ' . $title . "\n\n";
 	$markdown .= '> ' . $description . "\n";
@@ -294,7 +477,8 @@ function seopress_agent_ready_render_home_markdown() {
 
 /**
  * Serve a Markdown representation of the current page when the client
- * requests it via the Accept header or the ?format=md query.
+ * requests it via the ?format=md query, or via the Accept header unless
+ * Accept negotiation is turned off.
  *
  * Covers both single posts/pages and the blog index / homepage so the
  * site exposes a markdown alternate from the same URL agents already
@@ -315,15 +499,13 @@ function seopress_agent_ready_markdown_negotiation() {
 		return;
 	}
 
-	$accept         = isset( $_SERVER['HTTP_ACCEPT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) : '';
-	$format_param   = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : ''; //phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$wants_markdown = ( '' !== $accept && false !== stripos( $accept, 'text/markdown' ) )
-		|| 'markdown' === $format_param
-		|| 'md' === $format_param;
+	$trigger = seopress_agent_ready_markdown_trigger();
 
-	if ( ! $wants_markdown ) {
+	if ( '' === $trigger ) {
 		return;
 	}
+
+	$post = null;
 
 	if ( $is_singular ) {
 		$post = get_post();
@@ -340,11 +522,7 @@ function seopress_agent_ready_markdown_negotiation() {
 		$body = seopress_agent_ready_render_home_markdown();
 	}
 
-	seopress_agent_ready_prevent_page_caching();
-
-	nocache_headers();
-	header( 'Content-Type: text/markdown; charset=utf-8' );
-	header( 'Vary: Accept' );
+	seopress_agent_ready_send_markdown_headers( seopress_agent_ready_markdown_is_cacheable( $trigger, $post ), $trigger );
 
 	echo $body; //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
@@ -353,7 +531,180 @@ function seopress_agent_ready_markdown_negotiation() {
 add_action( 'template_redirect', 'seopress_agent_ready_markdown_negotiation' );
 
 /**
- * Keep the Markdown representation out of every full-page cache.
+ * Tell how the current request asked for Markdown.
+ *
+ * The query wins over the header: a `?format=md` URL is distinct from the
+ * HTML page whatever Accept header comes with it.
+ *
+ * The Accept header counts only while Accept negotiation is on, which is the
+ * default. A full-page cache that keys on the URL alone cannot tell an
+ * `Accept: text/markdown` request from a browser's, so it answers it with the
+ * cached HTML page, and a site whose cache cannot exclude requests by header
+ * has no way to fix that from the cache side. Such a site can turn the
+ * negotiation off and serve Markdown on `?format=md` only, the URL the
+ * `Link: rel="alternate"` header already advertises.
+ *
+ * @since 10.5.0
+ *
+ * @return string 'query' for `?format=md` or `?format=markdown`, 'accept' for
+ *                an `Accept: text/markdown` header, '' when Markdown was not
+ *                requested.
+ */
+function seopress_agent_ready_markdown_trigger() {
+	$format_param = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : ''; //phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'md' === $format_param || 'markdown' === $format_param ) {
+		return 'query';
+	}
+
+	/**
+	 * Filter whether `Accept: text/markdown` requests get the Markdown version.
+	 *
+	 * With false, Markdown is served on `?format=md` only and an Accept-only
+	 * request gets the HTML page. Checkers that test Markdown support by
+	 * sending `Accept: text/markdown` to the page URL then report that the
+	 * site does not serve Markdown.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param bool $enabled True to negotiate on the Accept header, false to
+	 *                      serve Markdown only on `?format=md`. Default true.
+	 */
+	if ( ! apply_filters( 'seopress_agent_ready_markdown_accept_negotiation', true ) ) {
+		return '';
+	}
+
+	$accept = isset( $_SERVER['HTTP_ACCEPT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) : '';
+	if ( '' !== $accept && false !== stripos( $accept, 'text/markdown' ) ) {
+		return 'accept';
+	}
+
+	return '';
+}
+
+/**
+ * Whether a full-page cache may store the Markdown response.
+ *
+ * Never for the Accept header: that request carries the HTML page's URL, so a
+ * cache keyed on the URL would serve the Markdown to every visitor (#1569).
+ *
+ * Never when the body depends on who asks: a logged-in visitor (membership
+ * plugins filter `the_content`, a preview shows the autosave) or a
+ * password-protected post the visitor has unlocked. A cache would hand that
+ * body to the next anonymous request for the same URL.
+ *
+ * A `?format=md` URL has its own cache key, so caching it cannot leak into the
+ * HTML page, as long as the cache keeps the `format` query string in its key.
+ * A cache told to drop it (LiteSpeed Cache's "Drop Query String" list, a CDN
+ * set to ignore query strings) would merge the two URLs again. That is why
+ * this stays off unless the site opts in through the
+ * `seopress_agent_ready_markdown_query_cacheable` filter.
+ *
+ * @since 10.5.0
+ *
+ * @param string       $trigger What asked for Markdown, as returned by
+ *                              seopress_agent_ready_markdown_trigger().
+ * @param WP_Post|null $post    The post being served, null for the home page.
+ *
+ * @return bool
+ */
+function seopress_agent_ready_markdown_is_cacheable( $trigger, $post = null ) {
+	if ( 'query' !== $trigger ) {
+		return false;
+	}
+
+	if ( is_user_logged_in() || is_preview() ) {
+		return false;
+	}
+
+	if ( $post instanceof WP_Post && '' !== (string) $post->post_password ) {
+		return false;
+	}
+
+	/**
+	 * Let page caches store the Markdown served at `?format=md`.
+	 *
+	 * Only turn this on when every cache in front of the site keeps the
+	 * `format` query string in its cache key. Which caches store it at all:
+	 * LiteSpeed Cache and server caches that key on the full URL do. WP Rocket
+	 * and W3 Total Cache skip URLs with a query string by default. Cloudflare
+	 * does not cache it without a Cache Rule, since its default caching goes
+	 * by file extension.
+	 *
+	 * SEOPress does not purge the cached `?format=md` copy. When the post is
+	 * edited, unpublished, made private, password-protected or trashed, a
+	 * cache that purges by URL (the permalink only) keeps serving the old
+	 * Markdown until the entry expires. The home page Markdown lists the
+	 * latest posts and goes stale the same way. Only opt in with a cache that
+	 * purges every URL of a post (by tag, for example) or keeps a short TTL.
+	 *
+	 * Requests from logged-in visitors, previews and password-protected posts
+	 * stay uncacheable whatever this returns.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param bool         $cacheable Whether `?format=md` responses may be cached. Default false.
+	 * @param WP_Post|null $post      The post being served, null for the home page.
+	 */
+	return (bool) apply_filters( 'seopress_agent_ready_markdown_query_cacheable', false, $post );
+}
+
+/**
+ * Send the headers of a Markdown response.
+ *
+ * An uncacheable response is flagged to page caches first. When headers were
+ * already sent, the Content-Type cannot be set any more, so the response is
+ * kept out of page caches whatever was asked: a cache would otherwise store
+ * the Markdown under the `text/html` type already sent.
+ *
+ * `Vary: Accept` is sent only when the Accept header is what turned the page
+ * URL into Markdown. A `?format=md` response is the same whatever Accept the
+ * request sends.
+ *
+ * @since 10.5.0
+ *
+ * @param bool   $cacheable Whether page caches may store the response.
+ * @param string $trigger   What asked for Markdown, as returned by
+ *                          seopress_agent_ready_markdown_trigger().
+ *
+ * @return void
+ */
+function seopress_agent_ready_send_markdown_headers( $cacheable, $trigger ) {
+	$headers_sent = headers_sent();
+
+	if ( ! $cacheable || $headers_sent ) {
+		seopress_agent_ready_prevent_page_caching();
+		nocache_headers();
+	}
+
+	$headers = array( 'Content-Type' => 'text/markdown; charset=utf-8' );
+
+	if ( 'accept' === $trigger ) {
+		$headers['Vary'] = 'Accept';
+	}
+
+	/**
+	 * Filter the headers sent with the Markdown version of a page, besides
+	 * the no-cache ones.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array  $headers Header values, keyed by header name.
+	 * @param string $trigger What asked for Markdown: 'query' for `?format=md`,
+	 *                        'accept' for an `Accept: text/markdown` header.
+	 */
+	$headers = (array) apply_filters( 'seopress_agent_ready_markdown_headers', $headers, $trigger );
+
+	if ( $headers_sent ) {
+		return;
+	}
+
+	foreach ( $headers as $name => $value ) {
+		header( $name . ': ' . $value );
+	}
+}
+
+/**
+ * Keep a Markdown response out of every full-page cache.
  *
  * An `Accept: text/markdown` request carries the canonical URL, byte for byte,
  * so a cache that keys on the URL alone stores the Markdown body under the key
@@ -367,9 +718,11 @@ add_action( 'template_redirect', 'seopress_agent_ready_markdown_negotiation' );
  * header, which these do not. So the request is flagged through the interfaces
  * they actually read.
  *
- * Called only once the Markdown body is about to be sent. A request that asked
- * for Markdown but falls back to HTML (an unpublished or password-protected
- * post) is left alone, so its HTML response stays cacheable.
+ * Called for every Markdown response that seopress_agent_ready_markdown_is_cacheable()
+ * does not allow: the Accept variant always, `?format=md` unless the site opts
+ * in. A request that asked for Markdown but falls back to HTML (an unpublished
+ * or password-protected post) is left alone, so its HTML response stays
+ * cacheable.
  *
  * @return void
  */
@@ -396,36 +749,30 @@ function seopress_agent_ready_prevent_page_caching() {
  * ---------------------------------------------------------------------------*/
 
 /**
- * Print a tiny inline WebMCP bootstrap on the frontend.
+ * Build the WebMCP tool definitions registered on the frontend.
  *
- * Calls `navigator.modelContext.provideContext()` with two tools wired to
- * existing site capabilities: site search (REST `wp/v2/search`) and a
- * Markdown fetch (uses our `Accept: text/markdown` content negotiation).
+ * Two tools wired to capabilities the site already has: site search
+ * (REST `wp/v2/search`) and a Markdown fetch (the `?format=md` version of a
+ * page).
  *
- * Behavior is no-op for regular visitors: 99.99% of browsers don't have
- * `navigator.modelContext`, so the feature-detect at the top exits before
- * touching anything. Agent-aware browsers / the WebMCP polyfill loaded by
- * the agent-readiness probe see the registered tools and the WebMCP check
- * passes.
+ * Filterable via `seopress_agent_ready_webmcp_tools`. The default execute
+ * callbacks are matched by name on the JS side, so a tool added through
+ * the filter must bring its own implementation by also filtering
+ * `seopress_agent_ready_webmcp_extra_js`.
  *
- * Tools are filterable via `seopress_agent_ready_webmcp_tools`; the
- * default execute callbacks are matched by name on the JS side, so
- * additional tools added through the filter must include their own
- * implementation by also filtering `seopress_agent_ready_webmcp_extra_js`.
+ * @since 10.5.0 Split out of seopress_agent_ready_print_webmcp_script().
  *
- * @return void
+ * @return array
  */
-function seopress_agent_ready_print_webmcp_script() {
-	if ( is_admin() ) {
-		return;
-	}
-
+function seopress_agent_ready_get_webmcp_tools() {
 	$tools = array(
 		array(
 			'name'        => 'search_site',
 			'description' => sprintf(
 				/* translators: %s: site name. */
-				__( 'Full-text search of %s.', 'wp-seopress-pro' ),
+				// wp/v2/search defaults to type=post and the call below does not
+				// pass a type, so taxonomy terms never come back.
+				__( 'Full-text search of %s. Returns a list of matching posts, pages and other public post types, each with its title, URL and post type.', 'wp-seopress-pro' ),
 				get_bloginfo( 'name' )
 			),
 			'inputSchema' => array(
@@ -438,31 +785,84 @@ function seopress_agent_ready_print_webmcp_script() {
 				),
 				'required'   => array( 'query' ),
 			),
+			'annotations' => array(
+				// Reads the public search endpoint and changes nothing, so an
+				// agent may call it without asking the visitor first.
+				'readOnlyHint'         => true,
+				// What comes back are titles of whatever public post types the
+				// site has. On a site with a forum, reviews or any other
+				// visitor-submitted post type, those were written by somebody
+				// other than the site owner. We ship to sites we cannot inspect,
+				// and under-declaring is the dangerous direction: it invites an
+				// agent to trust text a stranger wrote.
+				'untrustedContentHint' => true,
+			),
 		),
 		array(
 			'name'        => 'fetch_as_markdown',
-			'description' => __( 'Fetch any public page on this site as Markdown.', 'wp-seopress-pro' ),
+			'description' => __( 'Fetch any public page on this site as Markdown. Returns the page body, converted to Markdown when the URL is a post, a page or the home page, and the raw response otherwise.', 'wp-seopress-pro' ),
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
 					'url' => array(
 						'type'        => 'string',
-						'description' => 'Absolute URL of a page on this site.',
+						'description' => 'Absolute URL of a public page on this site. URLs on another origin, and the WordPress admin, are refused.',
 					),
 				),
 				'required'   => array( 'url' ),
 			),
+			'annotations' => array(
+				'readOnlyHint'         => true,
+				// Markdown negotiation only covers singular posts, pages and the
+				// home page. Every other URL falls through to the rendered HTML,
+				// which carries the comment thread.
+				'untrustedContentHint' => true,
+			),
 		),
 	);
 
-	$tools = apply_filters( 'seopress_agent_ready_webmcp_tools', $tools );
+	/**
+	 * Filter the WebMCP tools registered on the frontend.
+	 *
+	 * @since 10.0.0
+	 *
+	 * @param array $tools The tool definitions.
+	 */
+	return apply_filters( 'seopress_agent_ready_webmcp_tools', $tools );
+}
+
+/**
+ * Print a tiny inline WebMCP bootstrap on the frontend.
+ *
+ * Registers the tools from seopress_agent_ready_get_webmcp_tools() through
+ * `document.modelContext.registerTool()`, the canonical entry point. The
+ * `navigator.modelContext` alias is deprecated as of Chromium 150, and
+ * `provideContext()` is no longer supported there, so reading only the old
+ * surface meant registering nothing at all on a browser that ships WebMCP
+ * today. Both are still accepted as a fallback, because the polyfills that
+ * agent-readiness probes load are still on the old API.
+ *
+ * Behavior is a no-op for regular visitors: almost no browser exposes
+ * `modelContext`, so the feature detect exits before touching anything.
+ *
+ * @return void
+ */
+function seopress_agent_ready_print_webmcp_script() {
+	if ( is_admin() ) {
+		return;
+	}
+
+	$tools = seopress_agent_ready_get_webmcp_tools();
 
 	if ( empty( $tools ) || ! is_array( $tools ) ) {
 		return;
 	}
 
-	// JSON_HEX_TAG escapes `<`/`>` so a tool description containing
-	// `</script>` can't break out of the inline script tag.
+	// A tool description is author-controlled and ends up inside an inline
+	// script tag. WordPress 6.5 to 6.9 print inline scripts as they are, so
+	// JSON_HEX_TAG, which escapes `<` and `>`, is what keeps a `</script>` in
+	// the data from closing the tag. Every value printed into the script below
+	// goes through it for the same reason.
 	$tools_json = wp_json_encode( $tools, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
 
 	if ( false === $tools_json ) {
@@ -472,25 +872,101 @@ function seopress_agent_ready_print_webmcp_script() {
 	$search_url = esc_js( rest_url( 'wp/v2/search' ) );
 	$extra_js   = (string) apply_filters( 'seopress_agent_ready_webmcp_extra_js', '' );
 
+	// The two origins fetch_as_markdown is allowed to read, and the admin
+	// prefix it is not. The home URL rather than the site URL, because that
+	// is where the public pages live when WordPress is installed in a
+	// subdirectory; both are compared so either spelling resolves.
+	$allowed_origins = array();
+
+	foreach ( array( home_url( '/' ), site_url( '/' ) ) as $candidate ) {
+		$origin = wp_parse_url( $candidate );
+
+		if ( empty( $origin['scheme'] ) || empty( $origin['host'] ) ) {
+			continue;
+		}
+
+		$value = $origin['scheme'] . '://' . $origin['host'];
+
+		if ( ! empty( $origin['port'] ) ) {
+			$value .= ':' . $origin['port'];
+		}
+
+		$allowed_origins[ $value ] = true;
+	}
+
+	$origins_json = wp_json_encode( array_keys( $allowed_origins ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+	// Untrailingslashed, because the JS below matches the directory itself as
+	// well as everything under it. `/wp-admin` with no trailing slash reaches
+	// the same screens through a redirect, and fetch() follows redirects.
+	$admin_path = untrailingslashit( (string) wp_parse_url( admin_url( '/' ), PHP_URL_PATH ) );
+	$login_path = (string) wp_parse_url( wp_login_url(), PHP_URL_PATH );
+
+	if ( false === $origins_json ) {
+		return;
+	}
+
 	$script  = '(function(){';
-	$script .= 'var ctx=(typeof navigator!=="undefined")?navigator.modelContext:null;';
-	$script .= 'if(!ctx||typeof ctx.provideContext!=="function")return;';
+	// document.modelContext is the canonical entry point. navigator.modelContext
+	// is the deprecated alias, kept here only for the polyfills that
+	// agent-readiness probes inject.
+	$script .= 'var ctx=(typeof document!=="undefined"&&document.modelContext)?document.modelContext:((typeof navigator!=="undefined"&&navigator.modelContext)?navigator.modelContext:null);';
+	$script .= 'if(!ctx)return;';
 	$script .= 'var tools=' . $tools_json . ';';
+	$script .= 'var allowedOrigins=' . $origins_json . ';';
+	// Lowercased here and decoded on the JS side, so the comparison matches
+	// what the server resolves: `/%77p-admin/` is `/wp-admin/` to the web
+	// server, and so is `/WP-ADMIN/` on a case-insensitive filesystem.
+	$script .= 'var adminPath=' . wp_json_encode( strtolower( $admin_path ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';';
+	$script .= 'var loginPath=' . wp_json_encode( strtolower( $login_path ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';';
+	// The schema says "a public page on this site"; nothing enforced it, so a
+	// tool call could read any same-origin URL in the visitor's own session,
+	// wp-admin included when that visitor is signed in, and hand the body to
+	// the agent. Resolve the argument and refuse anything outside the public
+	// site.
+	// An empty argument is a malformed call, not a request for the current
+	// page: new URL("", location.href) resolves to whatever page the visitor
+	// is on, which would be fetched and returned with nothing to say so.
+	$script .= 'function allowed(u){if(!u)return false;try{var p=new URL(u,location.href);';
+	// The origin comparison carries the scheme, so it also settles the
+	// protocol: a javascript:, data: or file: URL has an opaque origin and
+	// never matches. No separate protocol test to keep in step.
+	$script .= 'if(allowedOrigins.indexOf(p.origin)===-1)return false;';
+	// A malformed escape makes decodeURIComponent() throw, which the catch
+	// turns into a refusal.
+	$script .= 'var path=decodeURIComponent(p.pathname).toLowerCase();';
+	$script .= 'if(adminPath&&(path===adminPath||path.indexOf(adminPath+"/")===0))return false;';
+	$script .= 'if(loginPath&&path===loginPath)return false;';
+	$script .= 'return p.href;}catch(e){return false;}}';
 	$script .= 'tools.forEach(function(t){';
 	$script .= 'if(t.name==="search_site"){t.execute=async function(a){var q=(a&&a.query)||"";var r=await fetch("' . $search_url . '?search="+encodeURIComponent(q));if(!r.ok)return{error:"search failed",status:r.status};return{results:await r.json()};};}';
-	$script .= 'else if(t.name==="fetch_as_markdown"){t.execute=async function(a){var u=(a&&a.url)||"";var r=await fetch(u,{headers:{"Accept":"text/markdown"}});return{contentType:r.headers.get("content-type")||"",body:await r.text()};};}';
+	// The path check above only sees the URL the agent asked for, and fetch()
+	// follows redirects: core sends /dashboard and /admin to wp-admin, and on a
+	// subdirectory install the root /wp-admin as well. So the request goes out
+	// without credentials, which gets the page a signed-out visitor sees and
+	// ignores any Set-Cookie on the way (a wp-login.php?reauth=1 hop would
+	// otherwise sign the visitor out), and the URL it ended on is checked again
+	// before the body is handed over.
+	// The tool asks for `?format=md`, which serves Markdown whatever the
+	// seopress_agent_ready_markdown_accept_negotiation filter says, and which
+	// a page cache keyed on the URL alone does not answer with the HTML page.
+	$script .= 'else if(t.name==="fetch_as_markdown"){t.execute=async function(a){var u=allowed((a&&a.url)||"");if(!u)return{error:"refused: not a public URL on this site"};var m=new URL(u);m.searchParams.set("format","md");u=m.href;var r=await fetch(u,{credentials:"omit",headers:{"Accept":"text/markdown"}});if(!allowed(r.url))return{error:"refused: redirected away from the public site"};return{contentType:r.headers.get("content-type")||"",body:await r.text()};};}';
 	$script .= '});';
+
 	if ( '' !== $extra_js ) {
 		$script .= $extra_js;
 	}
-	$script .= 'try{ctx.provideContext({tools:tools});}catch(e){}';
+
+	// registerTool() per tool is the current API. provideContext() was removed
+	// from the spec, so it is only reached on a polyfill that predates the
+	// change.
+	$script .= 'if(typeof ctx.registerTool==="function"){tools.forEach(function(t){try{ctx.registerTool(t);}catch(e){}});}';
+	$script .= 'else if(typeof ctx.provideContext==="function"){try{ctx.provideContext({tools:tools});}catch(e){}}';
 	$script .= '})();';
 
-	if ( function_exists( 'wp_print_inline_script_tag' ) ) {
-		wp_print_inline_script_tag( $script, array( 'id' => 'seopress-webmcp' ) );
-	} else {
-		echo "<script id=\"seopress-webmcp\">{$script}</script>"; //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-	}
+	// No function_exists() guard: wp_print_inline_script_tag() has shipped
+	// since WordPress 5.7 and the plugin requires 6.5, so the raw-echo
+	// fallback this used to carry could never run.
+	wp_print_inline_script_tag( $script, array( 'id' => 'seopress-webmcp' ) );
 }
 add_action( 'wp_footer', 'seopress_agent_ready_print_webmcp_script', 99 );
 

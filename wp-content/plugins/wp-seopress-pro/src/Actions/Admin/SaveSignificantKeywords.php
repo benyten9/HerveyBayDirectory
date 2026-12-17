@@ -25,6 +25,44 @@ class SaveSignificantKeywords implements ExecuteHooks {
 	protected $indexed = array();
 
 	/**
+	 * Posts whose fields were written in this request outside a save, keyed by
+	 * ID. Indexed when the request ends.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @var array<int,true>
+	 */
+	protected $pending = array();
+
+	/**
+	 * Posts being saved, from their status transition to
+	 * `wp_after_insert_post`, keyed by ID.
+	 *
+	 * Their meta writes queue nothing: `wp_after_insert_post` indexes them
+	 * once every field is written, and an admin save of an ACF post writes
+	 * dozens of them.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @var array<int,true>
+	 */
+	protected $saving = array();
+
+	/**
+	 * The cron event that indexes what one request could not.
+	 *
+	 * @since 10.5.0
+	 */
+	const DEFERRED_HOOK = 'seopress_pro_internal_linking_reindex';
+
+	/**
+	 * The option holding the IDs left for that event.
+	 *
+	 * @since 10.5.0
+	 */
+	const DEFERRED_OPTION = 'seopress_pro_internal_linking_pending';
+
+	/**
 	 *
 	 * @return void
 	 */
@@ -47,6 +85,9 @@ class SaveSignificantKeywords implements ExecuteHooks {
 		 * `wp_after_insert_post` runs after everything hooked to `save_post`,
 		 * so meta written by another plugin there is in place too.
 		 */
+		// From the status transition to `wp_after_insert_post`, the post's own
+		// meta writes queue nothing. See $saving.
+		add_action( 'transition_post_status', array( $this, 'markSaving' ), 0, 3 );
 		add_action( 'wp_after_insert_post', array( $this, 'afterInsert' ), 20, 2 );
 
 		// And once more after ACF has written its fields, for the flows that
@@ -54,7 +95,300 @@ class SaveSignificantKeywords implements ExecuteHooks {
 		// importers that call acf/save_post themselves.
 		add_action( 'acf/save_post', array( $this, 'afterAcfSave' ), 20 );
 
+		// And for the fields written with no save at all: a WXR import writes
+		// the meta after wp_insert_post(), and update_field() or
+		// update_post_meta() from custom code fire neither hook above (#1894).
+		// `delete_post_meta` fires before the row goes, while the field can
+		// still be recognised.
+		add_action( 'added_post_meta', array( $this, 'queueFromMeta' ), 10, 3 );
+		add_action( 'updated_post_meta', array( $this, 'queueFromMeta' ), 10, 3 );
+		add_action( 'delete_post_meta', array( $this, 'queueFromMeta' ), 10, 3 );
+
+		add_action( self::DEFERRED_HOOK, array( $this, 'indexDeferred' ) );
+
 		add_action( 'delete_post', array( $this, 'delete' ) );
+	}
+
+	/**
+	 * Queue a post when one of the fields it is indexed from is written.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int|int[] $meta_ids   The meta IDs. Unused.
+	 * @param int       $object_id  The post ID.
+	 * @param string    $meta_key   The meta key. The value is read from what is
+	 *                              stored, see readsMetaKey().
+	 *
+	 * @return void
+	 */
+	public function queueFromMeta( $meta_ids, $object_id, $meta_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed
+		$id = (int) $object_id;
+
+		if ( $id <= 0 || isset( $this->pending[ $id ] ) || isset( $this->saving[ $id ] ) ) {
+			return;
+		}
+
+		$post = get_post( $id );
+
+		// The checks of save() that read no meta come first: drafts,
+		// revisions and post types the index ignores stop here.
+		if ( ! $post || 'publish' !== $post->post_status ) {
+			return;
+		}
+
+		if ( ! array_key_exists( $post->post_type, seopress_get_service( 'WordPressData' )->getPostTypes() ) ) {
+			return;
+		}
+
+		if ( seopress_get_service( 'AdvancedOption' )->getAppearanceCaMetaboxe() ) {
+			return;
+		}
+
+		if ( ! seopress_pro_get_service( 'SignificantKeywords' )->readsMetaKey( $post, $meta_key ) ) {
+			return;
+		}
+
+		$this->queue( $id );
+	}
+
+	/**
+	 * Index a post when the request ends.
+	 *
+	 * The end of the request rather than right away: update_field() writes the
+	 * value and its reference one after the other, and an import writes every
+	 * field of the post in turn. A save later in the request takes the post
+	 * off the queue, see save().
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int $id The post ID.
+	 *
+	 * @return void
+	 */
+	public function queue( $id ) {
+		$this->pending[ (int) $id ] = true;
+
+		if ( ! has_action( 'shutdown', array( $this, 'indexPending' ) ) ) {
+			add_action( 'shutdown', array( $this, 'indexPending' ) );
+		}
+	}
+
+	/**
+	 * The number of posts indexed in one go, at the end of a request or per
+	 * cron run.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return int
+	 */
+	protected function getPendingBatchSize() {
+		/**
+		 * Filter how many posts are indexed in one go after their fields were
+		 * written outside a save. The rest is left to WP-Cron.
+		 *
+		 * @since 10.5.0
+		 *
+		 * @param int $size Default 50.
+		 */
+		return max( 1, (int) apply_filters( 'seopress_pro_internal_linking_pending_batch_size', 50 ) );
+	}
+
+	/**
+	 * Index the posts queued in this request.
+	 *
+	 * One batch is indexed now. A sync plugin or an import can write the fields
+	 * of thousands of posts in one request, so the rest goes to WP-Cron rather
+	 * than past the time limit.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return void
+	 */
+	public function indexPending() {
+		$ids           = array_keys( $this->pending );
+		$this->pending = array();
+
+		if ( empty( $ids ) ) {
+			return;
+		}
+
+		$size = $this->getPendingBatchSize();
+		$now  = array_slice( $ids, 0, $size );
+		$rest = array_slice( $ids, $size );
+
+		// Indexed now, so no longer waiting for cron if an earlier request left
+		// them there.
+		$this->updateDeferred( $rest, $now );
+
+		foreach ( $now as $id ) {
+			$this->save( $id, get_post( $id ) );
+		}
+	}
+
+	/**
+	 * Index the next batch left for WP-Cron.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return void
+	 */
+	public function indexDeferred() {
+		$ids = $this->getDeferred();
+
+		if ( empty( $ids ) ) {
+			return;
+		}
+
+		$batch = array_slice( $ids, 0, $this->getPendingBatchSize() );
+
+		// Taken off the list before indexing: a post that breaks the
+		// extraction must not stop every later run on the same batch.
+		$this->updateDeferred( array(), $batch );
+
+		foreach ( $batch as $id ) {
+			$this->save( $id, get_post( $id ) );
+		}
+	}
+
+	/**
+	 * The IDs left for WP-Cron.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return int[]
+	 */
+	protected function getDeferred() {
+		$ids = get_option( self::DEFERRED_OPTION, array() );
+
+		return is_array( $ids ) ? array_values( array_unique( array_map( 'intval', $ids ) ) ) : array();
+	}
+
+	/**
+	 * Add IDs to the list left for WP-Cron, and take others off it.
+	 *
+	 * The list is read again right before it is written, to lose as little as
+	 * possible to a request writing it at the same time.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int[] $add    The IDs to add.
+	 * @param int[] $remove The IDs to take off.
+	 *
+	 * @return void
+	 */
+	protected function updateDeferred( $add, $remove ) {
+		$stored = $this->getDeferred();
+
+		if ( empty( $add ) && empty( $stored ) ) {
+			return;
+		}
+
+		$ids = array_values( array_diff( array_unique( array_merge( $stored, array_map( 'intval', $add ) ) ), array_map( 'intval', $remove ) ) );
+
+		if ( $ids === $stored ) {
+			return;
+		}
+
+		if ( empty( $ids ) ) {
+			delete_option( self::DEFERRED_OPTION );
+			wp_clear_scheduled_hook( self::DEFERRED_HOOK );
+
+			return;
+		}
+
+		update_option( self::DEFERRED_OPTION, $ids, false );
+
+		if ( ! wp_next_scheduled( self::DEFERRED_HOOK ) ) {
+			wp_schedule_single_event( time(), self::DEFERRED_HOOK );
+		}
+	}
+
+	/**
+	 * The published posts the reindex walks, as a count.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $post_types The post types to walk. Those the index
+	 *                             ignores are left out.
+	 *
+	 * @return int
+	 */
+	public function countReindexable( $post_types ) {
+		global $wpdb;
+
+		$types = $this->getReindexableTypes( $post_types );
+
+		if ( empty( $types ) ) {
+			return 0;
+		}
+
+		$in = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ({$in})", $types ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $in only holds placeholders, one per post type.
+	}
+
+	/**
+	 * Index one batch of published posts, in ID order.
+	 *
+	 * For the posts published before the index read custom fields, which
+	 * nothing else reindexes. `wp seopress internal-linking reindex` calls it
+	 * until a batch comes back empty.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $post_types The post types to walk. Those the index
+	 *                             ignores are left out.
+	 * @param int      $after_id   Walk the posts after this ID.
+	 * @param int      $limit      The batch size.
+	 *
+	 * @return array{processed:int,indexed:int,last_id:int} The posts walked, those
+	 *         whose index was written, and the ID to start the next batch after.
+	 */
+	public function reindex( $post_types, $after_id = 0, $limit = 100 ) {
+		global $wpdb;
+
+		$result = array(
+			'processed' => 0,
+			'indexed'   => 0,
+			'last_id'   => (int) $after_id,
+		);
+
+		$types = $this->getReindexableTypes( $post_types );
+
+		if ( empty( $types ) ) {
+			return $result;
+		}
+
+		$in  = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ({$in}) AND ID > %d ORDER BY ID ASC LIMIT %d", array_merge( $types, array( (int) $after_id, max( 1, (int) $limit ) ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $in only holds placeholders, one per post type, and the replacements are built to match.
+
+		foreach ( $ids as $id ) {
+			$id = (int) $id;
+
+			++$result['processed'];
+			$result['last_id'] = $id;
+
+			if ( $this->save( $id, get_post( $id ) ) ) {
+				++$result['indexed'];
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * The requested post types the index covers.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $post_types The requested post types.
+	 *
+	 * @return string[]
+	 */
+	protected function getReindexableTypes( $post_types ) {
+		$covered = array_keys( seopress_get_service( 'WordPressData' )->getPostTypes() );
+
+		return array_values( array_intersect( array_map( 'strval', (array) $post_types ), $covered ) );
 	}
 
 	/**
@@ -74,7 +408,30 @@ class SaveSignificantKeywords implements ExecuteHooks {
 	 * @return void
 	 */
 	public function afterInsert( $id, $post ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
+		unset( $this->saving[ (int) $id ] );
+
 		$this->save( (int) $id, get_post( $id ) );
+	}
+
+	/**
+	 * Note that a post is being saved, until `wp_after_insert_post`.
+	 *
+	 * On the status transition rather than on `save_post`: wp_insert_post()
+	 * and wp_publish_post() both fire it first, and core adds `_pingme` and
+	 * `_encloseme` from it on every first publish.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string   $new_status The new status. Unused.
+	 * @param string   $old_status The old status. Unused.
+	 * @param \WP_Post $post       The post being saved.
+	 *
+	 * @return void
+	 */
+	public function markSaving( $new_status, $old_status, $post ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed
+		if ( $post instanceof \WP_Post ) {
+			$this->saving[ (int) $post->ID ] = true;
+		}
 	}
 
 	/**
@@ -128,6 +485,10 @@ class SaveSignificantKeywords implements ExecuteHooks {
 	 *              content for it.
 	 */
 	public function save( $id, $post ) {
+
+		// This pass reads the fields as they are now, so a meta write earlier
+		// in the request needs no second one when it ends.
+		unset( $this->pending[ (int) $id ] );
 
 		// Disable content analysis
 		if ( seopress_get_service( 'AdvancedOption' )->getAppearanceCaMetaboxe() ) {

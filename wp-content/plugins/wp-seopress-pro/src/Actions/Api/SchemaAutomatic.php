@@ -389,6 +389,10 @@ class SchemaAutomatic implements ExecuteHooks {
 			'events'        => '_seopress_pro_rich_snippets_events',
 			'products'      => '_seopress_pro_rich_snippets_product',
 			'book' => '_seopress_pro_rich_snippets_book',
+			'carousel'      => '_seopress_pro_rich_snippets_carousel',
+			'movie'         => '_seopress_pro_rich_snippets_movie',
+			'course_list'   => '_seopress_pro_rich_snippets_course_list',
+			'collection_page' => '_seopress_pro_rich_snippets_collection_page',
 			'softwareapp'   => '_seopress_pro_rich_snippets_softwareapp',
 			'services'      => '_seopress_pro_rich_snippets_service',
 			'review'        => '_seopress_pro_rich_snippets_review',
@@ -843,8 +847,10 @@ class SchemaAutomatic implements ExecuteHooks {
 				continue;
 			}
 
+			// update_post_meta() unslashes its value: slash it first, or a
+			// custom schema loses its backslashes.
 			$sanitized = $this->sanitize_meta_value( $key, $value );
-			update_post_meta( $post_id, $key, $sanitized );
+			update_post_meta( $post_id, $key, wp_slash( $sanitized ) );
 		}
 
 		// The runtime resolver in options-automatic-rich-snippets.php only
@@ -1127,10 +1133,19 @@ class SchemaAutomatic implements ExecuteHooks {
 				continue;
 			}
 
-			$group_ids = null; // null = not yet computed.
+			$group_ids   = null; // null = not yet computed.
+			$single_view = null;
 
 			foreach ( $group as $rule ) {
 				if ( ! is_array( $rule ) || empty( $rule['filter'] ) ) {
+					continue;
+				}
+
+				// "View is equal to Single" holds on every post, so it narrows
+				// nothing. Querying it would cap the group at the newest posts
+				// of the site before the other rules are applied.
+				if ( \SEOPressPro\Helpers\Schemas\SchemaView::FILTER === $rule['filter'] && \SEOPressPro\Helpers\Schemas\SchemaView::matchesSingle( $rule ) ) {
+					$single_view = $rule;
 					continue;
 				}
 
@@ -1145,6 +1160,11 @@ class SchemaAutomatic implements ExecuteHooks {
 				if ( empty( $group_ids ) ) {
 					break; // No point continuing this group.
 				}
+			}
+
+			// A group with only a View rule for single posts.
+			if ( null === $group_ids && null !== $single_view ) {
+				$group_ids = $this->get_post_ids_for_rule( $single_view );
 			}
 
 			if ( ! empty( $group_ids ) ) {
@@ -1189,7 +1209,7 @@ class SchemaAutomatic implements ExecuteHooks {
 	/**
 	 * Get post IDs matching a single rule.
 	 *
-	 * @param array $rule The rule: { filter, cond, cpt|taxo|postId }.
+	 * @param array $rule The rule: { filter, cond, cpt|taxo|tax|postId|view }.
 	 *
 	 * @return array Post IDs.
 	 */
@@ -1231,6 +1251,24 @@ class SchemaAutomatic implements ExecuteHooks {
 					'operator' => $is_not ? 'NOT IN' : 'IN',
 				),
 			);
+		} elseif ( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::FILTER === $filter ) {
+			$taxonomy = \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::taxonomy( $rule );
+			if ( '' === $taxonomy ) {
+				return array();
+			}
+			$query_args['post_type'] = $is_not ? 'any' : get_taxonomy( $taxonomy )->object_type;
+			$query_args['tax_query'] = array(
+				array(
+					'taxonomy' => $taxonomy,
+					'operator' => $is_not ? 'NOT EXISTS' : 'EXISTS',
+				),
+			);
+		} elseif ( \SEOPressPro\Helpers\Schemas\SchemaView::FILTER === $filter ) {
+			// An archive is not a post: a group for archives lists none.
+			if ( ! \SEOPressPro\Helpers\Schemas\SchemaView::matchesSingle( $rule ) ) {
+				return array();
+			}
+			$query_args['post_type'] = array_keys( get_post_types( array( 'public' => true ) ) );
 		} elseif ( 'postId' === $filter && ! empty( $rule['postId'] ) ) {
 			$post_id = (int) $rule['postId'];
 			if ( $is_not ) {
@@ -1672,7 +1710,7 @@ class SchemaAutomatic implements ExecuteHooks {
 		$all_meta = get_post_meta( $id );
 		foreach ( $all_meta as $key => $values ) {
 			if ( 0 === strpos( $key, '_seopress_pro_rich_snippets_' ) ) {
-				update_post_meta( $new_post_id, $key, maybe_unserialize( $values[0] ) );
+				update_post_meta( $new_post_id, $key, wp_slash( maybe_unserialize( $values[0] ) ) );
 			}
 		}
 

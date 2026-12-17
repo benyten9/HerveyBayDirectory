@@ -76,7 +76,7 @@ class SEOIssuesRepository extends AbstractRepository {
 
 		$tableName = esc_sql( $this->getTableName() );
 
-		$sql = $wpdb->prepare( "SELECT id FROM {$tableName} WHERE post_id = %d AND issue_name = %s", $postId, $issue_name );
+		$sql = $wpdb->prepare( "SELECT id FROM {$tableName} WHERE post_id = %d AND issue_name = %s", $postId, $issue_name ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name built from $wpdb->prefix, never from user input.
 
 		$result = $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $sql is the prepared statement built above.
 
@@ -252,10 +252,10 @@ class SEOIssuesRepository extends AbstractRepository {
 		$placeholders = implode( ', ', array_fill( 0, count( $keep_names ), '%s' ) );
 		$params       = array_merge( array( $postId, $issue_type ), $keep_names );
 
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name comes from $wpdb->prefix, and the IN () list holds one generated %s per kept name, which phpcs cannot count.
 		try {
 			return $wpdb->query(
 				$wpdb->prepare(
-					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					"DELETE FROM {$tableName} WHERE post_id = %d AND issue_type = %s AND issue_name NOT IN ({$placeholders})",
 					$params
 				)
@@ -263,20 +263,36 @@ class SEOIssuesRepository extends AbstractRepository {
 		} catch ( \Exception $e ) {
 			return false;
 		}
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 	}
 
-	public function getSEOIssue( $postId, $columns = array( '*' ) ) {
+	/**
+	 * Read the issues of one type on a post, with all their columns.
+	 *
+	 * @since 10.5.0 The second parameter is named for what it does. It was
+	 *               $columns, and it was bound to issue_type all along. A one
+	 *               item array is still accepted.
+	 *
+	 * @param int             $postId     Post ID.
+	 * @param string|string[] $issue_type The issue type, such as 'img_alt'.
+	 * @return array|null The rows, or null when there are none.
+	 */
+	public function getSEOIssue( $postId, $issue_type = '' ) {
 
 		global $wpdb;
-		$strColumns = implode( ', ', $columns );
-		$sql        = $wpdb->prepare(
+		if ( is_array( $issue_type ) ) {
+			$issue_type = implode( ', ', $issue_type );
+		}
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name comes from $wpdb->prefix, never from user input.
+		$sql = $wpdb->prepare(
 			"SELECT *
              FROM {$this->getTableName()}
              WHERE post_id = %d AND issue_type = %s
              LIMIT 100",
 			$postId,
-			$strColumns
+			$issue_type
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 		$result = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $sql is the prepared statement built above.
 

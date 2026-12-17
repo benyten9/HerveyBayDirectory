@@ -48,7 +48,7 @@ if ( $location_source == 'listing' ) {
         <?php if ( ! empty( $data['label'] ) ) : ?>
             <label class="directorist-search-field__label" for="addressId"><?php echo esc_attr( $data['label'] ); ?></label>
         <?php endif; ?>
-        <span class="directorist-input-icon directorist-filter-location-icon"><?php directorist_icon( 'fas fa-crosshairs' ); ?></span>
+        <button type="button" class="directorist-input-icon directorist-filter-location-icon" aria-label="<?php esc_attr_e( 'Use Current Location', 'directorist' ); ?>" title="<?php esc_attr_e( 'Use Current Location', 'directorist' ); ?>"><?php directorist_icon( 'fas fa-crosshairs' ); ?></button>
         <input type="text" name="address" id="addressId" value="<?php echo esc_attr( $value ); ?>" placeholder="<?php echo esc_attr( $data['placeholder'] ); ?>" autocomplete="off" class="directorist-form-element directorist-location-js location-name directorist-search-field__input" <?php echo ! empty( $data['required'] ) ? 'required="required"' : ''; ?>>
 
         <div class="address_result location-names" style="display: none"></div>

@@ -1,3 +1,52 @@
+/**
+ * The automatic schema form holds the fields of every schema type: over a
+ * thousand inputs, more than PHP reads by default (max_input_vars = 1000).
+ * PHP dropped the fields past the limit, and the save deleted their values.
+ * Only the fields of the selected type are posted; the save keeps the others.
+ *
+ * The fields are disabled while the browser reads the form, then enabled
+ * again, so a submit that is cancelled leaves the form as it was.
+ *
+ * @param {HTMLFormElement} form The submitted form.
+ */
+function seopressPostSelectedSchemaTypeOnly(form) {
+    const box = form && form.querySelector ? form.querySelector("#seopress-your-schema") : null;
+    if (!box) {
+        return;
+    }
+    const checked = box.querySelector("input[name='seopress_pro_rich_snippets_type']:checked");
+    const type = checked ? checked.value : "none";
+    // The two types whose wrapper is not named after their value.
+    const wrappers = { localbusiness: "local-business", softwareapp: "software-app" };
+    const selected = "wrap-rich-snippets-" + (wrappers[type] || type);
+
+    const disabled = [];
+    box.querySelectorAll(".seopress-schema-mapping-label ~ div").forEach(function (wrap) {
+        if (wrap.classList.contains(selected)) {
+            return;
+        }
+        wrap.querySelectorAll("input, select, textarea").forEach(function (field) {
+            if (!field.disabled) {
+                field.disabled = true;
+                disabled.push(field);
+            }
+        });
+    });
+
+    setTimeout(function () {
+        disabled.forEach(function (field) {
+            field.disabled = false;
+        });
+    }, 0);
+}
+
+// Last in the bubbling phase, after any handler that may cancel the submit.
+window.addEventListener("submit", function (event) {
+    if (!event.defaultPrevented) {
+        seopressPostSelectedSchemaTypeOnly(event.target);
+    }
+});
+
 //Schemas tabs
 jQuery(document).ready(function ($) {
 
@@ -1264,19 +1313,12 @@ jQuery(document).ready(function ($) {
     function select_and_change() {
         $('select[id$="[filter]"]').on("change", function (opt) {
             const val = $(this).val();
-            if ("taxonomy" === val) {
-                $(this).parent().find('select[id$="[taxo]"]').show();
-                $(this).parent().find('input[id$="[postId]"]').hide();
-                $(this).parent().find('select[id$="[cpt]"]').hide();
-            } else if ("post_type" === val) {
-                $(this).parent().find('select[id$="[taxo]"]').hide();
-                $(this).parent().find('input[id$="[postId]"]').hide();
-                $(this).parent().find('select[id$="[cpt]"]').show();
-            } else if ("postId" === val) {
-                $(this).parent().find('select[id$="[taxo]"]').hide();
-                $(this).parent().find('input[id$="[postId]"]').show();
-                $(this).parent().find('select[id$="[cpt]"]').hide();
-            }
+            const row = $(this).parent();
+            row.find('select[id$="[taxo]"]').toggle("taxonomy" === val);
+            row.find('input[id$="[postId]"]').toggle("postId" === val);
+            row.find('select[id$="[cpt]"]').toggle("post_type" === val);
+            row.find('select[id$="[view]"]').toggle("view" === val);
+            row.find('select[id$="[tax]"]').toggle("tax" === val);
         });
     }
     select_and_change();
@@ -1482,15 +1524,18 @@ jQuery(document).ready(function ($) {
 
     $("#seopress-your-schema .box-left > p ~ div").hide();
 
-    // Book is opt-in and uses the existing classic schema mapping controls.
-    const bookSelector = "#seopress-your-schema input[name='seopress_pro_rich_snippets_type']";
-    $("#seopress-your-schema .wrap-rich-snippets-book").toggle($(bookSelector + ":checked").val() === "book");
-    $(bookSelector).on('change', function() {
-        const isBook = $(this).val() === "book";
-        $("#seopress-your-schema .wrap-rich-snippets-book").toggle(isBook);
-        if (isBook) {
-            $("#seopress-your-schema .box-left > p ~ div").not(".wrap-rich-snippets-book").hide();
-        }
+    // Book, Carousel, Movie, Course list and Collection page are opt-in and use the existing classic schema mapping controls.
+    const typeSelector = "#seopress-your-schema input[name='seopress_pro_rich_snippets_type']";
+    ["book", "carousel", "movie", "course_list", "collection_page"].forEach(function(type) {
+        const wrap = ".wrap-rich-snippets-" + type;
+        $("#seopress-your-schema " + wrap).toggle($(typeSelector + ":checked").val() === type);
+        $(typeSelector).on('change', function() {
+            const isType = $(this).val() === type;
+            $("#seopress-your-schema " + wrap).toggle(isType);
+            if (isType) {
+                $("#seopress-your-schema .box-left > p ~ div").not(wrap).hide();
+            }
+        });
     });
 
     //Rich Snippets Select

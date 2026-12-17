@@ -561,6 +561,16 @@ if ( ! class_exists( 'ATBDP_Extensions' ) ) {
 
         public static function get_default_extensions() {
             return [
+                'directorist-zapier-integration' => [
+                    'name'        => 'Directorist Zapier Integration',
+                    'base'        => 'directorist-zapier-integration/directorist-zapier-integration.php',
+                    'description' => __( 'Automate workflows in Zapier when listings are created or updated, or when visitors submit inquiries.', 'directorist' ),
+                    'link'        => 'https://directorist.com/docs/directorist-zapier-integration/',
+                    'thumbnail'   => ATBDP_URL . 'assets/images/extensions/directorist-zapier-integration.jpg',
+                    'active'      => false,
+                    'item_id'     => 373628,
+                    'badges'      => [ self::get_product_badge( 'new', __( 'New', 'directorist' ) ) ],
+                ],
                 'directorist-events' => [
                     'name'        => 'Directorist Events',
                     'base'        => 'directorist-event/directorist-events.php',
@@ -1079,6 +1089,14 @@ if ( ! class_exists( 'ATBDP_Extensions' ) ) {
                     'active'      => true,
                     'badges'      => [ self::get_product_badge( 'new', __( 'New', 'directorist' ) ) ],
                 ],
+                'dmedlist' => [
+                    'name'        => 'dMedList',
+                    'description' => __( 'Doctor Directory & Medical Listing WordPress Theme', 'directorist' ),
+                    'link'        => 'https://directorist.com/product/dmedlist/',
+                    'demo_link'   => 'https://demo.directorist.com/theme/dmedlist/',
+                    'thumbnail'   => ATBDP_URL . 'assets/images/themes/dmedlist.webp',
+                    'active'      => true,
+                ],
                 'dlist' => [
                     'name'        => 'DList',
                     'description' => __( 'DList is a listing directory WordPress theme that provides immense opportunities to build any kind of directory or listing site. You may design pages on the front-end and watch them instantly come to life.', 'directorist' ),
@@ -1237,6 +1255,10 @@ if ( ! class_exists( 'ATBDP_Extensions' ) ) {
 
         // update_plugins
         public function update_plugins( array $args = array() ) {
+            if ( empty( self::$extensions_aliases ) ) {
+                $this->setup_extensions_alias();
+            }
+
             $default = array( 'plugin_key' => '' );
             $args    = wp_parse_args( $args, $default );
 

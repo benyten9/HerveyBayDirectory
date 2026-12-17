@@ -33,6 +33,7 @@ class Review extends JsonSchemaValue implements GetJsonData {
 			'reviewBody'    => '_seopress_pro_rich_snippets_review_body',
 			'positiveNotes' => '_seopress_pro_rich_snippets_review_positive_notes',
 			'negativeNotes' => '_seopress_pro_rich_snippets_review_negative_notes',
+			'ratingAuthor'  => '_seopress_pro_rich_snippets_review_author',
 		);
 	}
 
@@ -51,7 +52,17 @@ class Review extends JsonSchemaValue implements GetJsonData {
 			$variables['itemType'] = 'Thing';
 		}
 
-		$variables['ratingAuthor'] = '%%post_author%%';
+		// The review author is the name typed in the schema, so that each Review
+		// on a page can credit its own reviewer. Left empty, it stays the post
+		// author, as it always was.
+		$variables['ratingAuthor'] = isset( $variables['ratingAuthor'] ) && is_string( $variables['ratingAuthor'] ) ? trim( $variables['ratingAuthor'] ) : '';
+		if ( '' === $variables['ratingAuthor'] ) {
+			$variables['ratingAuthor'] = '%%post_author%%';
+		}
+
+		// The reviewed item keeps the post author it has always carried: the
+		// reviewer did not write the item under review.
+		$variables['itemAuthor'] = '%%post_author%%';
 
 		return $variables;
 	}
@@ -72,10 +83,14 @@ class Review extends JsonSchemaValue implements GetJsonData {
 
 		if ( isset( $variables['item'] ) ) {
 			$data['itemReviewed'] = array(
-				'@type'  => isset( $variables['itemType'] ) ? $variables['itemType'] : '',
-				'name'   => $variables['item'],
-				'author' => isset( $variables['ratingAuthor'] ) ? $variables['ratingAuthor'] : '',
+				'@type' => isset( $variables['itemType'] ) ? $variables['itemType'] : '',
+				'name'  => $variables['item'],
 			);
+
+			// schema.org gives an Organization no `author` property.
+			if ( isset( $variables['itemAuthor'] ) && 'Organization' !== $data['itemReviewed']['@type'] ) {
+				$data['itemReviewed']['author'] = $variables['itemAuthor'];
+			}
 		}
 
 		if ( isset( $variables['image'] ) ) {

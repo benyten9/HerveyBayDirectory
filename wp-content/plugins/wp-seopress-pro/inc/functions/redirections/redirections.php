@@ -8,6 +8,299 @@
 defined( 'ABSPATH' ) || exit( 'Please don&rsquo;t call the plugin directly. Thanks :)' );
 
 /**
+ * Reduce a hostname, typed in the settings or sent by a browser, to a form two
+ * of them can be compared in.
+ *
+ * Lowercased, without port and without the trailing dot of a fully qualified
+ * name. A line pasted as a URL (`https://old.example.com/`) keeps its host only,
+ * and an internationalized name is converted to the ASCII form browsers send in
+ * the Host header when the intl extension is there to do it.
+ *
+ * @since 10.5.0
+ *
+ * @param string $host Hostname, `host:port`, or a URL.
+ *
+ * @return string Normalized hostname, empty when nothing usable is left.
+ */
+function seopress_pro_normalize_host( $host ) {
+	// Not strtolower(): before PHP 8.2 it follows LC_CTYPE, and can change single
+	// bytes of a UTF-8 character. idn_to_ascii() lowercases the rest.
+	$host = strtr( trim( (string) $host ), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
+
+	if ( '' === $host ) {
+		return '';
+	}
+
+	if ( false !== strpos( $host, '/' ) ) {
+		$url    = ( false === strpos( $host, '//' ) ) ? 'http://' . $host : $host;
+		$parsed = wp_parse_url( $url, PHP_URL_HOST );
+		$host   = is_string( $parsed ) ? $parsed : '';
+	}
+
+	if ( '' !== $host && '[' !== $host[0] && substr_count( $host, ':' ) > 1 ) {
+		// A bare IPv6 address has no port. The Host header puts it in brackets.
+		return filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? '[' . $host . ']' : '';
+	}
+
+	if ( '' !== $host && '[' === $host[0] ) {
+		// IPv6 literal: the port, if any, comes after the closing bracket.
+		$end  = strpos( $host, ']' );
+		$host = ( false === $end ) ? '' : substr( $host, 0, $end + 1 );
+	} else {
+		$colon = strrpos( $host, ':' );
+		if ( false !== $colon ) {
+			$host = substr( $host, 0, $colon );
+		}
+	}
+
+	$host = rtrim( $host, '.' );
+
+	if ( '' !== $host && preg_match( '/[^\x20-\x7e]/', $host ) && function_exists( 'idn_to_ascii' ) ) {
+		$ascii = defined( 'INTL_IDNA_VARIANT_UTS46' ) ? idn_to_ascii( $host, 0, INTL_IDNA_VARIANT_UTS46 ) : idn_to_ascii( $host );
+		if ( is_string( $ascii ) && '' !== $ascii ) {
+			$host = strtolower( $ascii );
+		}
+	}
+
+	return $host;
+}
+
+/**
+ * The host one line of Site aliases stands for, if it can match a Host header.
+ *
+ * A line is a hostname, `host:port`, an IP address, or a URL pasted from the
+ * address bar. A wildcard, a character no hostname has, or a URL with a path or
+ * a query gives nothing: `old.com/shop` must not redirect the whole of
+ * `old.com`.
+ *
+ * @since 10.5.0
+ *
+ * @param string $entry One line of the setting.
+ *
+ * @return string Normalized host, empty when the line can never match.
+ */
+function seopress_pro_site_alias_host( $entry ) {
+	$entry = trim( (string) $entry );
+
+	if ( '' === $entry || false !== strpos( $entry, '*' ) ) {
+		return '';
+	}
+
+	if ( false !== strpos( $entry, '/' ) ) {
+		$parts = wp_parse_url( false === strpos( $entry, '//' ) ? 'http://' . $entry : $entry );
+
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+			return '';
+		}
+
+		if ( isset( $parts['path'] ) && '' !== trim( $parts['path'], '/' ) ) {
+			return '';
+		}
+	}
+
+	$host = seopress_pro_normalize_host( $entry );
+
+	if ( '' !== $host && '[' === $host[0] ) {
+		return filter_var( substr( $host, 1, -1 ), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? $host : '';
+	}
+
+	return preg_match( '/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/', $host ) ? $host : '';
+}
+
+/**
+ * The hostnames listed in Redirections > Site aliases.
+ *
+ * @since 10.5.0
+ *
+ * @return string[] Normalized hostnames, without duplicates.
+ */
+function seopress_pro_site_aliases() {
+	$raw = seopress_pro_get_service( 'OptionPro' )->get404SiteAliases();
+
+	if ( ! is_string( $raw ) || '' === trim( $raw ) ) {
+		return array();
+	}
+
+	$hosts = array_map( 'seopress_pro_site_alias_host', preg_split( '/[\s,]+/', $raw ) );
+
+	return array_values( array_unique( array_filter( $hosts, 'strlen' ) ) );
+}
+
+/**
+ * Hosts of the per-language domains set in WPML or Polylang.
+ *
+ * With one domain per language, each of them serves this site in its own
+ * language. They are never treated as aliases, or a whole language would be
+ * sent to the default domain.
+ *
+ * @since 10.5.0
+ *
+ * @return string[] Normalized hostnames.
+ */
+function seopress_pro_language_domain_hosts() {
+	$urls = array();
+
+	// WPML: negotiation type 2 is "a different domain per language".
+	if ( 2 === (int) apply_filters( 'wpml_setting', 0, 'language_negotiation_type' ) ) {
+		$domains = apply_filters( 'wpml_setting', array(), 'language_domains' );
+		if ( is_array( $domains ) ) {
+			$urls = array_merge( $urls, array_values( $domains ) );
+		}
+	}
+
+	// Polylang: force_lang 3 is "a different domain per language".
+	$polylang = get_option( 'polylang' );
+	if ( is_array( $polylang ) && isset( $polylang['force_lang'] ) && 3 === (int) $polylang['force_lang'] && ! empty( $polylang['domains'] ) && is_array( $polylang['domains'] ) ) {
+		$urls = array_merge( $urls, array_values( $polylang['domains'] ) );
+	}
+
+	$hosts = array();
+
+	foreach ( $urls as $url ) {
+		// WPML stores bare domains, Polylang full URLs.
+		$host = is_string( $url ) ? seopress_pro_normalize_host( $url ) : '';
+		if ( '' !== $host ) {
+			$hosts[] = $host;
+		}
+	}
+
+	return array_values( array_unique( $hosts ) );
+}
+
+/**
+ * Headers sent with the redirect of a site alias.
+ *
+ * The redirect depends on the Host header, which a shared cache does not
+ * always key on: behind a proxy that copies `X-Forwarded-Host` into the Host
+ * the site sees, a cached redirect could reach the home host itself and loop.
+ *
+ * @since 10.5.0
+ *
+ * @return array<string, string> Header names and values.
+ */
+function seopress_pro_site_alias_redirect_headers() {
+	return array(
+		'Cache-Control' => 'no-store, private',
+		'Vary'          => 'Host',
+	);
+}
+
+/**
+ * Where a request made on a site alias has to go, if anywhere.
+ *
+ * A site that moved to a new domain often keeps the old hostname pointing at
+ * the same install. Every page then answers on both hosts with a 200, and
+ * Search Console's Change of Address waits for path-preserving 301s that never
+ * come. Redirections cannot produce them: the matcher rebuilds the current URL
+ * from the home URL and never looks at the host the request came in on, so a
+ * catch-all regex also fires on the new domain and loops.
+ *
+ * The answer is the same path and query on the home URL, for a request whose
+ * Host header is one of the listed aliases. A request on the home host itself,
+ * or on the domain of a language, never redirects, even when that host was
+ * listed by mistake, so this cannot send a site to itself. Only GET and HEAD
+ * requests are redirected: a browser resends a redirected POST as a GET and
+ * the body is lost.
+ *
+ * The target is built from the `home` option, not from `home_url()`: a
+ * multilingual plugin filters the latter per request (`/de/` on a German
+ * page), and the language directory is already in the request path. The path
+ * the site is installed under is taken off the request before joining, so a
+ * site in `/blog` sends `/blog/about/` to `/blog/about/`, not
+ * `/blog/blog/about/`.
+ *
+ * @since 10.5.0
+ *
+ * @return string|null Absolute URL on the home host, or null to carry on.
+ */
+function seopress_pro_site_alias_redirect_url() {
+	if ( empty( $_SERVER['HTTP_HOST'] ) ) {
+		return null;
+	}
+
+	if ( isset( $_SERVER['REQUEST_METHOD'] ) && ! in_array( strtoupper( (string) $_SERVER['REQUEST_METHOD'] ), array( 'GET', 'HEAD' ), true ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared with two fixed methods.
+		return null;
+	}
+
+	$aliases = seopress_pro_site_aliases();
+
+	if ( empty( $aliases ) ) {
+		return null;
+	}
+
+	$request_host = seopress_pro_normalize_host( wp_unslash( $_SERVER['HTTP_HOST'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared, as a whole, against the hostnames the site owner saved.
+
+	$home      = (string) get_option( 'home' );
+	$home_host = seopress_pro_normalize_host( (string) wp_parse_url( $home, PHP_URL_HOST ) );
+
+	if ( '' === $request_host || '' === $home_host || $request_host === $home_host ) {
+		return null;
+	}
+
+	if ( ! in_array( $request_host, $aliases, true ) || in_array( $request_host, seopress_pro_language_domain_hosts(), true ) ) {
+		return null;
+	}
+
+	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Kept raw so the path and query reach the new host exactly as requested; wp_redirect() sanitizes the Location.
+
+	// Split by hand: parse_url() reads a request for `//evil.test/x` as a host.
+	$parts = explode( '?', $request_uri, 2 );
+	$path  = $parts[0];
+	$query = isset( $parts[1] ) ? $parts[1] : '';
+
+	// An absolute-form request target (`GET http://old.example.com/about/`).
+	if ( preg_match( '#^[a-z][a-z0-9+.-]*://[^/]*(/.*)?$#i', $path, $matches ) ) {
+		$path = isset( $matches[1] ) ? $matches[1] : '/';
+	}
+
+	$path = ltrim( seopress_pro_strip_home_path( '/' . ltrim( $path, '/' ) ), '/' );
+
+	$target = untrailingslashit( $home ) . '/' . $path;
+
+	if ( '' !== $query ) {
+		$target .= '?' . $query;
+	}
+
+	/**
+	 * Filter the URL a request made on a site alias is sent to.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string|null $target       Absolute URL on the home host. Return null to serve the request as is.
+	 * @param string      $request_host The alias the request came in on.
+	 */
+	return apply_filters( 'seopress_redirections_site_alias_url', $target, $request_host );
+}
+
+/**
+ * Send a request made on a site alias to the same path on the home URL.
+ *
+ * @since 10.5.0
+ *
+ * @return void
+ */
+function seopress_pro_redirect_site_alias() {
+	$target = seopress_pro_site_alias_redirect_url();
+
+	if ( empty( $target ) ) {
+		return;
+	}
+
+	if ( ! headers_sent() ) {
+		foreach ( seopress_pro_site_alias_redirect_headers() as $name => $value ) {
+			header( $name . ': ' . $value );
+		}
+	}
+
+	wp_redirect( $target, 301, 'SEOPress' ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- The host comes from the home option. wp_safe_redirect() checks against home_url(), which multilingual plugins filter per domain.
+	exit;
+}
+// Before the free plugin's per-post, per-term and category redirects
+// (priority 1): a relative target would otherwise send a visitor of the old
+// domain through it once more.
+add_action( 'template_redirect', 'seopress_pro_redirect_site_alias', 0 );
+
+/**
  * Do redirect
  */
 function seopress_301_do_redirect() {
@@ -15,14 +308,13 @@ function seopress_301_do_redirect() {
 		return;
 	}
 
-	global $wp;
 	global $post;
 
-	$home_url = home_url( $wp->request );
+	$home_url = home_url( seopress_pro_requested_path() );
 
 	// WPML.
 	if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
-		$home_url = untrailingslashit( home_url( $wp->request ) );
+		$home_url = untrailingslashit( home_url( seopress_pro_requested_path() ) );
 	}
 
 	if ( ! isset( $_SERVER['QUERY_STRING'] ) ) {
@@ -32,7 +324,7 @@ function seopress_301_do_redirect() {
 	// Parsed before being decoded: parse_url() turns every C1 byte into an
 	// underscore, so decoding first destroyed the non-Latin characters this
 	// path is then compared against. See seopress_pro_parse_url_decoded().
-	$raw_current_url = add_query_arg( $_SERVER['QUERY_STRING'], '', $home_url );
+	$raw_current_url = add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ), '', $home_url ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
 	$get_current_url = seopress_pro_parse_url_decoded( $raw_current_url );
 
 	// Kept decoded and escaped exactly as before: this one is not compared
@@ -61,15 +353,16 @@ function seopress_301_do_redirect() {
 	// WPML.
 	if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
 		add_filter( 'wpml_get_home_url', 'seopress_remove_wpml_home_url_filter', 20, 5 );
-		$home_url2        = home_url( $wp->request );
-		$get_current_url2 = seopress_pro_parse_url_decoded( add_query_arg( $_SERVER['QUERY_STRING'], '', $home_url2 ) );
+		$home_url2        = home_url( seopress_pro_requested_path() );
+		$get_current_url2 = seopress_pro_parse_url_decoded( add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ), '', $home_url2 ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
 		remove_filter( 'wpml_get_home_url', 'seopress_remove_wpml_home_url_filter', 20 );
 	}
 
 	// Weglot. Decoded like the others: the origin is stored decoded, so an
-	// encoded path here could never match it either.
+	// encoded path here could never match it either. Unslashed too: Weglot
+	// builds its URL from REQUEST_URI as it is.
 	if ( function_exists( 'weglot_get_current_full_url' ) ) {
-		$get_current_url_weglot = seopress_pro_parse_url_decoded( weglot_get_current_full_url() );
+		$get_current_url_weglot = seopress_pro_parse_url_decoded( wp_unslash( weglot_get_current_full_url() ) );
 	}
 
 	$uri               = '';
@@ -209,6 +502,34 @@ function seopress_301_do_redirect() {
 		$seopress_get_page = $page_uri3;
 	}
 
+	// The request went through `index.php`, which WP::parse_request() removed
+	// from `$wp->request`. An origin stored with it (`index.php?route=x`, the
+	// shape of most legacy shop URLs) is looked up after the request as it
+	// came, with its parameters, and without them only once every other origin
+	// has been tried. See #1986.
+	//
+	// Each time, only when what was found before it would not redirect:
+	// getPageByTitle() also returns a disabled rule or a 404 log entry, and the
+	// 404 of `/index.php/foo` is logged as `foo`. That entry hid the
+	// `index.php/foo` rule for good.
+	//
+	// Decoded like $uri above: seopress_pro_parse_url_decoded() escapes the
+	// path too, and `l'ete` was looked up as `l&#039;ete`.
+	$index_php_path  = '';
+	$index_php_query = '';
+	$through_index   = seopress_pro_request_is_through_index_php();
+	if ( $through_index ) {
+		$index_php_path  = isset( $get_current_url['path'] ) ? htmlspecialchars_decode( $get_current_url['path'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) : '';
+		$index_php_query = ! empty( $get_current_url['query'] ) ? htmlspecialchars_decode( $get_current_url['query'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) : '';
+	}
+
+	if ( $through_index && ! seopress_pro_redirection_takes_request( $seopress_get_page, true ) ) {
+		$index_php_page = seopress_pro_get_index_php_redirection( $index_php_path, $index_php_query, $has_home_path ? $home_path : '' );
+		if ( seopress_pro_redirection_takes_request( $index_php_page, true ) ) {
+			$seopress_get_page = $index_php_page;
+		}
+	}
+
 	// Find URL in Redirections post type --- IGNORE ALL PARAMETERS.
 	if ( empty( $seopress_get_page ) ) {
 		$if_exact_match = false;
@@ -291,6 +612,18 @@ function seopress_301_do_redirect() {
 		$if_exact_match = empty( $get_current_url['query'] );
 	}
 
+	// With `index.php`, without the parameters. Only when what was found so
+	// far is nothing, or a redirection that handleRedirectionWithId() will
+	// refuse because of the parameters: `/index.php?utm=1` was answered by a
+	// `/` rule before #1986, and an `index.php` rule must not take it.
+	if ( $through_index && '' !== $index_php_query && ! seopress_pro_redirection_takes_request( $seopress_get_page, $if_exact_match ) ) {
+		$index_php_page = seopress_pro_get_index_php_redirection( $index_php_path, '', $has_home_path ? $home_path : '' );
+		if ( $index_php_page ) {
+			$seopress_get_page = $index_php_page;
+			$if_exact_match    = false;
+		}
+	}
+
 	do_action( 'seopress_before_redirect', $seopress_get_page );
 
 	if ( ! isset( $seopress_get_page->ID ) ) {
@@ -318,6 +651,86 @@ function seopress_301_do_redirect() {
 }
 add_action( 'template_redirect', 'seopress_301_do_redirect', 1 );
 
+/**
+ * Find a redirection stored under the `index.php` form of the request.
+ *
+ * Tried in the forms the default matcher tries a request in, the same ones
+ * the URL tester looks up, then again with the install path in front.
+ *
+ * @since 10.5.0
+ *
+ * @param string $path      Request path, without the install path.
+ * @param string $query     Query string, decoded, or an empty string.
+ * @param string $home_path Install path when the request carried it, else ''.
+ *
+ * @return WP_Post|false
+ */
+function seopress_pro_get_index_php_redirection( $path, $query, $home_path = '' ) {
+	$base = seopress_pro_add_index_php( trim( (string) $path, '/' ) );
+
+	if ( '' === $query ) {
+		$candidates = array( $base . '/', $base );
+	} else {
+		$candidates = array( $base . '/?' . $query . '/', $base . '?' . $query, $base . '/?' . $query );
+	}
+
+	if ( '' !== $home_path ) {
+		$prefixed = array();
+		foreach ( $candidates as $candidate ) {
+			$prefixed[] = $home_path . '/' . $candidate;
+		}
+		$candidates = array_merge( $candidates, $prefixed );
+	}
+
+	// In one go: on a site with `/index.php/%postname%/` permalinks, every
+	// page view comes through here.
+	return seopress_pro_get_service( 'Redirection' )->get_first_page_by_titles( $candidates );
+}
+
+/**
+ * Whether handleRedirectionWithId() redirects the request with this post.
+ *
+ * getPageByTitle() also returns a post that never redirects: a 404 log entry,
+ * a disabled or unpublished redirection, one restricted to the other logged-in
+ * status, or one without a destination. A redirection found once the
+ * parameters were dropped answers only when it does not require an exact
+ * match of them.
+ *
+ * @since 10.5.0
+ *
+ * @param WP_Post|false|string $page           Post found, if any.
+ * @param bool                 $if_exact_match Whether it was found with the parameters.
+ *
+ * @return bool
+ */
+function seopress_pro_redirection_takes_request( $page, $if_exact_match ) {
+	if ( ! isset( $page->ID ) || 'publish' !== get_post_status( $page->ID ) ) {
+		return false;
+	}
+
+	if ( ! get_post_meta( $page->ID, '_seopress_redirections_enabled', true ) ) {
+		return false;
+	}
+
+	$logged_status = get_post_meta( $page->ID, '_seopress_redirections_logged_status', true );
+	if ( ( 'only_logged_in' === $logged_status && ! is_user_logged_in() ) || ( 'only_not_logged_in' === $logged_status && is_user_logged_in() ) ) {
+		return false;
+	}
+
+	$type = (string) get_post_meta( $page->ID, '_seopress_redirections_type', true );
+	if ( '410' !== $type && '451' !== $type && '' === (string) get_post_meta( $page->ID, '_seopress_redirections_value', true ) ) {
+		return false;
+	}
+
+	if ( $if_exact_match ) {
+		return true;
+	}
+
+	$mode = (string) get_post_meta( $page->ID, '_seopress_redirections_param', true );
+
+	return '' !== $mode && 'exact_match' !== $mode;
+}
+
 // Disable guess redirect URL for 404.
 if ( seopress_pro_get_service( 'OptionPro' )->get404DisableGuessAutomaticRedirects() === '1' ) {
 	add_filter( 'do_redirect_guess_404_permalink', '__return_false' );
@@ -327,10 +740,10 @@ if ( seopress_pro_get_service( 'OptionPro' )->get404DisableGuessAutomaticRedirec
  * Create Redirection in Post Type.
  */
 function seopress_404_create_redirect() {
-	global $wp;
 	global $post;
 
-	$get_current_url = htmlspecialchars( rawurldecode( add_query_arg( array(), $wp->request ) ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+	$raw_current_url = rawurldecode( add_query_arg( array(), seopress_pro_requested_path() ) );
+	$get_current_url = htmlspecialchars( $raw_current_url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 
 	// A request the site makes to itself is not a visitor hitting a missing
 	// page. Guarding here rather than at each caller means no call site can
@@ -357,8 +770,18 @@ function seopress_404_create_redirect() {
 			continue;
 		}
 
-		// Check if pattern starts with a dot (file extension like .js, .css).
-		if ( 0 === strpos( $kw, '.' ) ) {
+		// Matched against the request as sent: the escaped copy turns `&` and
+		// `'` into entities, which an expression would never match.
+		$regex_match = seopress_404_exclude_regex_matches( $kw, $raw_current_url );
+
+		if ( null !== $regex_match ) {
+			// A line starting with `regex:`, read as a regular expression.
+			if ( $regex_match ) {
+				$match = true;
+				break;
+			}
+		} elseif ( 0 === strpos( $kw, '.' ) ) {
+			// Check if pattern starts with a dot (file extension like .js, .css).
 			// Match file extension at end of URL.
 			if ( substr( strtolower( $get_current_url ), -strlen( $kw ) ) === strtolower( $kw ) ) {
 				$match = true;
@@ -390,6 +813,20 @@ function seopress_404_create_redirect() {
 	if ( false === $match ) {
 		$seopress_get_page = seopress_pro_get_service( 'Redirection' )->getPageByTitle( $get_current_url, '', 'seopress_404' );
 
+		// A redirection on this URL stores the unescaped path, which the
+		// matcher compares. Without this lookup, a redirection that does not
+		// answer got a second, escaped row next to it.
+		if ( ! $seopress_get_page && $raw_current_url !== $get_current_url ) {
+			$redirection = seopress_pro_get_service( 'Redirection' )->getPageByTitle( $raw_current_url, '', 'seopress_404' );
+
+			// Same casing only: below, any other title is inserted as a new row,
+			// and that row must be the escaped path.
+			if ( $redirection && $redirection->post_title === $raw_current_url ) {
+				$seopress_get_page = $redirection;
+				$get_current_url   = $raw_current_url;
+			}
+		}
+
 		// Get Title.
 		if ( '' != $seopress_get_page ) {
 			$seopress_get_post_title = $seopress_get_page->post_title;
@@ -400,12 +837,12 @@ function seopress_404_create_redirect() {
 		// Get User Agent.
 		$seopress_get_ua = '';
 		if ( ! empty( $_SERVER['HTTP_USER_AGENT'] ) ) {
-			$seopress_get_ua = $_SERVER['HTTP_USER_AGENT'];
+			$seopress_get_ua = sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) );
 		}
 
 		// Get Full Origin.
 		$seopress_get_referer = '';
-		$seopress_get_referer = htmlspecialchars( rawurldecode( home_url( $wp->request ) ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+		$seopress_get_referer = htmlspecialchars( rawurldecode( home_url( seopress_pro_requested_path() ) ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 
 		if ( $get_current_url && $seopress_get_post_title != $get_current_url ) {
 			// Security: Enforce maximum 404 entries limit to prevent DDOS attacks.
@@ -413,7 +850,9 @@ function seopress_404_create_redirect() {
 
 			$id = wp_insert_post(
 				array(
-					'post_title'  => $get_current_url,
+					// wp_insert_post() unslashes it: the backslash of a `%5C` was lost,
+					// and the next visit did not find the row.
+					'post_title'  => wp_slash( $get_current_url ),
 					'meta_input'  => array(
 						'seopress_404_count'            => 1,
 						'seopress_redirections_ua'      => sanitize_text_field( $seopress_get_ua ),
@@ -737,7 +1176,7 @@ function seopress_is_bot() {
 
 	$bot_regex = apply_filters( 'seopress_404_bots', $bot_regex );
 
-	$user_agent = empty( $_SERVER['HTTP_USER_AGENT'] ) ? false : $_SERVER['HTTP_USER_AGENT'];
+	$user_agent = empty( $_SERVER['HTTP_USER_AGENT'] ) ? false : wp_unslash( $_SERVER['HTTP_USER_AGENT'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched against the bot regex only, and sanitize_text_field() strips percent-encoded sequences, which would change which agents match.
 
 	if ( ! empty( $bot_regex ) && ! empty( $user_agent ) ) {
 		return preg_match( $bot_regex, $user_agent );
@@ -756,13 +1195,13 @@ function seopress_404_log() {
 				if ( '1' != seopress_is_bot() && seopress_pro_get_service( 'OptionPro' )->get404Enable() ) {
 					seopress_404_create_redirect();
 				}
-				wp_redirect( get_home_url(), seopress_pro_get_service( 'OptionPro' )->get404RedirectStatusCode() );
+				wp_safe_redirect( get_home_url(), seopress_pro_get_service( 'OptionPro' )->get404RedirectStatusCode() );
 				exit;
 			} else {
 				if ( '1' != seopress_is_bot() && seopress_pro_get_service( 'OptionPro' )->get404Enable() ) {
 					seopress_404_create_redirect();
 				}
-				wp_redirect( get_home_url(), '301' );
+				wp_safe_redirect( get_home_url(), '301' );
 				exit;
 			}
 		} elseif ( 'custom' === seopress_pro_get_service( 'OptionPro' )->get404RedirectHome() && '' !== seopress_pro_get_service( 'OptionPro' )->get404RedirectUrl() ) {
@@ -770,13 +1209,13 @@ function seopress_404_log() {
 				if ( '1' != seopress_is_bot() && seopress_pro_get_service( 'OptionPro' )->get404Enable() ) {
 					seopress_404_create_redirect();
 				}
-				wp_redirect( seopress_pro_get_service( 'OptionPro' )->get404RedirectUrl(), seopress_pro_get_service( 'OptionPro' )->get404RedirectStatusCode() );
+				wp_redirect( seopress_pro_get_service( 'OptionPro' )->get404RedirectUrl(), seopress_pro_get_service( 'OptionPro' )->get404RedirectStatusCode() ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A redirection target is whatever the site owner saved, external hosts included, which is what wp_safe_redirect() would refuse.
 				exit;
 			} else {
 				if ( '1' != seopress_is_bot() && seopress_pro_get_service( 'OptionPro' )->get404Enable() ) {
 					seopress_404_create_redirect();
 				}
-				wp_redirect( seopress_pro_get_service( 'OptionPro' )->get404RedirectUrl(), '301' );
+				wp_redirect( seopress_pro_get_service( 'OptionPro' )->get404RedirectUrl(), '301' ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A redirection target is whatever the site owner saved, external hosts included, which is what wp_safe_redirect() would refuse.
 				exit;
 			}
 		} elseif ( '1' != seopress_is_bot() && seopress_pro_get_service( 'OptionPro' )->get404Enable() ) {
@@ -791,13 +1230,75 @@ function seopress_404_log() {
 add_action( 'template_redirect', 'seopress_404_log' );
 
 /**
+ * Match a 404 exclusion line written as a regular expression.
+ *
+ * Only a line starting with `regex:` is one: `regex:^feed$`, or
+ * `regex:(?i)^feed$` to ignore case. The marker cannot be mistaken for a path,
+ * so every line written before it existed, `/fr/` included, keeps its meaning,
+ * and so do the entries other code adds through the `seopress_404_exclude`
+ * filter. Slashes and `#` in the expression need no escaping, since it is
+ * rebuilt with its own delimiter. The request carries no leading slash, so
+ * both `regex:^tag/.+` and `regex:^/tag/.+` are tried against it.
+ *
+ * @param string $line    One exclusion line, trimmed.
+ * @param string $request The request, decoded and not HTML-escaped, without
+ *                        its leading slash.
+ *
+ * @return bool|null Whether the request matches, or null when the line is not
+ *                   a regular expression. An invalid one matches nothing.
+ */
+function seopress_404_exclude_regex_matches( $line, $request ) {
+	if ( 0 !== stripos( $line, 'regex:' ) ) {
+		return null;
+	}
+
+	$body = trim( substr( $line, strlen( 'regex:' ) ) );
+
+	if ( '' === $body ) {
+		return false;
+	}
+
+	// Escape every `#` that is not already escaped, so `#` and `\#` both mean
+	// a literal `#` once it is the delimiter.
+	$pattern = '#' . preg_replace( '/\\\\.(*SKIP)(*FAIL)|#/s', '\\#', $body ) . '#';
+
+	// An invalid expression makes preg_match() raise a warning. `@` would hide
+	// it from the log but not from a custom error handler (Query Monitor, an
+	// error tracker), which would then report it on every 404.
+	set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
+		static function () {
+			return true;
+		}
+	);
+
+	$matches = false;
+
+	foreach ( array( $request, '/' . $request ) as $subject ) {
+		$result = preg_match( $pattern, $subject );
+
+		if ( 1 === $result ) {
+			$matches = true;
+		}
+
+		if ( 1 === $result || false === $result ) {
+			break;
+		}
+	}
+
+	restore_error_handler();
+
+	return $matches;
+}
+
+/**
  * Add user-defined paths to 404 exclude list.
  *
- * A pattern takes one of three forms, matched against the request without its
+ * A pattern takes one of four forms, matched against the request without its
  * leading slash:
  *
  * - `.css`      a file extension, matched at the end of the request
  * - `^purge/`   anchored, matched at the start of the request only
+ * - `regex:^feed$` a regular expression, see seopress_404_exclude_regex_matches()
  * - `wp-content/cache` anywhere in the request
  *
  * @param array $exclude The default exclude paths.
@@ -855,7 +1356,7 @@ function seopress_prevent_title_redirection_already_exist( $post ) {
 		wp_delete_post( $post->ID );
 		$exist_redirect_post = seopress_pro_get_service( 'Redirection' )->getPageByTitle( $post->post_title, '', 'seopress_404' );
 
-		$referer = isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : admin_url( 'edit.php?post_type=seopress_404' );
+		$referer = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : admin_url( 'edit.php?post_type=seopress_404' );
 		$url     = remove_query_arg( 'wp-post-new-reload', $referer );
 		set_transient(
 			'seopress_prevent_title_redirection_already_exist',

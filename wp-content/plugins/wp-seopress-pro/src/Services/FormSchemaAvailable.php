@@ -192,6 +192,18 @@ class FormSchemaAvailable {
 				'notices' => array(),
 			),
 			array(
+				'class'   => '\\SEOPressPro\\Services\\Forms\\Schemas\\FormSchemaCarousel',
+				'type'    => 'carousel',
+				'label'   => __( 'Carousel (ItemList)', 'wp-seopress-pro' ),
+				'notices' => array(),
+			),
+			array(
+				'class'   => '\\SEOPressPro\\Services\\Forms\\Schemas\\FormSchemaMovie',
+				'type'    => 'movie',
+				'label'   => __( 'Movie', 'wp-seopress-pro' ),
+				'notices' => array(),
+			),
+			array(
 				'class'   => '\\SEOPressPro\\Services\\Forms\\Schemas\\FormSchemaCustom',
 				'type'    => 'custom',
 				'label'   => __( 'Custom', 'wp-seopress-pro' ),

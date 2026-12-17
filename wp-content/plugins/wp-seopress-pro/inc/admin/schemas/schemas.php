@@ -37,7 +37,9 @@ function seopress_get_schemas_filters() {
 	return array(
 		'post_type' => __( 'Post Type', 'wp-seopress-pro' ),
 		'taxonomy'  => __( 'Term Taxonomy', 'wp-seopress-pro' ),
+		'tax'       => __( 'Taxonomy', 'wp-seopress-pro' ),
 		'postId'    => __( 'Post ID', 'wp-seopress-pro' ),
+		'view'      => __( 'View', 'wp-seopress-pro' ),
 	);
 }
 
@@ -423,6 +425,13 @@ function seopress_schemas_display_column( $column, $post_id ) {
 						}
 					} elseif ( 'postId' === $value['filter'] ) {
 						$label = esc_html( $value['postId'] );
+						$html .= " <strong>$filter</strong> <em>$cond</em> \"$label\" ";
+					} elseif ( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::FILTER === $value['filter'] && '' !== \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::taxonomy( $value ) ) {
+						$label = esc_html( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::label( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::taxonomy( $value ) ) );
+						$html .= " <strong>$filter</strong> <em>$cond</em> \"$label\" ";
+					} elseif ( \SEOPressPro\Helpers\Schemas\SchemaView::FILTER === $value['filter'] ) {
+						$views = \SEOPressPro\Helpers\Schemas\SchemaView::labels();
+						$label = esc_html( isset( $value['view'], $views[ $value['view'] ] ) ? $views[ $value['view'] ] : $views[ \SEOPressPro\Helpers\Schemas\SchemaView::SINGLE ] );
 						$html .= " <strong>$filter</strong> <em>$cond</em> \"$label\" ";
 					}
 					$html .= esc_html__( 'and', 'wp-seopress-pro' );
@@ -892,8 +901,20 @@ function seopress_schemas_cpt( $post ) {
 									'value'      => 'courses',
 									'label'      => esc_html__( 'Course', 'wp-seopress-pro' ),
 									'icon'       => 'dashicons-welcome-learn-more',
-									'desc'       => esc_html__( 'For educational courses.', 'wp-seopress-pro' ),
+									'desc'       => esc_html__( 'For each course page listed by a Course list.', 'wp-seopress-pro' ),
 									'deprecated' => true,
+								),
+								array(
+									'value' => \SEOPressPro\Helpers\Schemas\CourseList::TYPE,
+									'label' => esc_html__( 'Course list (ItemList)', 'wp-seopress-pro' ),
+									'icon'  => 'dashicons-welcome-learn-more',
+									'desc'  => esc_html__( 'For archives listing your courses.', 'wp-seopress-pro' ),
+								),
+								array(
+									'value' => \SEOPressPro\Helpers\Schemas\CollectionPage::TYPE,
+									'label' => esc_html__( 'Collection page (CollectionPage)', 'wp-seopress-pro' ),
+									'icon'  => 'dashicons-category',
+									'desc'  => esc_html__( 'For category, tag and custom taxonomy archives.', 'wp-seopress-pro' ),
 								),
 								array(
 									'value' => 'recipes',
@@ -936,6 +957,18 @@ function seopress_schemas_cpt( $post ) {
 									'label' => esc_html__( 'Book', 'wp-seopress-pro' ),
 									'icon' => 'dashicons-book',
 									'desc' => esc_html__( 'For books and publications.', 'wp-seopress-pro' ),
+								),
+								array(
+									'value' => 'carousel',
+									'label' => esc_html__( 'Carousel (ItemList)', 'wp-seopress-pro' ),
+									'icon'  => 'dashicons-images-alt2',
+									'desc'  => esc_html__( 'For pages listing several items of the same type.', 'wp-seopress-pro' ),
+								),
+								array(
+									'value' => 'movie',
+									'label' => esc_html__( 'Movie', 'wp-seopress-pro' ),
+									'icon'  => 'dashicons-video-alt2',
+									'desc'  => esc_html__( 'For movie pages, such as the pages a movie carousel links to.', 'wp-seopress-pro' ),
 								),
 								array(
 									'value' => 'softwareapp',
@@ -1041,10 +1074,28 @@ function seopress_schemas_cpt( $post ) {
 										}
 										echo '</select>';
 
+										// TAXONOMY.
+										$class     = \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::FILTER === $_rule['filter'] ? '' : 'hidden';
+										$value_tax = isset( $_rule['tax'] ) ? $_rule['tax'] : '';
+										printf( "\t<select id=\"%1\$s[g%2\$s][i%3\$s][tax]\" name=\"%1\$s[g%2\$s][i%3\$s][tax]\" class=\"%4\$s\">\n", esc_attr( $_id_name_for ), esc_attr( $_group ), esc_attr( $_index ), esc_attr( $class ) );
+										foreach ( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::labels() as $_tax_slug => $_tax_label ) {
+											echo "\t\t" . '<option ' . selected( $value_tax, $_tax_slug, false ) . ' value="' . esc_attr( $_tax_slug ) . '">' . esc_html( $_tax_label ) . '</option>' . "\n";
+										}
+										echo '</select>';
+
 										// INPUT.
 										$class       = 'postId' === $_rule['filter'] ? '' : 'hidden';
 										$valuePostId = isset( $_rule['postId'] ) ? $_rule['postId'] : '';
 										printf( "\t<input type=\"text\" id=\"%1\$s[g%2\$s][i%3\$s][postId]\" name=\"%1\$s[g%2\$s][i%3\$s][postId]\" class=\"%4\$s\" value=\"%5\$s\" />\n", esc_attr( $_id_name_for ), esc_attr( $_group ), esc_attr( $_index ), esc_attr( $class ), esc_attr( $valuePostId ) );
+
+										// VIEW.
+										$class      = \SEOPressPro\Helpers\Schemas\SchemaView::FILTER === $_rule['filter'] ? '' : 'hidden';
+										$value_view = isset( $_rule['view'] ) ? $_rule['view'] : \SEOPressPro\Helpers\Schemas\SchemaView::SINGLE;
+										printf( "\t<select id=\"%1\$s[g%2\$s][i%3\$s][view]\" name=\"%1\$s[g%2\$s][i%3\$s][view]\" class=\"%4\$s\">\n", esc_attr( $_id_name_for ), esc_attr( $_group ), esc_attr( $_index ), esc_attr( $class ) );
+										foreach ( \SEOPressPro\Helpers\Schemas\SchemaView::labels() as $_view => $_view_label ) {
+											echo "\t\t" . '<option ' . selected( $value_view, $_view, false ) . ' value="' . esc_attr( $_view ) . '">' . esc_html( $_view_label ) . '</option>' . "\n";
+										}
+										echo '</select>';
 
 										// Buttons.
 										echo ' <span class="dashicons dashicons-plus-alt ' . esc_attr( $_id_name_for ) . '_and" data-group="' . esc_attr( $_group ) . '"></span>';
@@ -1079,6 +1130,10 @@ function seopress_schemas_cpt( $post ) {
 						require_once __DIR__ . '/automatic/Product.php';
 						require_once __DIR__ . '/automatic/SoftwareApp.php';
 						require_once __DIR__ . '/automatic/Book.php';
+						require_once __DIR__ . '/automatic/Carousel.php';
+						require_once __DIR__ . '/automatic/Movie.php';
+						require_once __DIR__ . '/automatic/CourseList.php';
+						require_once __DIR__ . '/automatic/CollectionPage.php';
 						require_once __DIR__ . '/automatic/Service.php';
 						require_once __DIR__ . '/automatic/Review.php';
 						require_once __DIR__ . '/automatic/Custom.php';
@@ -1110,52 +1165,86 @@ function seopress_schemas_cpt( $post ) {
 
 	<?php
 
+	seopress_schemas_product_presets_script();
+}
+
+/**
+ * Mappings the classic "new schema" screen presets when Product is picked.
+ *
+ * Price is left on "None": the Product schema then publishes the price
+ * WooCommerce charges, sale included, and the regular price as the ListPrice.
+ * The "Product for WooCommerce" template of the React editor does the same.
+ *
+ * @return array<string, string> Select name => mapped value.
+ */
+function seopress_schemas_product_mapping_presets() {
+	return array(
+		'seopress_pro_rich_snippets_product_name'         => 'post_title',
+		'seopress_pro_rich_snippets_product_description'  => 'post_excerpt',
+		'seopress_pro_rich_snippets_product_img'          => 'post_thumbnail',
+		'seopress_pro_rich_snippets_product_sku'          => 'product_sku',
+		'seopress_pro_rich_snippets_product_price_valid_date' => 'product_date_to',
+		'seopress_pro_rich_snippets_product_global_ids'   => 'product_barcode_type',
+		'seopress_pro_rich_snippets_product_global_ids_value' => 'product_barcode',
+		'seopress_pro_rich_snippets_product_availability' => 'product_stock',
+	);
+}
+
+/**
+ * Print the script that presets the Product mappings on the classic
+ * "new schema" screen. Existing schemas keep their own mappings.
+ *
+ * @return void
+ */
+function seopress_schemas_product_presets_script() {
 	global $pagenow;
 
-	if ( isset( $pagenow ) && 'post-new.php' === $pagenow ) :
+	if ( ! isset( $pagenow ) || 'post-new.php' !== $pagenow ) {
+		return;
+	}
 
-		?>
-
+	?>
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
 		const $ = jQuery
+		const presets = <?php echo wp_json_encode( seopress_schemas_product_mapping_presets() ); ?>;
 
-		$("input[name='seopress_pro_rich_snippets_type']").on("change", function(e) {
-			console.log("change");
-			const val = $(this).val()
-			if (val !== "products") {
+		$("input[name='seopress_pro_rich_snippets_type']").on("change", function() {
+			if ($(this).val() !== "products") {
 				return;
 			}
 
-			$("select[name='seopress_pro_rich_snippets_product_name']").val("post_title")
-			$("select[name='seopress_pro_rich_snippets_product_description']").val("post_excerpt")
-			$("select[name='seopress_pro_rich_snippets_product_img']").val("post_thumbnail")
-			$("select[name='seopress_pro_rich_snippets_product_price']").val(
-				"product_regular_price")
-			$("select[name='seopress_pro_rich_snippets_product_sku']").val("product_sku")
-			$("select[name='seopress_pro_rich_snippets_product_price_valid_date']").val(
-				"product_date_to")
-			$("select[name='seopress_pro_rich_snippets_product_global_ids']").val(
-				"product_barcode_type")
-			$("select[name='seopress_pro_rich_snippets_product_global_ids_value']").val(
-				"product_barcode")
-			$("select[name='seopress_pro_rich_snippets_product_availability']").val("product_stock")
+			Object.keys(presets).forEach(function(name) {
+				$("select[name='" + name + "']").val(presets[name])
+			})
 		})
 	})
 </script>
-		<?php
-	endif;
+	<?php
 }
 
 /**
  * Save inputs schema automatic.
  *
- * @param array $inputs The inputs.
- * @param int   $postId The post ID.
+ * The form holds the fields of every type, but only posts those of the type
+ * selected (seopress-pro-rich-snippets.js): all of them together go over
+ * PHP's default max_input_vars, and PHP drops the fields past the limit. The
+ * fields of another type are then not in the request, and are kept as they
+ * are rather than deleted.
+ *
+ * @param array  $inputs The inputs.
+ * @param int    $postId The post ID.
+ * @param string $type   The schema type these inputs belong to. Empty for
+ *                       inputs saved whatever the type.
  *
  * @return void
  */
-function seopress_save_inputs_schema_automatic( $inputs, $postId ) {
+function seopress_save_inputs_schema_automatic( $inputs, $postId, $type = '' ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Called from seopress_schemas_save_metabox(), which checks the nonce.
+	if ( '' !== $type && isset( $_POST['seopress_pro_rich_snippets_type'] ) && sanitize_key( wp_unslash( $_POST['seopress_pro_rich_snippets_type'] ) ) !== $type ) {
+		return;
+	}
+
 	foreach ( $inputs as $key => $item ) {
 		if ( isset( $_POST[ $key ] ) ) {
 			if ( $_POST[ $key ] === 'none' ) {
@@ -1168,7 +1257,8 @@ function seopress_save_inputs_schema_automatic( $inputs, $postId ) {
 			} elseif ( $_POST[ $key ] === '' || $_POST[ $key ] === null ) {
 				delete_post_meta( $postId, $item['key'] );
 			} else {
-				update_post_meta( $postId, $item['key'], esc_html( $_POST[ $key ] ) );
+				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- esc_html() is the escaping this value needs and the one the REST route applies. sanitize_text_field() would strip the %xx sequences of an image URL and flatten line breaks.
+				update_post_meta( $postId, $item['key'], wp_slash( esc_html( wp_unslash( $_POST[ $key ] ) ) ) );
 			}
 		} else {
 			delete_post_meta( $postId, $item['key'] );
@@ -1187,7 +1277,7 @@ function seopress_save_inputs_schema_automatic( $inputs, $postId ) {
 function seopress_schemas_save_metabox( $post_id, $post ) {
 	// Nonce.
 	if ( ! isset( $_POST['seopress_schemas_cpt_nonce'] ) || ! wp_verify_nonce(
-		$_POST['seopress_schemas_cpt_nonce'],
+		sanitize_text_field( wp_unslash( $_POST['seopress_schemas_cpt_nonce'] ) ),
 		plugin_basename( __FILE__ )
 	) ) {
 		return $post_id;
@@ -1207,16 +1297,27 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		update_post_meta( $post_id, '_seopress_pro_rich_snippets_rules', wp_slash( $rules ) );
 	}
 	if ( isset( $_POST['seopress_pro_rich_snippets_type'] ) ) {
-		update_post_meta( $post_id, '_seopress_pro_rich_snippets_type', esc_html( $_POST['seopress_pro_rich_snippets_type'] ) );
+		update_post_meta( $post_id, '_seopress_pro_rich_snippets_type', wp_slash( esc_html( sanitize_text_field( wp_unslash( $_POST['seopress_pro_rich_snippets_type'] ) ) ) ) );
 	}
 
-	$book_inputs = array();
-	foreach ( \SEOPressPro\Helpers\Schemas\Book::meta_keys() as $meta_key ) {
-		foreach ( array( '', '_cf', '_tax', '_manual_global' ) as $suffix ) {
-			$book_inputs[ ltrim( $meta_key, '_' ) . $suffix ] = array( 'key' => $meta_key . $suffix );
+	foreach ( array(
+		'book'     => '\SEOPressPro\Helpers\Schemas\Book',
+		'carousel' => '\SEOPressPro\Helpers\Schemas\Carousel',
+		'movie'    => '\SEOPressPro\Helpers\Schemas\Movie',
+	) as $helper_type => $helper ) {
+		$helper_inputs = array();
+		foreach ( $helper::fields() as $key => $field ) {
+			$meta_key = $helper::PREFIX . $key;
+			$suffixes = array( '', '_cf', '_tax', '_manual_global' );
+			if ( isset( $field['mapping'] ) && 'image' === $field['mapping'] ) {
+				$suffixes = array_merge( $suffixes, array( '_manual_img_global', '_manual_img_library_global', '_manual_img_library_global_width', '_manual_img_library_global_height' ) );
+			}
+			foreach ( $suffixes as $suffix ) {
+				$helper_inputs[ ltrim( $meta_key, '_' ) . $suffix ] = array( 'key' => $meta_key . $suffix );
+			}
 		}
+		seopress_save_inputs_schema_automatic( $helper_inputs, $post_id, $helper_type );
 	}
-	seopress_save_inputs_schema_automatic( $book_inputs, $post_id );
 
 	// Article.
 	$inputsArticle = array(
@@ -1342,7 +1443,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		),
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsArticle, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsArticle, $post_id, 'articles' );
 
 	// Local Business.
 	$inputsLocalBusiness = array(
@@ -1558,7 +1659,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		),
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsLocalBusiness, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsLocalBusiness, $post_id, 'localbusiness' );
 
 	// FAQ.
 	$inputsFaq = array(
@@ -1588,7 +1689,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		),
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsFaq, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsFaq, $post_id, 'faq' );
 
 	// Course.
 	$inputsCourse = array(
@@ -1667,7 +1768,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsCourse, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsCourse, $post_id, 'courses' );
 
 	// Recipe.
 	$inputsRecipe = array(
@@ -1838,7 +1939,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		),
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsRecipe, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsRecipe, $post_id, 'recipes' );
 
 	// Job.
 	$inputsJob = array(
@@ -2104,7 +2205,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_jobs_location_requirement_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsJob, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsJob, $post_id, 'jobs' );
 
 	// Video.
 	$inputsVideo = array(
@@ -2193,7 +2294,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_videos_url_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsVideo, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsVideo, $post_id, 'videos' );
 
 	// Event.
 	$inputsEvent = array(
@@ -2531,7 +2632,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_events_attendance_mode_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsEvent, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsEvent, $post_id, 'events' );
 
 	// Product.
 	$inputsProduct = array(
@@ -2725,7 +2826,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_product_energy_consumption_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsProduct, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsProduct, $post_id, 'products' );
 
 	// Software App.
 	$inputsSoftware = array(
@@ -2815,7 +2916,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 		),
 	);
 
-	seopress_save_inputs_schema_automatic( $inputsSoftware, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsSoftware, $post_id, 'softwareapp' );
 
 	// Service.
 	$inputsService = array(
@@ -3057,7 +3158,7 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_service_price_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsService, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsService, $post_id, 'services' );
 
 	// Review.
 	$inputsReview = array(
@@ -3143,11 +3244,12 @@ function seopress_schemas_save_metabox( $post_id, $post ) {
 			'key' => '_seopress_pro_rich_snippets_review_body_manual_global',
 		),
 	);
-	seopress_save_inputs_schema_automatic( $inputsReview, $post_id );
+	seopress_save_inputs_schema_automatic( $inputsReview, $post_id, 'review' );
 
 	// Custom.
 	if ( isset( $_POST['seopress_pro_rich_snippets_custom'] ) ) {
-		update_post_meta( $post_id, '_seopress_pro_rich_snippets_custom', esc_html( $_POST['seopress_pro_rich_snippets_custom'] ) );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A mapping pointer such as manual_custom_global, escaped with esc_html() like every other field of this form. The JSON-LD body is the next key, and goes through seopress_pro_kses_json_ld().
+		update_post_meta( $post_id, '_seopress_pro_rich_snippets_custom', wp_slash( esc_html( wp_unslash( $_POST['seopress_pro_rich_snippets_custom'] ) ) ) );
 	}
 	if ( isset( $_POST['seopress_pro_rich_snippets_custom_manual_custom_global'] ) && ! empty( $_POST['seopress_pro_rich_snippets_custom_manual_custom_global'] ) ) {
 		// Printed into wp_head() on every post the template applies to: keep the

@@ -50,6 +50,7 @@ class CommandPaletteIndex {
 	private static function pro_tabs() {
 		$page = 'seopress-pro-page';
 		return array(
+			self::tab( 'social/og-images', __( 'Generated social images', 'wp-seopress-pro' ), array( 'open graph', 'og:image', 'social image', 'twitter', 'card', 'generate' ), __( 'Social Networks › Generated images', 'wp-seopress-pro' ), 'seopress-social', 'tab_seopress_social_images' ),
 			self::tab( 'pro/local-business', __( 'Local Business', 'wp-seopress-pro' ), array( 'local business', 'gmb', 'address', 'hours', 'schema' ), __( 'PRO › Local Business', 'wp-seopress-pro' ), $page, 'tab_seopress_local_business' ),
 			self::tab( 'pro/ai', __( 'AI settings', 'wp-seopress-pro' ), array( 'ai', 'openai', 'gemini', 'generate', 'chatgpt' ), __( 'PRO › AI', 'wp-seopress-pro' ), $page, 'tab_seopress_ai' ),
 			self::tab( 'pro/breadcrumbs', __( 'Breadcrumbs settings', 'wp-seopress-pro' ), array( 'breadcrumbs', 'navigation', 'schema' ), __( 'PRO › Breadcrumbs', 'wp-seopress-pro' ), $page, 'tab_seopress_breadcrumbs' ),
@@ -105,6 +106,7 @@ class CommandPaletteIndex {
 	private static function injected_fields() {
 		return array(
 			self::setting( 'pro/video-sitemap', __( 'Enable XML Video Sitemap', 'wp-seopress-pro' ), array( 'video', 'sitemap', 'xml', 'movie' ), __( 'XML Sitemap › General', 'wp-seopress-pro' ), 'seopress-xml-sitemap', 'tab_seopress_sitemaps_general', 'seopress_xml_sitemap_video_enable' ),
+			self::setting( 'pro/sitemap-exclude-redirected', __( 'Exclude redirected content', 'wp-seopress-pro' ), array( 'redirect', 'redirection', 'sitemap', 'xml', '301', '410' ), __( 'XML Sitemap › General', 'wp-seopress-pro' ), 'seopress-xml-sitemap', 'tab_seopress_sitemaps_general', 'seopress_xml_sitemap_exclude_redirected' ),
 			self::setting( 'pro/rewrite-search', __( 'Search results base URL', 'wp-seopress-pro' ), array( 'search', 'rewrite', 'slug', 'permalink' ), __( 'Advanced › Advanced', 'wp-seopress-pro' ), 'seopress-advanced', 'tab_seopress_advanced_advanced', 'seopress_rewrite_search' ),
 			self::setting( 'pro/appearance-ps-col', __( 'Page Speed column', 'wp-seopress-pro' ), array( 'page speed', 'column', 'performance' ), __( 'Advanced › Appearance', 'wp-seopress-pro' ), 'seopress-advanced', 'tab_seopress_advanced_appearance', 'seopress_advanced_appearance_ps_col' ),
 			self::setting( 'pro/appearance-search-console', __( 'Search Console data column', 'wp-seopress-pro' ), array( 'search console', 'column', 'gsc' ), __( 'Advanced › Appearance', 'wp-seopress-pro' ), 'seopress-advanced', 'tab_seopress_advanced_appearance', 'seopress_advanced_appearance_search_console' ),
@@ -273,6 +275,7 @@ class CommandPaletteIndex {
 			self::setting( 'pro/404-redirect', __( 'Redirect 404 to', 'wp-seopress-pro' ), array( '404', 'redirect', 'homepage' ), $ctx, $page, $tab, 'seopress_404_redirect_home' ),
 			self::setting( 'pro/404-redirect-custom-url', __( 'Redirect 404 to a specific URL', 'wp-seopress-pro' ), array( '404', 'redirect', 'custom', 'url' ), $ctx, $page, $tab, 'seopress_404_redirect_custom_url' ),
 			self::setting( 'pro/404-status', __( 'Status code of redirections', 'wp-seopress-pro' ), array( 'status', 'code', '301', '302' ), $ctx, $page, $tab, 'seopress_404_redirect_status_code' ),
+			self::setting( 'pro/404-site-aliases', __( 'Site aliases (old domains)', 'wp-seopress-pro' ), array( 'alias', 'domain', 'migration', 'host', 'redirect' ), $ctx, $page, $tab, 'seopress_404_site_aliases' ),
 			self::setting( 'pro/404-default-param', __( 'Default query parameters mode for new redirects', 'wp-seopress-pro' ), array( '404', 'query', 'parameters', 'redirect' ), $ctx, $page, $tab, 'seopress_404_default_param' ),
 			self::setting( 'pro/404-disable-suggestions', __( 'Disable redirect suggestions', 'wp-seopress-pro' ), array( '404', 'suggestions', 'disable', 'redirect' ), $ctx, $page, $tab, 'seopress_404_disable_automatic_redirects' ),
 			self::setting( 'pro/404-mails', __( 'Email notifications (404)', 'wp-seopress-pro' ), array( 'email', '404', 'notification' ), $ctx, $page, $tab, 'seopress_404_enable_mails' ),
@@ -290,6 +293,7 @@ class CommandPaletteIndex {
 		return array(
 			self::setting( 'pro/ps-url', __( 'URL to analyse', 'wp-seopress-pro' ), array( 'url', 'page speed', 'analyse' ), $ctx, $page, $tab, 'seopress_ps_url' ),
 			self::setting( 'pro/ps-api-key', __( 'Google PageSpeed API key', 'wp-seopress-pro' ), array( 'api key', 'pagespeed', 'google' ), $ctx, $page, $tab, 'seopress_ps_api_key' ),
+			self::setting( 'pro/ps-cron-enable', __( 'Daily analysis', 'wp-seopress-pro' ), array( 'cron', 'pagespeed', 'daily', 'schedule' ), $ctx, $page, $tab, 'seopress_ps_cron_enable' ),
 		);
 	}
 
@@ -303,6 +307,8 @@ class CommandPaletteIndex {
 		return array(
 			self::setting( 'pro/ai-provider', __( 'AI provider', 'wp-seopress-pro' ), array( 'ai', 'provider', 'openai', 'gemini', 'claude' ), $ctx, $page, $tab, 'seopress_ai_provider' ),
 			self::setting( 'pro/ai-alt-text', __( 'Auto Alt Text', 'wp-seopress-pro' ), array( 'alt text', 'image', 'ai', 'automatic' ), $ctx, $page, $tab, 'seopress_ai_openai_alt_text' ),
+			self::setting( 'pro/ai-image-custom-instructions', __( 'Custom AI instructions for images', 'wp-seopress-pro' ), array( 'alt text', 'caption', 'image', 'ai', 'instructions', 'prompt' ), $ctx, $page, $tab, 'seopress_ai_image_custom_instructions' ),
+			self::setting( 'pro/ai-image-post-context', __( 'Post context for images', 'wp-seopress-pro' ), array( 'alt text', 'caption', 'image', 'ai', 'keywords', 'context' ), $ctx, $page, $tab, 'seopress_ai_image_post_context' ),
 		);
 	}
 
@@ -360,6 +366,7 @@ class CommandPaletteIndex {
 			self::setting( 'pro/gsc-site-url', __( 'Site URL (Search Console)', 'wp-seopress-pro' ), array( 'site url', 'gsc', 'property' ), $ctx, $page, $tab, 'seopress_gsc_site_url' ),
 			self::setting( 'pro/gsc-domain-property', __( 'Use domain property (Search Console)', 'wp-seopress-pro' ), array( 'domain property', 'gsc', 'search console' ), $ctx, $page, $tab, 'seopress_gsc_domain_property' ),
 			self::setting( 'pro/gsc-date-range', __( 'Date range (Search Console)', 'wp-seopress-pro' ), array( 'date range', 'gsc', 'period', 'search console' ), $ctx, $page, $tab, 'seopress_gsc_date_range' ),
+			self::setting( 'pro/gsc-auto-inspect', __( 'Inspect new posts automatically (Search Console)', 'wp-seopress-pro' ), array( 'inspect', 'index status', 'gsc', 'search console' ), $ctx, $page, $tab, 'seopress_gsc_auto_inspect' ),
 		);
 	}
 

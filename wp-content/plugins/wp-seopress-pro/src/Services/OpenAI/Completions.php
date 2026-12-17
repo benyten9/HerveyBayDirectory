@@ -871,7 +871,7 @@ class Completions {
 	 * @param string $provider The AI provider (openai, deepseek, gemini, etc.).
 	 * @return bool True if supports multimodal content, false otherwise
 	 */
-	private function supportsMultimodal( $provider = 'openai' ) {
+	public function supportsMultimodal( $provider = 'openai' ) {
 		switch ( strtolower( $provider ) ) {
 			case 'openai':
 				return true;
@@ -1731,6 +1731,61 @@ class Completions {
 	}
 
 	/**
+	 * The largest image sent to a provider, in bytes.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @param string $url The image.
+	 *
+	 * @return int
+	 */
+	protected function image_max_bytes( $url ) {
+		/**
+		 * Filter the largest image the chat will read or download, in bytes.
+		 *
+		 * @since 10.4.0
+		 *
+		 * @param int    $bytes Maximum size. Default 5 MB.
+		 * @param string $url   The image being fetched.
+		 */
+		return (int) apply_filters( 'seopress_ai_image_max_bytes', 5 * MB_IN_BYTES, $url );
+	}
+
+	/**
+	 * Whether an attachment has a local file under the image size cap yet.
+	 *
+	 * An original over the cap is sent as its largest generated size, and
+	 * those do not exist yet when `add_attachment` fires: WordPress creates
+	 * them after inserting the attachment. The generation on upload asks this
+	 * to know whether it has to wait for them (wp-seopress-pro#2121).
+	 *
+	 * True when there is no local file to measure (offloaded media): the
+	 * image is then fetched over HTTP, and waiting would not change that.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @param int $attachment_id The attachment.
+	 *
+	 * @return bool
+	 */
+	public function hasImageUnderSizeLimit( $attachment_id ) {
+		$attachment_id = (int) $attachment_id;
+		$path          = get_attached_file( $attachment_id );
+
+		if ( ! $path || ! is_readable( $path ) ) {
+			return true;
+		}
+
+		$max_bytes = $this->image_max_bytes( (string) wp_get_attachment_url( $attachment_id ) );
+
+		if ( 1 > $max_bytes ) {
+			return false;
+		}
+
+		return null !== $this->largest_file_under( $attachment_id, $path, $max_bytes );
+	}
+
+	/**
 	 * Fetch an image and convert it to base64 for the multimodal APIs.
 	 *
 	 * Public because it is part of this service's surface: the AI Assistant
@@ -1748,15 +1803,7 @@ class Completions {
 	public function fetchImageAsBase64( $url, $attachment_id = 0 ) {
 		$url = is_string( $url ) ? $url : '';
 
-		/**
-		 * Filter the largest image the chat will read or download, in bytes.
-		 *
-		 * @since 10.4.0
-		 *
-		 * @param int    $bytes Maximum size. Default 5 MB.
-		 * @param string $url   The image being fetched.
-		 */
-		$max_bytes = (int) apply_filters( 'seopress_ai_image_max_bytes', 5 * MB_IN_BYTES, $url );
+		$max_bytes = $this->image_max_bytes( $url );
 
 		$this->oversized_image_limit = 0;
 
@@ -2523,6 +2570,162 @@ class Completions {
 	}
 
 	/**
+	 * The content the post metadata is generated from.
+	 *
+	 * The editor sends the content it shows, saved or not: a user who replaces
+	 * the content of a post and clicks the AI button before the autosave wants
+	 * metadata about what they see, not about the stored version (see #2028).
+	 * Without it (bulk actions, WP-CLI, page builders, an older free plugin),
+	 * or when it is blank, the stored post_content is used.
+	 *
+	 * @param int         $post_id        The post ID.
+	 * @param string|null $editor_content The content in the editor, if sent.
+	 *
+	 * @return string The raw content, sanitized by the caller.
+	 */
+	private function getSourceContent( $post_id, $editor_content = null ) {
+		if ( is_string( $editor_content ) && '' !== trim( $editor_content ) ) {
+			return $editor_content;
+		}
+
+		return (string) get_post_field( 'post_content', $post_id );
+	}
+
+	/**
+	 * The target keywords the post prompts ask the model to use.
+	 *
+	 * The prompts require "at least one of these keywords". Duplicator plugins
+	 * copy `_seopress_analysis_target_kw`, so a duplicate whose content was
+	 * replaced kept the keywords of the original post and got metadata mixing
+	 * both topics (see #2028). When the content mentions none of them, they
+	 * are left out, as for a post without keywords. Without content, they are
+	 * kept: the model then has nothing else to go on.
+	 *
+	 * A keyword counts as mentioned when the content contains it, or contains
+	 * each of its words in any order, a word also matching its plural or a
+	 * short ending (see wordsMatch()). The whole content is searched, not only
+	 * the 500 words sent to the model.
+	 *
+	 * @param int    $post_id The post ID.
+	 * @param string $content The stripped content, before the 500-word trim and the permalink fallback.
+	 *
+	 * @return string|null The comma-separated keywords, or null.
+	 */
+	private function getPromptKeywords( $post_id, $content ) {
+		$keywords = get_post_meta( $post_id, '_seopress_analysis_target_kw', true );
+
+		if ( empty( $keywords ) || ! is_string( $keywords ) ) {
+			return null;
+		}
+
+		$text = $this->normalizeKeywordText( wp_strip_all_tags( (string) $content ) );
+
+		if ( '' === $text ) {
+			return $keywords;
+		}
+
+		$content_words = null;
+
+		foreach ( explode( ',', $keywords ) as $keyword ) {
+			$keyword = $this->normalizeKeywordText( $keyword );
+
+			if ( '' === $keyword ) {
+				continue;
+			}
+
+			if ( false !== strpos( $text, $keyword ) ) {
+				return $keywords;
+			}
+
+			if ( null === $content_words ) {
+				$content_words = array_unique( $this->splitWords( $text ) );
+			}
+
+			$keyword_words = $this->splitWords( $keyword );
+			$mentioned     = ! empty( $keyword_words );
+
+			foreach ( $keyword_words as $keyword_word ) {
+				$found = false;
+
+				foreach ( $content_words as $content_word ) {
+					if ( $this->wordsMatch( $keyword_word, $content_word ) ) {
+						$found = true;
+						break;
+					}
+				}
+
+				if ( ! $found ) {
+					$mentioned = false;
+					break;
+				}
+			}
+
+			if ( $mentioned ) {
+				return $keywords;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Decode the entities, lowercase and trim a text for keyword matching.
+	 *
+	 * @param string $text The text.
+	 *
+	 * @return string
+	 */
+	private function normalizeKeywordText( $text ) {
+		$text = html_entity_decode( (string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+
+		return trim( $text );
+	}
+
+	/**
+	 * Split a text into its words (runs of letters and digits).
+	 *
+	 * @param string $text The text.
+	 *
+	 * @return string[]
+	 */
+	private function splitWords( $text ) {
+		$words = preg_split( '/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+
+		return is_array( $words ) ? $words : array();
+	}
+
+	/**
+	 * Whether two lowercase words are the same word, give or take an ending.
+	 *
+	 * They match when equal, or when the shorter one has at least 4 letters,
+	 * both share its first letters but the last one (at least 4), and the
+	 * longer one has at most 3 more letters past them: "recipe" and
+	 * "recipes", "surf" and "surfing", "chaussure" and "chaussures", but not
+	 * "city" and "cities", nor "cheap" and "cheese".
+	 *
+	 * @param string $a A word.
+	 * @param string $b Another word.
+	 *
+	 * @return bool
+	 */
+	private function wordsMatch( $a, $b ) {
+		if ( $a === $b ) {
+			return true;
+		}
+
+		$length_a = mb_strlen( $a, 'UTF-8' );
+		$length_b = mb_strlen( $b, 'UTF-8' );
+		$prefix   = max( 4, min( $length_a, $length_b ) - 1 );
+
+		if ( max( $length_a, $length_b ) - $prefix > 3 ) {
+			return false;
+		}
+
+		return mb_substr( $a, 0, $prefix, 'UTF-8' ) === mb_substr( $b, 0, $prefix, 'UTF-8' );
+	}
+
+	/**
 	 * Generate titles and descriptions for a post.
 	 *
 	 * This function generates titles and descriptions based on the provided parameters.
@@ -2533,6 +2736,8 @@ class Completions {
 	 * @param bool   $autosave  Whether this is an autosave operation, useful for bulk actions (default is false).
 	 * @param string $provider  The AI provider to use (default is null, uses user's saved preference).
 	 * @param string $nonce     Security nonce for admin requests (optional).
+	 * @param string $editor_content The content in the editor, saved or not (optional).
+	 *                               Used in place of the stored post_content when not blank.
 	 *
 	 * @return array $data The answers from AI with success/title/desc
 	 */
@@ -2542,7 +2747,8 @@ class Completions {
 		$language = 'en_US',
 		$autosave = false,
 		$provider = null,
-		$nonce = null
+		$nonce = null,
+		$editor_content = null
 	) {
 		// The arguments as the caller passed them, before anything below
 		// converts them, so a retry after a refused model replays the same
@@ -2583,7 +2789,7 @@ class Completions {
 			$language = get_locale();
 		}
 
-		$content = get_post_field( 'post_content', $post_id );
+		$content = $this->getSourceContent( $post_id, $editor_content );
 		$content = esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( $content ) ) ) ) );
 
 		// Compatibility with current page and theme builders.
@@ -2604,6 +2810,10 @@ class Completions {
 				$content = \Bricks\Frontend::render_data( $page_sections );
 			}
 		}
+
+		// The target keywords the content mentions, searched in the whole content
+		// before the trim and the permalink fallback below.
+		$target_keywords = $this->getPromptKeywords( $post_id, $content );
 
 		// Limit post content sent to 500 words (higher value will return a 400 error).
 		$content = wp_trim_words( $content, 500 );
@@ -2664,9 +2874,6 @@ class Completions {
 
 		// Convert language code to readable name.
 		$language = $this->getLanguageDisplayName( $language );
-
-		// Get target keywords.
-		$target_keywords = ! empty( get_post_meta( $post_id, '_seopress_analysis_target_kw', true ) ) ? get_post_meta( $post_id, '_seopress_analysis_target_kw', true ) : null;
 
 		// Prompt for meta title.
 		$prompt_title = sprintf(
@@ -3320,6 +3527,8 @@ class Completions {
 	 * @param string $platform  facebook|twitter.
 	 * @param string $language  The language for generating social metas (default is 'en_US').
 	 * @param string $provider  The AI provider to use (default is null, uses user's saved preference).
+	 * @param string $editor_content The content in the editor, saved or not (optional).
+	 *                               Used in place of the stored post_content when not blank.
 	 *
 	 * @return array $data The answer from AI with success/content
 	 */
@@ -3328,7 +3537,8 @@ class Completions {
 		$meta_type = 'title',
 		$platform = 'facebook',
 		$language = 'en_US',
-		$provider = null
+		$provider = null,
+		$editor_content = null
 	) {
 		// The arguments as the caller passed them, before anything below
 		// converts them, so a retry after a refused model replays the same
@@ -3357,7 +3567,7 @@ class Completions {
 			$language = get_locale();
 		}
 
-		$content = get_post_field( 'post_content', $post_id );
+		$content = $this->getSourceContent( $post_id, $editor_content );
 		$content = esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( $content ) ) ) ) );
 
 		// Compatibility with current page and theme builders.
@@ -3378,6 +3588,10 @@ class Completions {
 				$content = \Bricks\Frontend::render_data( $page_sections );
 			}
 		}
+
+		// The target keywords the content mentions, searched in the whole content
+		// before the trim and the permalink fallback below.
+		$target_keywords = $this->getPromptKeywords( $post_id, $content );
 
 		// Limit post content sent to 500 words (higher value will return a 400 error).
 		$content = wp_trim_words( $content, 500 );
@@ -3435,9 +3649,6 @@ class Completions {
 
 		// Convert language code to readable name.
 		$language = $this->getLanguageDisplayName( $language );
-
-		// Get target keywords.
-		$target_keywords = ! empty( get_post_meta( $post_id, '_seopress_analysis_target_kw', true ) ) ? get_post_meta( $post_id, '_seopress_analysis_target_kw', true ) : null;
 
 		// Build prompts based on platform and meta type.
 		if ( 'facebook' === $platform ) {
@@ -3672,6 +3883,58 @@ class Completions {
 	}
 
 	/**
+	 * The part of the image prompt about the post the image is attached to.
+	 *
+	 * Sent only when "Use the post context for images" is on, since it adds
+	 * input tokens to every image. It holds the title of the parent post and
+	 * its target keywords, the ones its content mentions (see
+	 * getPromptKeywords()). An image uploaded straight to the Media Library
+	 * has no parent, and an image used on several posts has only the one it
+	 * was uploaded to. A new post never saved is an auto-draft titled "Auto
+	 * Draft", so it is skipped too.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int $attachment_id The attachment ID.
+	 *
+	 * @return string The lines to add to the prompt, or an empty string.
+	 */
+	private function getImagePostContext( $attachment_id ) {
+		if ( '1' !== seopress_pro_get_service( 'OptionPro' )->getAIImagePostContext() ) {
+			return '';
+		}
+
+		$parent_id = wp_get_post_parent_id( $attachment_id );
+		if ( ! $parent_id || 'auto-draft' === get_post_status( $parent_id ) ) {
+			return '';
+		}
+
+		$lines = array();
+
+		$title = html_entity_decode( (string) get_post_field( 'post_title', $parent_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$title = trim( wp_strip_all_tags( $title ) );
+		if ( '' !== $title ) {
+			$lines[] = sprintf(
+				/* translators: %s: title of the post the image is attached to */
+				__( 'This image is used on a page titled "%s". Write the text so that it fits the subject of this page, while describing only what the image shows.', 'wp-seopress-pro' ),
+				$title
+			);
+		}
+
+		$content  = wp_strip_all_tags( strip_shortcodes( $this->getSourceContent( $parent_id ) ) );
+		$keywords = trim( wp_strip_all_tags( (string) $this->getPromptKeywords( $parent_id, $content ) ) );
+		if ( '' !== $keywords ) {
+			$lines[] = sprintf(
+				/* translators: %s: comma-separated target keywords of the post the image is attached to */
+				__( 'Target keywords of this page: %s. Use one of them only where it matches what the image shows.', 'wp-seopress-pro' ),
+				$keywords
+			);
+		}
+
+		return implode( "\n", $lines );
+	}
+
+	/**
 	 * Generate alt text for an image.
 	 *
 	 * This function generates the alternative text for an image file.
@@ -3879,7 +4142,36 @@ class Completions {
 			$prompt_image_meta .= "\n" . $field_number . '. ' . esc_html__( 'description: A detailed description of the image content (2-3 sentences)', 'wp-seopress-pro' );
 		}
 
+		// The title and target keywords of the post the image is attached to,
+		// when the setting is on. Added before the filter below, so a snippet
+		// can still change or remove them.
+		$post_context = $this->getImagePostContext( $post_id );
+		if ( '' !== $post_context ) {
+			$prompt_image_meta .= "\n" . $post_context;
+		}
+
+		// The alt text, caption and description come from this one prompt, so
+		// this filter steers all three fields.
 		$prompt_image_meta = apply_filters( 'seopress_ai_' . $provider . '_image_meta', $prompt_image_meta, $post_id );
+
+		// Site-wide custom instructions (voice, tone, words to avoid), read the
+		// same way as for titles and meta descriptions. They are appended to
+		// the text part of the prompt, since the image goes in the same
+		// message, and before the JSON formatting instruction so the output
+		// contract stays the last thing the model reads.
+		$custom_instructions = seopress_pro_get_service( 'OptionPro' )->getAICustomInstructions();
+		$custom_instructions = apply_filters( 'seopress_ai_' . $provider . '_custom_instructions', $custom_instructions, $post_id );
+		if ( ! empty( $custom_instructions ) ) {
+			$prompt_image_meta .= "\n" . wp_strip_all_tags( $custom_instructions );
+		}
+
+		// Instructions for images only, after the site-wide ones and still
+		// before the JSON formatting instruction.
+		$image_instructions = seopress_pro_get_service( 'OptionPro' )->getAIImageCustomInstructions();
+		$image_instructions = apply_filters( 'seopress_ai_' . $provider . '_image_custom_instructions', $image_instructions, $post_id );
+		if ( ! empty( $image_instructions ) ) {
+			$prompt_image_meta .= "\n" . wp_strip_all_tags( $image_instructions );
+		}
 
 		// Build JSON keys string from requested fields.
 		$json_keys = implode( ', ', $fields );
@@ -4202,41 +4494,70 @@ class Completions {
 	/**
 	 * Save image metadata on an attachment.
 	 *
-	 * Shared by the bulk generation that writes as it goes and by the bulk
-	 * review, which only writes the suggestions the user approved. An empty
-	 * value is never written: it would wipe the metadata already in place.
+	 * Shared by the bulk generation that writes as it goes, by the bulk review,
+	 * which only writes the suggestions the user approved, and by the
+	 * seopress/update-alt-text ability. An empty value is never written: it would
+	 * wipe the metadata already in place. That is decided on the value as it
+	 * would be stored, because markup can sanitize to nothing.
 	 *
 	 * @since 10.4.0
+	 * @since 10.5.0 Answers the fields it wrote. Expects unslashed values, and keeps their backslashes.
 	 *
 	 * @param int   $post_id The attachment ID.
-	 * @param array $values  'alt_text', 'caption' and/or 'description'.
+	 * @param array $values  'alt_text', 'caption' and/or 'description', unslashed.
 	 *
-	 * @return void
+	 * @return string[] The fields that were written.
 	 */
 	public function saveImageMeta( $post_id, $values ) {
-		// Alt text goes to post meta.
-		if ( ! empty( $values['alt_text'] ) ) {
-			update_post_meta( $post_id, '_wp_attachment_image_alt', apply_filters( 'seopress_update_alt', sanitize_text_field( html_entity_decode( $values['alt_text'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ), $post_id ) );
+		$fields = array(
+			'alt_text'    => array( 'sanitize_text_field', 'seopress_update_alt' ),
+			'caption'     => array( 'sanitize_text_field', 'seopress_update_caption' ),
+			'description' => array( 'wp_kses_post', 'seopress_update_description' ),
+		);
+
+		$to_save = array();
+
+		foreach ( $fields as $field => list( $sanitize, $filter ) ) {
+			if ( ! isset( $values[ $field ] ) ) {
+				continue;
+			}
+
+			$value = $sanitize( html_entity_decode( $values[ $field ], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
+
+			if ( '' === trim( $value ) ) {
+				continue;
+			}
+
+			$value = (string) apply_filters( $filter, $value, $post_id );
+
+			if ( '' !== trim( $value ) ) {
+				$to_save[ $field ] = $value;
+			}
 		}
 
-		// Caption goes to post_excerpt.
-		if ( ! empty( $values['caption'] ) ) {
+		// update_post_meta() and wp_update_post() both remove one level of slashes.
+		if ( isset( $to_save['alt_text'] ) ) {
+			update_post_meta( $post_id, '_wp_attachment_image_alt', wp_slash( $to_save['alt_text'] ) );
+		}
+
+		if ( isset( $to_save['caption'] ) ) {
 			wp_update_post(
 				array(
 					'ID'           => $post_id,
-					'post_excerpt' => apply_filters( 'seopress_update_caption', sanitize_text_field( html_entity_decode( $values['caption'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ), $post_id ),
+					'post_excerpt' => wp_slash( $to_save['caption'] ),
 				)
 			);
 		}
 
-		// Description goes to post_content.
-		if ( ! empty( $values['description'] ) ) {
+		if ( isset( $to_save['description'] ) ) {
 			wp_update_post(
 				array(
 					'ID'           => $post_id,
-					'post_content' => apply_filters( 'seopress_update_description', wp_kses_post( html_entity_decode( $values['description'], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ), $post_id ),
+					'post_content' => wp_slash( $to_save['description'] ),
 				)
 			);
 		}
+
+		return array_keys( $to_save );
 	}
 }

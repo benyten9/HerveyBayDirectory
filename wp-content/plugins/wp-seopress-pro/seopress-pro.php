@@ -3,7 +3,7 @@
  * Plugin Name: SEOPress PRO
  * Plugin URI: https://www.seopress.org/wordpress-seo-plugins/pro/
  * Description: The PRO version of SEOPress. SEOPress required (free).
- * Version: 10.4.1
+ * Version: 10.5.1
  * Author: The SEO Guys at SEOPress
  * Author URI: https://www.seopress.org/wordpress-seo-plugins/pro/
  * License: GPLv3 or later
@@ -40,7 +40,7 @@ defined( 'ABSPATH' ) || exit( 'Please don&rsquo;t call the plugin directly. Than
 /**
  * Define constants
  */
-define( 'SEOPRESS_PRO_VERSION', '10.4.1' );
+define( 'SEOPRESS_PRO_VERSION', '10.5.1' );
 define( 'SEOPRESS_PRO_AUTHOR', 'Benjamin Denis' );
 define( 'STORE_URL_SEOPRESS', 'https://www.seopress.org' );
 define( 'ITEM_ID_SEOPRESS', 113 );
@@ -168,9 +168,9 @@ function seopress_pro_cron() {
 		wp_schedule_event( time(), 'hourly', 'seopress_matomo_analytics_cron' );
 	}
 
-	// CRON - Page Speed Insights.
-	if ( ! wp_next_scheduled( 'seopress_page_speed_insights_cron' ) ) {
-		wp_schedule_event( time(), 'daily', 'seopress_page_speed_insights_cron' );
+	// CRON - Page Speed Insights, only when the daily refresh is turned on.
+	if ( function_exists( 'seopress_page_speed_sync_cron' ) ) {
+		seopress_page_speed_sync_cron();
 	}
 
 	// CRON - 404 errors Email Alerts.
@@ -424,6 +424,8 @@ function seopress_pro_deactivation() {
 	wp_clear_scheduled_hook( 'seopress_404_background_cleanup' ); // Clear 404 limit cleanup cron.
 	wp_clear_scheduled_hook( 'seopress_broken_links_run_task_cron' );
 	wp_clear_scheduled_hook( 'seopress_cleanup_import_files_cron' );
+	wp_unschedule_hook( 'seopress_pro_check_author_gravatar' ); // Its events carry a user ID.
+	wp_unschedule_hook( 'seopress_pro_auto_inspect_url' ); // Its events carry a post ID.
 
 	// Deactivating is as good a moment as any to stop keeping a file the
 	// importer will not be coming back for, and the daily cleanup that would
@@ -569,6 +571,12 @@ function seopress_pro_admin_scripts() {
 		return;
 	}
 
+	// A screen can get here twice (wp_enqueue_media() and admin_enqueue_scripts):
+	// localizing again would print the same variable a second time.
+	if ( wp_script_is( 'seopress-pro-ai', 'enqueued' ) ) {
+		return;
+	}
+
 	$seopress_ai_generate_seo_meta = array(
 		'seopress_nonce'                => wp_create_nonce( 'seopress_ai_generate_seo_meta_nonce' ),
 		'seopress_ai_generate_seo_meta' => admin_url( 'admin-ajax.php' ),
@@ -588,6 +596,32 @@ function seopress_pro_admin_scripts() {
 }
 if ( SEOPRESS_PRO_RUNTIME_READY ) {
 	add_action( 'seopress_seo_metabox_init', 'seopress_pro_admin_scripts' );
+}
+
+/**
+ * Loads the AI script wherever the media modal can open.
+ *
+ * The "AI" row of the media modal comes from `attachment_fields_to_edit`, which
+ * runs in the Ajax request that lists the attachments, so it shows on any screen
+ * that opens the modal: the site editor, the widgets screen, the Customizer, a
+ * third-party page. Its button calls the global SEOPRESSMedia, defined by this
+ * script.
+ *
+ * Listing attachments requires `upload_files`, so nobody else can see the row.
+ *
+ * @since 10.5.0
+ *
+ * @return void
+ */
+function seopress_pro_ai_media_modal_scripts() {
+	if ( ! current_user_can( 'upload_files' ) ) {
+		return;
+	}
+
+	seopress_pro_admin_scripts();
+}
+if ( SEOPRESS_PRO_RUNTIME_READY ) {
+	add_action( 'wp_enqueue_media', 'seopress_pro_ai_media_modal_scripts' );
 }
 
 /**
@@ -815,23 +849,7 @@ function seopress_pro_add_admin_options_scripts( $hook ) {
 		$active = seopress_get_service( 'ToggleOption' )->getToggleAi();
 
 		if ( '1' === $active ) {
-			$seopress_ai_generate_seo_meta = array(
-				'seopress_nonce'                => wp_create_nonce( 'seopress_ai_generate_seo_meta_nonce' ),
-				'seopress_ai_generate_seo_meta' => admin_url( 'admin-ajax.php' ),
-				'ai_logs_url'                   => admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_ai' ),
-				'i18n'                          => array(
-					'alt_text_not_found'        => __( 'Alternative text input could not be found.', 'wp-seopress-pro' ),
-					'bulk_token_expired'        => __( 'Your security token has expired. Please reload the page and run the bulk action again.', 'wp-seopress-pro' ),
-					'bulk_request_error'        => __( 'The bulk AI generation could not be completed. Please try again.', 'wp-seopress-pro' ),
-					/* translators: %s: reason returned by the AI provider */
-					'bulk_request_error_reason' => __( 'The bulk AI generation could not be completed: %s', 'wp-seopress-pro' ),
-					'check_logs'                => __( 'Check out logs', 'wp-seopress-pro' ),
-				),
-			);
-
-			wp_enqueue_script( 'seopress-pro-ai', plugins_url( 'assets/js/seopress-pro-ai' . $prefix . '.js', __FILE__ ), array( 'jquery' ), SEOPRESS_PRO_VERSION, true );
-
-			wp_localize_script( 'seopress-pro-ai', 'seopressAjaxAIMetaSEO', $seopress_ai_generate_seo_meta );
+			seopress_pro_admin_scripts();
 
 			if ( 'upload.php' === $pagenow ) {
 				seopress_pro_enqueue_ai_bulk_review( 'media' );
@@ -973,13 +991,16 @@ function seopress_pro_register_react_page() {
 			'label'   => __( 'PRO', 'wp-seopress-pro' ),
 			'url'     => admin_url( 'admin.php?page=seopress-pro-page' ),
 		);
-		$pages[] = array(
-			'slug'    => 'seopress-network-option',
-			'type'    => 'network-admin',
-			'feature' => null,
-			'label'   => __( 'SEO Network settings', 'wp-seopress-pro' ),
-			'url'     => admin_url( 'admin.php?page=seopress-network-option' ),
-		);
+		// SEOPress 10.0 and later lists the network page already.
+		if ( ! in_array( 'seopress-network-option', array_column( $pages, 'slug' ), true ) ) {
+			$pages[] = array(
+				'slug'    => 'seopress-network-option',
+				'type'    => 'network-admin',
+				'feature' => null,
+				'label'   => __( 'SEO Network settings', 'wp-seopress-pro' ),
+				'url'     => admin_url( 'admin.php?page=seopress-network-option' ),
+			);
+		}
 		$pages[] = array(
 			'slug'    => 'seopress-license',
 			'type'    => 'license',
@@ -1205,6 +1226,32 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 		) );
 	}
 
+	// The generated social images tab is rendered inside the free Social
+	// Networks page, which carries none of the PRO page's data.
+	if ( 'seopress-social' === $matched_slug ) {
+		$social_post_types = function_exists( 'seopress_get_service' )
+			? seopress_get_service( 'WordPressData' )->getPostTypes()
+			: get_post_types( array( 'public' => true ), 'objects' );
+
+		$social_pt_list = array();
+		foreach ( $social_post_types as $social_pt ) {
+			$social_pt_list[] = array(
+				'name'  => $social_pt->name,
+				'label' => $social_pt->label,
+			);
+		}
+
+		wp_localize_script(
+			'seopress-pro-admin-settings',
+			'SEOPRESS_PRO_SOCIAL_DATA',
+			array(
+				'ADMIN_URL'           => admin_url(),
+				'POST_TYPES'          => $social_pt_list,
+				'OG_IMAGES_SUPPORTED' => \SEOPressPro\Helpers\OgImage\Generator::is_supported(),
+			)
+		);
+	}
+
 	// Localize PRO settings data on the PRO page.
 	if ( 'seopress-pro-page' === $matched_slug ) {
 		$pro_options = get_option( 'seopress_pro_option_name', array() );
@@ -1214,11 +1261,15 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 		$htaccess_status  = 'ok';
 		$htaccess_path    = ABSPATH . '.htaccess';
 
-		if ( seopress_htaccess_editing_is_disabled() ) {
+		// The Pro page can be delegated, the .htaccess cannot: only who may save
+		// the file (wp_ajax_seopress_save_htaccess) is sent its content.
+		if ( ! current_user_can( seopress_capability( 'manage_options', 'htaccess' ) ) ) {
+			$htaccess_status = 'not_allowed';
+		} elseif ( seopress_htaccess_editing_is_disabled() ) {
 			$htaccess_status = 'blocked';
 		} elseif ( ! is_network_admin() && is_multisite() ) {
 			$htaccess_status = 'multisite';
-		} elseif ( isset( $_SERVER['SERVER_SOFTWARE'] ) && 0 === stripos( $_SERVER['SERVER_SOFTWARE'], 'nginx' ) ) {
+		} elseif ( isset( $_SERVER['SERVER_SOFTWARE'] ) && 0 === stripos( sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ), 'nginx' ) ) {
 			$htaccess_status = 'nginx';
 		} elseif ( ! file_exists( $htaccess_path ) || ! is_writable( $htaccess_path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Direct .htaccess access, already gated by is_writable(); WP_Filesystem would demand FTP credentials for a file the site owns.
 			$htaccess_status = 'not_writable';
@@ -1301,6 +1352,11 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 			// for the return policy applicableCountry picker.
 			'WC_COUNTRIES'            => ( function_exists( 'WC' ) && WC()->countries ) ? array_map( 'html_entity_decode', WC()->countries->get_countries() ) : array(),
 
+			// Installed versions, for the generator tag examples of the
+			// WooCommerce and EDD tabs. Empty when the plugin is not loaded.
+			'WC_VERSION'              => defined( 'WC_VERSION' ) ? (string) WC_VERSION : '',
+			'EDD_VERSION'             => defined( 'EDD_VERSION' ) ? (string) EDD_VERSION : '',
+
 			// Nonces.
 			'NONCES'                  => array(
 				'htaccess'       => wp_create_nonce( 'seopress_save_htaccess_nonce' ),
@@ -1333,6 +1389,7 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 			// PageSpeed Insights cached results.
 			'PAGESPEED_MOBILE'        => get_transient( 'seopress_results_page_speed' ) ? json_decode( get_transient( 'seopress_results_page_speed' ), true ) : null,
 			'PAGESPEED_DESKTOP'       => get_transient( 'seopress_results_page_speed_desktop' ) ? json_decode( get_transient( 'seopress_results_page_speed_desktop' ), true ) : null,
+			'PAGESPEED_ERROR'         => function_exists( 'seopress_page_speed_get_sync_error' ) ? seopress_page_speed_get_sync_error() : null,
 
 			// Google Search Console.
 			'GSC_BATCH_SIZE'          => apply_filters( 'seopress_search_console_batch_process', 20 ),
@@ -1383,6 +1440,9 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 
 			// YouTube Data API key set in wp-config.php (locks the settings field).
 			'YOUTUBE_API_KEY_CONSTANT' => function_exists( 'seopress_pro_youtube_api_key_is_constant' ) && seopress_pro_youtube_api_key_is_constant(),
+
+			// Whether GD can draw the generated social images, to warn beside the setting.
+			'OG_IMAGES_SUPPORTED'     => \SEOPressPro\Helpers\OgImage\Generator::is_supported(),
 		) );
 	}
 
@@ -1395,7 +1455,7 @@ function seopress_pro_enqueue_react_settings( $hook ) {
 
 		if ( seopress_htaccess_editing_is_disabled() ) {
 			$htaccess_status = 'blocked';
-		} elseif ( isset( $_SERVER['SERVER_SOFTWARE'] ) && 0 === stripos( $_SERVER['SERVER_SOFTWARE'], 'nginx' ) ) {
+		} elseif ( isset( $_SERVER['SERVER_SOFTWARE'] ) && 0 === stripos( sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ), 'nginx' ) ) {
 			$htaccess_status = 'nginx';
 		} elseif ( ! file_exists( $htaccess_path ) || ! is_writable( $htaccess_path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Direct .htaccess access, already gated by is_writable(); WP_Filesystem would demand FTP credentials for a file the site owns.
 			$htaccess_status = 'not_writable';
@@ -1506,7 +1566,7 @@ function seopress_pro_enqueue_react_dashboard( $hook ) {
 	$style_file = plugin_dir_path( __FILE__ ) . 'public/admin/dashboard/index.css';
 	if ( file_exists( $style_file ) ) {
 		$style_version = SEOPRESS_PRO_VERSION;
-		if ( '10.4.1' === $style_version || empty( $style_version ) ) {
+		if ( '10.5.1' === $style_version || empty( $style_version ) ) {
 			$style_version = substr( md5_file( $style_file ), 0, 12 );
 		}
 		wp_enqueue_style(
@@ -1528,6 +1588,61 @@ if ( SEOPRESS_PRO_RUNTIME_READY ) {
 }
 
 /**
+ * When a stored PageSpeed result was measured, in the site's date and time formats.
+ *
+ * @param array $result Decoded PageSpeed Insights response.
+ * @return string|null Null when the response has no readable fetchTime.
+ */
+function seopress_pro_get_pagespeed_captured_at( $result ) {
+	if ( ! isset( $result['lighthouseResult']['fetchTime'] ) || ! is_string( $result['lighthouseResult']['fetchTime'] ) ) {
+		return null;
+	}
+
+	$time = strtotime( $result['lighthouseResult']['fetchTime'] );
+	if ( false === $time ) {
+		return null;
+	}
+
+	return wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time );
+}
+
+/**
+ * The AI assistants' figures of one Analytics period, typed for the Site overview.
+ *
+ * @since 10.5.1
+ *
+ * @param mixed $ai The "ai" entry of a cached period, see seopress_ga_ai_period().
+ *
+ * @return array|null Null when the sync did not get them (a cache from before 10.5.1, or a failed report).
+ */
+function seopress_pro_dashboard_ga_ai_payload( $ai ) {
+	if ( ! is_array( $ai ) || ! isset( $ai['totals'] ) || ! is_array( $ai['totals'] ) ) {
+		return null;
+	}
+
+	$sources = array();
+	foreach ( isset( $ai['sources'] ) && is_array( $ai['sources'] ) ? $ai['sources'] : array() as $source ) {
+		if ( ! is_array( $source ) || ! isset( $source['source'] ) || ! is_string( $source['source'] ) ) {
+			continue;
+		}
+		$sources[] = array(
+			'source'    => $source['source'],
+			'sessions'  => isset( $source['sessions'] ) ? (int) $source['sessions'] : 0,
+			'keyEvents' => isset( $source['keyEvents'] ) ? (int) $source['keyEvents'] : 0,
+		);
+	}
+
+	return array(
+		'totals'  => array(
+			'sessions'  => isset( $ai['totals']['sessions'] ) ? (int) $ai['totals']['sessions'] : 0,
+			'keyEvents' => isset( $ai['totals']['keyEvents'] ) ? (int) $ai['totals']['keyEvents'] : 0,
+			'share'     => isset( $ai['totals']['share'] ) && is_numeric( $ai['totals']['share'] ) ? (float) $ai['totals']['share'] : null,
+		),
+		'sources' => $sources,
+	);
+}
+
+/**
  * Build the localized payload consumed by the PRO Site overview tabs.
  *
  * Reads the same transients / services the legacy `insights.php` block
@@ -1544,10 +1659,12 @@ function seopress_pro_get_dashboard_overview_data() {
 		? (string) seopress_get_service( 'GoogleAnalyticsOption' )->getGA4PropertId()
 		: '';
 
-	$ga_stats     = array();
-	$ga_series    = array();
-	$ga_has_data  = false;
-	$ga_has_error = false;
+	$ga_stats      = array();
+	$ga_series     = array();
+	$ga_ai_sources = array();
+	$ga_ai_failed  = false;
+	$ga_has_data   = false;
+	$ga_has_error  = false;
 	$ga_cache     = get_transient( 'seopress_results_google_analytics' );
 	if ( is_string( $ga_cache ) ) {
 		$ga_cache = json_decode( $ga_cache, true );
@@ -1585,8 +1702,17 @@ function seopress_pro_get_dashboard_overview_data() {
 						'labels'  => isset( $period_payload['labels'] ) && is_array( $period_payload['labels'] ) ? array_map( 'strval', $period_payload['labels'] ) : array(),
 						'metrics' => $metrics,
 						'totals'  => $totals,
+						'ai'      => seopress_pro_dashboard_ga_ai_payload( isset( $period_payload['ai'] ) ? $period_payload['ai'] : null ),
 					);
 				}
+			}
+			// The hosts the cached figures were read for: the filter may have
+			// changed since that sync.
+			if ( isset( $ga_cache['ai'] ) && is_array( $ga_cache['ai'] ) ) {
+				$ga_ai_failed  = ! empty( $ga_cache['ai']['failed'] );
+				$ga_ai_sources = isset( $ga_cache['ai']['sources'] ) && is_array( $ga_cache['ai']['sources'] )
+					? array_values( array_filter( $ga_cache['ai']['sources'], 'is_string' ) )
+					: array();
 			}
 			$ga_has_data = true;
 		}
@@ -1610,6 +1736,8 @@ function seopress_pro_get_dashboard_overview_data() {
 		'error'        => $ga_sync_error,
 		'stats'        => $ga_stats,
 		'series'       => $ga_series,
+		'aiSources'    => $ga_ai_sources,
+		'aiFailed'     => $ga_ai_failed,
 		'profileLabel' => $ga_id,
 		'settingsUrl'  => seopress_ga_connection_settings_url(),
 		// "View full report" should open the GA4 reports for this property on
@@ -1720,28 +1848,40 @@ function seopress_pro_get_dashboard_overview_data() {
 		),
 	);
 
-	$ps_mobile      = json_decode( get_transient( 'seopress_results_page_speed' ), true );
-	$ps_desktop     = json_decode( get_transient( 'seopress_results_page_speed_desktop' ), true );
-	$mobile_score   = null;
-	$desktop_score  = null;
-	$cwv            = null;
-	$has_data       = false;
+	$ps_mobile           = json_decode( get_transient( 'seopress_results_page_speed' ), true );
+	$ps_desktop          = json_decode( get_transient( 'seopress_results_page_speed_desktop' ), true );
+	$mobile_score        = null;
+	$desktop_score       = null;
+	$mobile_captured_at  = null;
+	$desktop_captured_at = null;
+	$cwv                 = null;
+	$has_data            = false;
 	if ( is_array( $ps_mobile ) && isset( $ps_mobile['lighthouseResult']['categories']['performance']['score'] ) ) {
-		$mobile_score = (int) round( $ps_mobile['lighthouseResult']['categories']['performance']['score'] * 100 );
-		$cwv          = seopress_pro_get_cwv_score( $ps_mobile );
-		$has_data     = true;
+		$mobile_score       = (int) round( $ps_mobile['lighthouseResult']['categories']['performance']['score'] * 100 );
+		$mobile_captured_at = seopress_pro_get_pagespeed_captured_at( $ps_mobile );
+		$cwv                = seopress_pro_get_cwv_score( $ps_mobile );
+		$has_data           = true;
 	}
 	if ( is_array( $ps_desktop ) && isset( $ps_desktop['lighthouseResult']['categories']['performance']['score'] ) ) {
-		$desktop_score = (int) round( $ps_desktop['lighthouseResult']['categories']['performance']['score'] * 100 );
-		$has_data      = true;
+		$desktop_score       = (int) round( $ps_desktop['lighthouseResult']['categories']['performance']['score'] * 100 );
+		$desktop_captured_at = seopress_pro_get_pagespeed_captured_at( $ps_desktop );
+		$has_data            = true;
 	}
-	$pagespeed      = array(
-		'enabled'       => true,
-		'hasData'       => $has_data,
-		'mobileScore'   => $mobile_score,
-		'desktopScore'  => $desktop_score,
-		'cwv'           => $cwv,
-		'viewUrl'       => admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_page_speed' ),
+	$pagespeed = array(
+		'enabled'           => true,
+		'hasData'           => $has_data,
+		'mobileScore'       => $mobile_score,
+		'desktopScore'      => $desktop_score,
+		// A failed run keeps the previous result, so the scores can be days old.
+		'mobileCapturedAt'  => $mobile_captured_at,
+		'desktopCapturedAt' => $desktop_captured_at,
+		'cwv'               => $cwv,
+		// Without it a failed run reads as "no data yet", and older scores as current ones.
+		'error'             => function_exists( 'seopress_page_speed_get_sync_error' ) ? seopress_page_speed_get_sync_error() : null,
+		// Off on most sites updated from 10.4: no scores come back until it is
+		// turned on or an analysis is run by hand.
+		'dailyAnalysis'     => function_exists( 'seopress_page_speed_cron_is_enabled' ) && seopress_page_speed_cron_is_enabled(),
+		'viewUrl'           => admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_page_speed' ),
 	);
 
 	$gsc_options    = get_option( 'seopress_instant_indexing_option_name' );
@@ -1874,6 +2014,10 @@ function seopress_pro_export_site_specific_categories( $categories ) {
 				'seopress_ps_api_key',
 				'seopress_video_youtube_api_key',
 				'seopress_seo_alerts_slack_webhook_url',
+				// The Search Console service account. It lives in the indexing
+				// option, but ProSettings::injectSharedIndexingKey() copies it
+				// into every read of this option, so the export carries it here too.
+				'seopress_instant_indexing_google_api_key',
 			),
 			'seopress_bot_option_name'              => array(
 				'seopress_bot_scan_settings_webhook_url',
@@ -1961,8 +2105,9 @@ function seopress_pro_export_site_specific_categories( $categories ) {
 	);
 
 	// Addresses of the site itself: the Search Console property, the URL
-	// PageSpeed reports on, where a 404 is sent, the name the site is
-	// published under in Google News. Each one names a client.
+	// PageSpeed reports on, where a 404 is sent, the old domains redirected
+	// to this one, the name the site is published under in Google News. Each
+	// one names a client.
 	$categories = seopress_pro_export_merge_site_specific(
 		$categories,
 		'client_urls',
@@ -1971,6 +2116,7 @@ function seopress_pro_export_site_specific_categories( $categories ) {
 				'seopress_gsc_site_url',
 				'seopress_ps_url',
 				'seopress_404_redirect_custom_url',
+				'seopress_404_site_aliases',
 				'seopress_news_name',
 			),
 		),
@@ -1986,6 +2132,7 @@ function seopress_pro_export_site_specific_categories( $categories ) {
 		array(
 			'seopress_pro_option_name' => array(
 				'seopress_ai_custom_instructions',
+				'seopress_ai_image_custom_instructions',
 			),
 		),
 		__( 'Custom AI instructions', 'wp-seopress-pro' )
@@ -2109,6 +2256,8 @@ function seopress_redirections_page_render() {
 		seopress_pro_render_dataviews_unsupported_notice( __( 'Redirections', 'wp-seopress-pro' ) );
 		return;
 	}
+	seopress_pro_render_admin_header();
+
 	// The empty `.wp-header-end` gives wp-admin/js/common.js somewhere to put
 	// admin notices. Without it, it falls back to the first h1 or h2 inside
 	// `.wrap`, which on a bare React root is whatever heading the app renders
@@ -2171,6 +2320,13 @@ function seopress_pro_enqueue_redirections_assets( $hook ) {
 				'DEFAULT_PARAM'           => $default_param,
 				'SITE_URL'                => get_home_url(),
 				'SHOW_CATEGORIES_SIDEBAR' => $show_categories_sidebar ? '1' : '0',
+				// A role allowed to manage the redirections may not open these.
+				'SCREENS'                 => array_map(
+					static function ( $can ) {
+						return $can ? '1' : '0';
+					},
+					\SEOPressPro\Actions\Admin\RedirectionsAccess::screens()
+				),
 			),
 			// Inline the first page so the React app can render the listing
 			// without waiting for a network round-trip. Mirrors the defaults
@@ -2302,11 +2458,36 @@ function seopress_schemas_page_render() {
 		seopress_pro_render_dataviews_unsupported_notice( __( 'Schemas', 'wp-seopress-pro' ) );
 		return;
 	}
+	seopress_pro_render_admin_header();
+
 	// The empty `.wp-header-end` gives wp-admin/js/common.js somewhere to put
 	// admin notices. Without it, it falls back to the first h1 or h2 inside
 	// `.wrap`, which on a bare React root is whatever heading the app renders
 	// first: notices landed inside the sidebar card.
 	echo '<div class="wrap"><hr class="wp-header-end"><div id="seopress-schemas-root"></div></div>';
+}
+
+/**
+ * The Google documentation page of each schema type, for the schema editor.
+ *
+ * @since 10.5.0
+ *
+ * @param array $docs_links The links of the free plugin.
+ *
+ * @return array URLs keyed by schema type.
+ */
+function seopress_pro_schemas_google_docs_urls( $docs_links ) {
+	$urls = isset( $docs_links['schemas']['google'] ) && is_array( $docs_links['schemas']['google'] ) ? $docs_links['schemas']['google'] : array();
+	if ( isset( $docs_links['schemas']['carousel'] ) ) {
+		$urls['carousel'] = $docs_links['schemas']['carousel'];
+	}
+	// The free plugin lists no Movie page: the Carousel one sits next to it on
+	// Google's site and carries the locale of the admin.
+	if ( ! isset( $urls['movie'] ) && isset( $urls['carousel'] ) ) {
+		$urls['movie'] = str_replace( 'structured-data/carousel', 'structured-data/movie', $urls['carousel'] );
+	}
+
+	return $urls;
 }
 
 /**
@@ -2387,7 +2568,7 @@ function seopress_pro_enqueue_schemas_assets( $hook ) {
 	if ( function_exists( 'seopress_get_docs_links' ) ) {
 		$docs_links       = seopress_get_docs_links();
 		$docs_faq_acf     = isset( $docs_links['schemas']['faq_acf'] ) ? $docs_links['schemas']['faq_acf'] : '';
-		$docs_google_urls = isset( $docs_links['schemas']['google'] ) ? $docs_links['schemas']['google'] : array();
+		$docs_google_urls = seopress_pro_schemas_google_docs_urls( $docs_links );
 	}
 
 	$show_preview_pref = get_user_meta( get_current_user_id(), 'seopress_schemas_show_preview', true );
@@ -2411,6 +2592,7 @@ function seopress_pro_enqueue_schemas_assets( $hook ) {
 				'adminUrl'               => admin_url(),
 				'postTypes'              => $pt_labels,
 				'taxonomySlugs'          => $taxonomy_slugs,
+				'taxonomies'             => \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::labels(),
 				'restUrl'                => rest_url( 'seopress/v1/schemas/editor-data' ),
 				'restNonce'              => wp_create_nonce( 'wp_rest' ),
 				'hasPublisherLogo'       => $has_publisher_logo,
@@ -2499,6 +2681,12 @@ function seopress_pro_plugin_action_links( $links, $file ) {
 	}
 
 	if ( $file === $this_plugin ) {
+		// A callback hooked earlier can return null or a string for our row
+		// (seen with Jetpack Sync). array_unshift() would throw on PHP 8.
+		if ( ! is_array( $links ) ) {
+			$links = array();
+		}
+
 		$docs_links    = function_exists( 'seopress_get_docs_links' ) ? seopress_get_docs_links() : array();
 		$support_url   = isset( $docs_links['support'] ) ? $docs_links['support'] : '';
 		$settings_link = '<a href="' . esc_url( admin_url( 'admin.php?page=seopress-pro-page' ) ) . '">' . esc_html__( 'Settings', 'wp-seopress-pro' ) . '</a>';
@@ -2678,6 +2866,8 @@ function seopress_broken_links_page_render() {
 		seopress_pro_render_dataviews_unsupported_notice( __( 'Broken links', 'wp-seopress-pro' ) );
 		return;
 	}
+	seopress_pro_render_admin_header();
+
 	// The empty `.wp-header-end` gives wp-admin/js/common.js somewhere to put
 	// admin notices. Without it, it falls back to the first h1 or h2 inside
 	// `.wrap`, which on a bare React root is whatever heading the app renders
@@ -2779,4 +2969,72 @@ function seopress_pro_enqueue_site_audit_assets( $hook ) {
 }
 if ( SEOPRESS_PRO_RUNTIME_READY ) {
 	add_action( 'admin_enqueue_scripts', 'seopress_pro_enqueue_site_audit_assets', 20, 1 );
+}
+/**
+ * Render the Links Graph admin page.
+ *
+ * Falls back to the same "WordPress %s+ required" notice as the other React
+ * pages: the bundle shares their vendor chunk, so it has the same floor.
+ *
+ * @since 10.5.1
+ *
+ * @return void
+ */
+function seopress_links_graph_page_render() {
+	if ( ! \SEOPressPro\Helpers\LinksGraph\Module::enabled() ) {
+		return;
+	}
+
+	if ( ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {
+		seopress_pro_render_dataviews_unsupported_notice( __( 'Links graph', 'wp-seopress-pro' ) );
+		return;
+	}
+
+	seopress_pro_render_admin_header();
+
+	// The empty `.wp-header-end` gives wp-admin/js/common.js somewhere to put
+	// admin notices, instead of the first heading the React app renders.
+	echo '<div class="wrap"><hr class="wp-header-end"><div id="seopress-links-graph-root"></div></div>';
+}
+
+/**
+ * Enqueue the Links Graph assets.
+ *
+ * @since 10.5.1
+ *
+ * @param string $hook The current admin page hook.
+ *
+ * @return void
+ */
+function seopress_pro_enqueue_links_graph_assets( $hook ) {
+	// The data below reads the post types and the categories: only on the
+	// page that uses it, not on every admin screen.
+	if ( false === strpos( (string) $hook, 'seopress-links-graph' ) ) {
+		return;
+	}
+
+	if ( ! \SEOPressPro\Helpers\LinksGraph\Module::enabled() || ! \SEOPressPro\Helpers\DataViewsAssets::is_supported() ) {
+		return;
+	}
+
+	\SEOPressPro\Helpers\DataViewsAssets::enqueue(
+		array(
+			'name'            => 'links-graph',
+			'handle'          => 'seopress-pro-links-graph',
+			'page_hook_match' => 'seopress-links-graph',
+			'hook'            => $hook,
+			'plugin_file'     => __FILE__,
+			'plugin_version'  => SEOPRESS_PRO_VERSION,
+			'localize_object' => 'SEOPRESS_LINKS_GRAPH',
+			'localize_data'   => array(
+				'postTypes'  => \SEOPressPro\Helpers\LinksGraph\GraphBuilder::post_types(),
+				'categories' => \SEOPressPro\Helpers\LinksGraph\GraphBuilder::categories(),
+				'maxPosts'   => \SEOPressPro\Helpers\LinksGraph\GraphBuilder::MAX_LIMIT,
+				'limit'      => \SEOPressPro\Helpers\LinksGraph\GraphBuilder::DEFAULT_LIMIT,
+			),
+		)
+	);
+}
+if ( SEOPRESS_PRO_RUNTIME_READY ) {
+	add_action( 'admin_enqueue_scripts', 'seopress_pro_enqueue_links_graph_assets', 20, 1 );
 }

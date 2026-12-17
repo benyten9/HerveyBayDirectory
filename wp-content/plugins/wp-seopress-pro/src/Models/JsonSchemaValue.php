@@ -127,7 +127,12 @@ abstract class JsonSchemaValue extends JsonSchemaValueBase {
 	 * two services, as one. The first keeps the plain fragment, so the common
 	 * case of a single schema is unchanged; the next ones get `-2`, `-3`...
 	 *
+	 * An automatic schema of the same type printed on the post builds the
+	 * same plain fragment, so the manual numbering then starts at `-2`. The
+	 * automatic schema keeps the identity it already had.
+	 *
 	 * @since 10.4.0
+	 * @since 10.5.0 Counts the automatic schema of the same type.
 	 *
 	 * @param array      $data    The resolved node.
 	 * @param array|null $context The page context.
@@ -140,6 +145,10 @@ abstract class JsonSchemaValue extends JsonSchemaValueBase {
 		}
 
 		$offset = $this->manualSchemaOffset( $context );
+
+		if ( $this->hasAutomaticSchema( $context ) ) {
+			++$offset;
+		}
 
 		if ( $offset > 0 ) {
 			$data['@id'] .= '-' . ( $offset + 1 );
@@ -165,11 +174,7 @@ abstract class JsonSchemaValue extends JsonSchemaValueBase {
 			return 0;
 		}
 
-		$names = array( $this->getName() );
-		if ( defined( static::class . '::ALIAS' ) ) {
-			$names = array_merge( $names, (array) constant( static::class . '::ALIAS' ) );
-		}
-
+		$names  = $this->storedTypes();
 		$offset = 0;
 
 		foreach ( $context['schemas_manual'] as $key => $schema ) {
@@ -185,5 +190,41 @@ abstract class JsonSchemaValue extends JsonSchemaValueBase {
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Whether an automatic schema of this type is printed on the post.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array|null $context The page context.
+	 *
+	 * @return bool
+	 */
+	protected function hasAutomaticSchema( $context ) {
+		if ( ! is_array( $context ) || ! isset( $context['post'] ) || ! $context['post'] instanceof \WP_Post ) {
+			return false;
+		}
+
+		$printed = \SEOPressPro\Helpers\Schemas\AutomaticSchemas::getPrintedTypes( $context['post']->ID );
+
+		return array() !== array_intersect( $this->storedTypes(), $printed );
+	}
+
+	/**
+	 * The names this schema type is stored under.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string[]
+	 */
+	protected function storedTypes() {
+		$names = array( $this->getName() );
+
+		if ( defined( static::class . '::ALIAS' ) ) {
+			$names = array_merge( $names, (array) constant( static::class . '::ALIAS' ) );
+		}
+
+		return $names;
 	}
 }

@@ -11,7 +11,8 @@ if ( ! function_exists( 'seopress_schema_current_canonical' ) ) {
 	/**
 	 * The URL an automatic schema should publish as its `@id`.
 	 *
-	 * The per-post canonical wins when the user set one. Otherwise the current
+	 * The per-post canonical wins when the user set one, and on a term archive
+	 * the canonical of the term. Otherwise the current
 	 * request is rebuilt and normalised to the site's trailing slash setting,
 	 * which is what `get_permalink()` and the canonical tag already follow.
 	 *
@@ -51,10 +52,54 @@ if ( ! function_exists( 'seopress_schema_current_canonical' ) ) {
 			}
 		}
 
+		// A term archive: the canonical set on the term wins, as it does for
+		// the canonical tag of the free plugin.
+		$term = get_queried_object();
+		if ( ! is_singular() && $term instanceof WP_Term && ( is_tax() || is_category() || is_tag() ) ) {
+			$custom = get_term_meta( $term->term_id, '_seopress_robots_canonical', true );
+
+			if ( is_string( $custom ) && '' !== trim( $custom ) ) {
+				return trim( $custom );
+			}
+		}
+
+		return seopress_schema_current_url();
+	}
+}
+
+if ( ! function_exists( 'seopress_schema_current_url' ) ) {
+	/**
+	 * The URL of the current request, normalised to the site's trailing slash
+	 * setting, with no canonical set by the user.
+	 *
+	 * The fallback of seopress_schema_current_canonical(), and the URL of the
+	 * "Page N" crumb of the breadcrumbs: both name the current page, so on page
+	 * 2 of an archive the CollectionPage and the last crumb share one `@id`.
+	 *
+	 * With plain permalinks the request path is empty. On a term archive the
+	 * URL is rebuilt from the term, plus `paged`, instead of collapsing to the
+	 * home URL.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string The URL, or an empty string when it cannot be resolved.
+	 */
+	function seopress_schema_current_url() {
 		global $wp;
 
 		if ( ! isset( $wp->request ) ) {
 			return '';
+		}
+
+		$term = get_queried_object();
+		if ( '' === $wp->request && ! is_singular() && $term instanceof WP_Term && ( is_tax() || is_category() || is_tag() ) ) {
+			$link = get_term_link( $term );
+
+			if ( is_string( $link ) ) {
+				$paged = (int) get_query_var( 'paged' );
+
+				return $paged > 1 ? add_query_arg( 'paged', $paged, $link ) : $link;
+			}
 		}
 
 		return user_trailingslashit( home_url( add_query_arg( array(), $wp->request ) ) );

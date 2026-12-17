@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SEOPress\Core\Hooks\ExecuteHooksFrontend;
+use SEOPressPro\Helpers\AuthorAvatar;
 use SEOPressPro\Helpers\Schemas\PersonId;
 use SEOPressPro\Helpers\SocialProfiles;
 
@@ -80,8 +81,8 @@ class PersonKnowledgeGraph implements ExecuteHooksFrontend {
 
 		// Add image from avatar if not set.
 		if ( empty( $data['image'] ) ) {
-			$avatar = get_avatar_url( $user_id, array( 'size' => 512 ) );
-			if ( ! empty( $avatar ) ) {
+			$avatar = AuthorAvatar::getUrl( $user_id );
+			if ( '' !== $avatar ) {
 				$data['image'] = esc_url( $avatar );
 			}
 		}

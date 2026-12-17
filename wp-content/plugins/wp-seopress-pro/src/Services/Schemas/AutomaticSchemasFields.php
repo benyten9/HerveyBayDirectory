@@ -227,6 +227,14 @@ class AutomaticSchemasFields {
 				'section' => 'rich_snippets_book',
 				'fields' => $this->get_book_fields(),
 			),
+			'carousel'     => array(
+				'section' => 'rich_snippets_carousel',
+				'fields'  => $this->get_carousel_fields(),
+			),
+			'movie'        => array(
+				'section' => 'rich_snippets_movie',
+				'fields'  => $this->get_movie_fields(),
+			),
 			'softwareapp'  => array(
 				'section' => 'rich_snippets_softwareapp',
 				'fields'  => $this->getSoftwareAppFields(),
@@ -1456,6 +1464,50 @@ class AutomaticSchemasFields {
 				__( 'The price range of your service', 'wp-seopress-pro' )
 			),
 		);
+	}
+
+	/**
+	 * Carousel fields, shared with the manual form.
+	 *
+	 * @return array
+	 */
+	private function get_carousel_fields() {
+		$fields = array();
+		foreach ( \SEOPressPro\Helpers\Schemas\Carousel::fields() as $key => $field ) {
+			$fields[] = $this->helper_field( $key, \SEOPressPro\Helpers\Schemas\Carousel::PREFIX . $key, $field );
+		}
+		return $fields;
+	}
+
+	/**
+	 * A field of a helper based schema (Book, Carousel, Movie). An image is
+	 * picked from the media library on the post.
+	 *
+	 * @param string $key      The field key.
+	 * @param string $meta_key The meta key of the schema.
+	 * @param array  $field    The field, from the helper's fields().
+	 *
+	 * @return array
+	 */
+	private function helper_field( $key, $meta_key, $field ) {
+		if ( isset( $field['mapping'] ) && 'image' === $field['mapping'] ) {
+			return $this->field( $key, $meta_key, self::SENTINEL_IMG, 'upload', $field['label'], __( 'Select your image', 'wp-seopress-pro' ), '', $field['description'] );
+		}
+
+		return $this->field( $key, $meta_key, self::SENTINEL_SINGLE, 'text', $field['label'], '', '', $field['description'] );
+	}
+
+	/**
+	 * Movie fields, shared with the manual form.
+	 *
+	 * @return array
+	 */
+	private function get_movie_fields() {
+		$fields = array();
+		foreach ( \SEOPressPro\Helpers\Schemas\Movie::fields() as $key => $field ) {
+			$fields[] = $this->helper_field( $key, \SEOPressPro\Helpers\Schemas\Movie::PREFIX . $key, $field );
+		}
+		return $fields;
 	}
 
 	/** Book fields, shared with the manual form. */

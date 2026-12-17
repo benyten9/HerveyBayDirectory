@@ -338,6 +338,16 @@
 	margin-bottom: 0;
 }
 
+.seopress-ai-assistant-message__action-result {
+	margin: 4px 0 8px;
+	font-size: 12px;
+}
+
+.seopress-ai-assistant-message__action-result li {
+	margin: 0 0 4px;
+	overflow-wrap: anywhere;
+}
+
 .seopress-ai-assistant-message__text ul,
 .seopress-ai-assistant-message__text ol {
 	margin: 8px 0;

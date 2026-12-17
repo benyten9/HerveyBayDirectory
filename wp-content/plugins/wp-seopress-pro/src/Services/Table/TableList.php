@@ -202,6 +202,17 @@ class TableList {
 						'default' => 0,
 					)
 				),
+				// 'all' for a full audit, 'partial' for a re-scan of some
+				// posts (10.5.1). Added to existing tables by
+				// QueryCreateTable::addMissingColumns(); rows written before
+				// are full audits, hence the default.
+				new TableColumn(
+					'scan_scope',
+					array(
+						'type'    => 'varchar(16)',
+						'default' => 'all',
+					)
+				),
 			)
 		);
 

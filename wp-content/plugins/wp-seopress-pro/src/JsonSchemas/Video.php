@@ -125,7 +125,9 @@ class Video extends JsonSchemaValue implements GetJsonData {
 			unset( $data['publisher']['@context'] );
 		}
 
-		if ( isset( $data['publisher']['@type'] ) && $data['publisher']['@type'] !== 'Organization' ) {
+		// A Person has no logo. Every Organization type the Knowledge Graph
+		// offers (NewsMediaOrganization, Corporation...) keeps it.
+		if ( isset( $data['publisher']['@type'] ) && 'Person' === $data['publisher']['@type'] ) {
 			if ( isset( $data['publisher']['logo'] ) ) {
 				unset( $data['publisher']['logo'] );
 			}

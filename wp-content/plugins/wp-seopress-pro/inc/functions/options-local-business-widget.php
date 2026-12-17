@@ -94,11 +94,14 @@ class Local_Business_Widget extends WP_Widget {
 		$country = apply_filters( 'seopress_lb_widget_country', $country );
 
 		if ( ! empty( $map ) && ! empty( seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLatitude() ) && ! empty( seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLongitude() ) ) {
-			$place_id = '';
+			$map_args = array(
+				'api' => '1',
+			);
 			if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getLocalBusinessPlaceId() ) ) {
-				$place_id = '&query_place_id=' . seopress_pro_get_service( 'OptionPro' )->getLocalBusinessPlaceId();
+				$map_args['query_place_id'] = rawurlencode( (string) seopress_pro_get_service( 'OptionPro' )->getLocalBusinessPlaceId() );
 			}
-			$map = '<a href="https://www.google.com/maps/search/?api=1' . $place_id . '&query=' . seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLatitude() . ',' . seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLongitude() . '" title="' . esc_attr__( 'View this local business on Google Maps (new window)', 'wp-seopress-pro' ) . '" target="_blank">' . esc_attr__( 'View on Google Maps', 'wp-seopress-pro' ) . '</a>';
+			$map_args['query'] = rawurlencode( seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLatitude() . ',' . seopress_pro_get_service( 'OptionPro' )->getLocalBusinessLongitude() );
+			$map               = '<a href="' . esc_url( add_query_arg( $map_args, 'https://www.google.com/maps/search/' ) ) . '" title="' . esc_attr__( 'View this local business on Google Maps (new window)', 'wp-seopress-pro' ) . '" target="_blank">' . esc_attr__( 'View on Google Maps', 'wp-seopress-pro' ) . '</a>';
 		}
 		$map = apply_filters( 'seopress_lb_widget_map', $map );
 
@@ -199,7 +202,7 @@ class Local_Business_Widget extends WP_Widget {
 		// Phone.
 		$fields[9] = '';
 		if ( ! empty( $phone ) ) {
-			$fields[9] = '<span class="sp-phone"><a href="tel:' . $phone . '">' . $phone . '</a></span>';
+			$fields[9] = '<span class="sp-phone"><a href="' . esc_url( 'tel:' . $phone ) . '">' . esc_html( $phone ) . '</a></span>';
 		}
 
 		// Opening hours.

@@ -58,6 +58,19 @@ class DataViewsAssets {
 	const MIN_WP_VERSION = '6.8';
 
 	/**
+	 * The DataViews bundles built under `public/admin/`.
+	 *
+	 * `enqueue()` only loads one of these. The manifest it requires is built
+	 * from this list rather than from its argument, so no caller can point a
+	 * require() at another file.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @var string[]
+	 */
+	const BUNDLES = array( 'redirections', 'schemas', 'broken-links', 'audit', 'links-graph' );
+
+	/**
 	 * Whether the running WordPress is recent enough to run the DataViews
 	 * bundles without crashing.
 	 *
@@ -98,11 +111,11 @@ class DataViewsAssets {
 	 * @param array $args {
 	 *     Required arguments.
 	 *
-	 *     @type string   $name             Bundle directory name under `public/admin/`. Also used for the stylesheet handle.
+	 *     @type string   $name             Bundle directory name under `public/admin/`, one of `BUNDLES`. Also used for the stylesheet handle.
 	 *     @type string   $handle           Script/style handle (e.g. `seopress-pro-redirections`).
 	 *     @type string   $page_hook_match  Substring matched against the current admin `$hook` to decide whether to enqueue (e.g. `seopress-redirections`).
 	 *     @type string   $hook             The current admin page hook passed by `admin_enqueue_scripts`.
-	 *     @type string   $plugin_file      The main plugin file (`__FILE__` from `seopress-pro.php`) used to resolve `plugins_url()` and `plugin_dir_path()`.
+	 *     @type string   $plugin_file      The main plugin file (`__FILE__` from `seopress-pro.php`) used to build the URLs with `plugins_url()`. Files are read from `SEOPRESS_PRO_PUBLIC_PATH`.
 	 *     @type string   $plugin_version   Fallback version when `index.asset.php` is missing.
 	 *     @type string   $text_domain      Text domain for `wp_set_script_translations()` (defaults to `wp-seopress-pro`).
 	 *     @type string   $localize_object  Optional. JS variable name passed to `wp_localize_script()`.
@@ -111,7 +124,7 @@ class DataViewsAssets {
 	 *     @type array[]  $preload          Optional. List of REST requests to dispatch server-side and inline as JS globals so the React app can render the first page without a network round-trip. Each entry: `[ 'global' => 'WINDOW_VAR_NAME', 'route' => '/seopress/v1/redirections', 'params' => [ 'page' => 1, … ] ]`.
 	 * }
 	 *
-	 * @return bool True if assets were enqueued, false if the hook did not match.
+	 * @return bool True if assets were enqueued, false if the hook did not match or the bundle is not one of `BUNDLES`.
 	 */
 	public static function enqueue( array $args ) {
 		if ( false === strpos( $args['hook'], $args['page_hook_match'] ) ) {
@@ -123,6 +136,13 @@ class DataViewsAssets {
 		// forget. Bail out silently so the page render callback's notice /
 		// CPT redirect is what the user actually sees.
 		if ( ! self::is_supported() ) {
+			return false;
+		}
+
+		// The bundle name becomes a path segment under public/admin/, so only
+		// the bundles that exist are allowed through.
+		$name = (string) $args['name'];
+		if ( ! in_array( $name, self::BUNDLES, true ) ) {
 			return false;
 		}
 
@@ -148,11 +168,9 @@ class DataViewsAssets {
 			0
 		);
 
-		$name           = $args['name'];
 		$handle         = $args['handle'];
 		$plugin_file    = $args['plugin_file'];
 		$text_domain    = isset( $args['text_domain'] ) ? $args['text_domain'] : 'wp-seopress-pro';
-		$plugin_dir     = plugin_dir_path( $plugin_file );
 		$plugin_version = $args['plugin_version'];
 
 		if ( isset( $args['before_enqueue'] ) && is_callable( $args['before_enqueue'] ) ) {
@@ -169,13 +187,18 @@ class DataViewsAssets {
 		// list the handle and pay nothing for the early registration.
 		self::register_chartjs( $plugin_file, $plugin_version );
 
-		$asset_file = $plugin_dir . 'public/admin/' . $name . '/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: array(
-				'dependencies' => array(),
-				'version'      => $plugin_version,
-			);
+		// The path is built from the list, not from $name: what reaches the
+		// require() never comes from an argument.
+		$asset = array(
+			'dependencies' => array(),
+			'version'      => $plugin_version,
+		);
+		foreach ( self::BUNDLES as $bundle ) {
+			$asset_file = SEOPRESS_PRO_PUBLIC_PATH . '/admin/' . $bundle . '/index.asset.php';
+			if ( $bundle === $name && file_exists( $asset_file ) ) {
+				$asset = require $asset_file;
+			}
+		}
 
 		// Drop dependencies the current WP install does not ship as registered
 		// script handles (older cores, packages bundled inline). Without this,
@@ -260,8 +283,7 @@ class DataViewsAssets {
 			return;
 		}
 
-		$plugin_dir = plugin_dir_path( $plugin_file );
-		$asset_file = $plugin_dir . 'public/admin/_commons/index.asset.php';
+		$asset_file = SEOPRESS_PRO_PUBLIC_PATH . '/admin/_commons/index.asset.php';
 		$asset      = file_exists( $asset_file )
 			? require $asset_file
 			: array(
@@ -316,10 +338,7 @@ class DataViewsAssets {
 			return;
 		}
 
-		$plugin_dir = plugin_dir_path( $plugin_file );
-		$css_path   = $plugin_dir . 'public/admin/_commons/dataviews.css';
-
-		if ( ! file_exists( $css_path ) ) {
+		if ( ! file_exists( SEOPRESS_PRO_PUBLIC_PATH . '/admin/_commons/dataviews.css' ) ) {
 			return;
 		}
 

@@ -68,15 +68,31 @@ class SchemaManual implements ExecuteHooks {
 	}
 
 	public function cleanData( $data ) {
-		if ( empty( $data ) ) {
+		// The meta is not always the list of schemas it should be: anything
+		// else is answered as it is rather than looped over.
+		if ( empty( $data ) || ! is_array( $data ) ) {
 			return $data;
 		}
 
 		foreach ( $data as $key => $value ) {
+			if ( ! is_array( $value ) || ! isset( $value['_seopress_pro_rich_snippets_type'] ) ) {
+				continue;
+			}
+
 			if ( 'howto' === $value['_seopress_pro_rich_snippets_type'] ) {
-				$data[ $key ]['_seopress_pro_rich_snippets_how_to'] = array_values(
-					isset( $value['_seopress_pro_rich_snippets_how_to'] ) ? $value['_seopress_pro_rich_snippets_how_to'] : array()
-				);
+				// The steps are a list, but the meta is written by the form,
+				// by the Classic Editor fallback, by an import and by hand.
+				// array_values() on anything else is a fatal, and the whole
+				// route then answers 500: the metabox shows nothing at all
+				// rather than the one schema that is malformed.
+				$steps = isset( $value['_seopress_pro_rich_snippets_how_to'] ) ? $value['_seopress_pro_rich_snippets_how_to'] : array();
+
+				if ( is_string( $steps ) ) {
+					$decoded = json_decode( $steps, true );
+					$steps   = is_array( $decoded ) ? $decoded : array();
+				}
+
+				$data[ $key ]['_seopress_pro_rich_snippets_how_to'] = is_array( $steps ) ? array_values( $steps ) : array();
 			}
 		}
 
@@ -153,7 +169,10 @@ class SchemaManual implements ExecuteHooks {
 		if ( ! ManualSchemas::hasEffectiveSchema( $schemas ) ) {
 			delete_post_meta( $id, ManualSchemas::META_KEY );
 		} else {
-			update_post_meta( $id, ManualSchemas::META_KEY, $schemas );
+			// update_post_meta() unslashes its value, and a JSON body arrives
+			// unslashed: without wp_slash() a custom schema loses every
+			// backslash, so an escaped quote breaks the JSON-LD.
+			update_post_meta( $id, ManualSchemas::META_KEY, wp_slash( $schemas ) );
 		}
 
 		return new \WP_REST_Response(

@@ -78,10 +78,18 @@ class FormSchemaCustom extends FormApi {
 				// Only add the dynamic variables link if docs are available
 				$docs = function_exists( 'seopress_get_docs_links' ) ? seopress_get_docs_links() : array();
 				if ( isset( $docs['schemas']['dynamic'] ) ) {
-					$html .= '<p class="description" style="margin-top: 10px;">';
-					$html .= '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" style="vertical-align: middle;"><path d="M19.5 4.5h-7V6h4.44l-5.97 5.97 1.06 1.06L18 7.06v4.44h1.5v-7Zm-13 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3H17v3a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h3V5.5h-3Z"></path></svg>';
-					/* translators: %s: documentation link */
-					$html .= sprintf( __( '<a href="%s" target="_blank">You can use dynamic variables in your schema.</a>', 'wp-seopress-pro' ), $docs['schemas']['dynamic'] );
+					// Core's own external link: the text, then the small
+					// arrow after it. A 24px icon in front of a full-width
+					// underlined line is nothing wp-admin draws.
+					$html .= '<p class="description">';
+					$html .= '<a class="components-external-link" href="' . esc_url( $docs['schemas']['dynamic'] ) . '" target="_blank" rel="external noreferrer noopener">';
+					$html .= esc_html__( 'You can use dynamic variables in your schema.', 'wp-seopress-pro' );
+					$html .= '<span class="components-external-link__icon" aria-hidden="true">&#8599;</span>';
+					// Hidden the way core's VisuallyHidden hides it, inline:
+					// `components-visually-hidden` has no rule in core's
+					// stylesheet, and the text showed.
+					$html .= '<span style="border:0;clip:rect(1px,1px,1px,1px);clip-path:inset(50%);height:1px;margin:-1px;overflow:hidden;padding:0;position:absolute;width:1px;word-wrap:normal;">' . esc_html__( '(opens in a new tab)', 'wp-seopress-pro' ) . '</span>';
+					$html .= '</a>';
 					$html .= '</p>';
 				}
 

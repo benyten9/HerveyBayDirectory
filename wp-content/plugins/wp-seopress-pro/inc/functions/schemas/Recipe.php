@@ -30,6 +30,7 @@ function seopress_automatic_rich_snippets_recipes_option( $schema_datas ) {
 		$recipes_cuisine      = $schema_datas['cuisine'];
 		$recipes_ingredient   = $schema_datas['ingredient'];
 		$recipes_instructions = $schema_datas['instructions'];
+		$recipes_durations    = \SEOPressPro\Helpers\RecipeSchemaDuration::resolve( $recipes_prep_time, $recipes_cook_time );
 
 		$json = array(
 			'@context'       => seopress_check_ssl() . 'schema.org/',
@@ -39,8 +40,9 @@ function seopress_automatic_rich_snippets_recipes_option( $schema_datas ) {
 			'image'          => $recipes_img,
 			'description'    => $recipes_desc,
 			'video'          => $recipes_video,
-			'prepTime'       => 'PT' . $recipes_prep_time . 'M',
-			'totalTime'      => 'PT' . $recipes_cook_time . 'M',
+			'prepTime'       => $recipes_durations['prepTime'],
+			'cookTime'       => $recipes_durations['cookTime'],
+			'totalTime'      => $recipes_durations['totalTime'],
 			'recipeYield'    => $recipes_yield,
 			'keywords'       => $recipes_keywords,
 			'recipeCuisine'  => $recipes_cuisine,

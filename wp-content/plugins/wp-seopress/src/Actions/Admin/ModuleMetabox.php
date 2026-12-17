@@ -15,6 +15,17 @@ use SEOPress\Core\Hooks\ExecuteHooks;
 class ModuleMetabox implements ExecuteHooks {
 
 	/**
+	 * Whether we are currently handling the Mosaic builder's editor
+	 * enqueue hook. Gates reading Mosaic's `context` query arg, which is
+	 * only meaningful on that screen.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @var bool
+	 */
+	protected $is_mosaic_editor = false;
+
+	/**
 	 * The ModuleMetabox hooks.
 	 *
 	 * @since 5.0.0
@@ -27,11 +38,17 @@ class ModuleMetabox implements ExecuteHooks {
 		add_action( 'add_meta_boxes', array( $this, 'registerClassicOpenerMetabox' ) );
 		add_action( 'save_post', array( $this, 'saveClassicEditorMetaFallback' ), 10, 2 );
 
-		if ( current_user_can( seopress_capability( 'edit_posts' ) ) ) { // phpcs:ignore
-			// Priority 110 so the beacon survives builders that wipe the
-			// script queue mid-flight (Avada Live Builder clears it at 100).
-			add_action( 'wp_enqueue_scripts', array( $this, 'enqueueFrontend' ), 110 );
-		}
+		// Priority 110 so the beacon survives builders that wipe the
+		// script queue mid-flight (Avada Live Builder clears it at 100).
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueueFrontend' ), 110 );
+
+		// Mosaic builder. Its editor prints its own complete document and
+		// exits before admin-header.php, so none of the admin_* asset hooks
+		// ever fire there and the beacon was simply never enqueued. Mosaic
+		// publishes `mosaic_editor_enqueue_scripts` as the equivalent, and
+		// fires it after it has emptied the script and style queues, so an
+		// asset enqueued here survives.
+		add_action( 'mosaic_editor_enqueue_scripts', array( $this, 'enqueueMosaic' ) );
 	}
 
 	/**
@@ -480,10 +497,14 @@ class ModuleMetabox implements ExecuteHooks {
 			array( 'react', 'react-dom', 'wp-components' )
 		);
 
-		// Only on the block editor, and not a bundle import: the metabox opens
-		// the SEOPress sidebar panel through it.
+		// Only on the block editor, and not bundle imports: the metabox
+		// registers its own sidebar through them, reading `wp.plugins` and
+		// `wp.editor` off the global rather than importing the packages, so
+		// that the same bundle keeps loading on the front end and in the
+		// Classic Editor where neither script exists. `wp-edit-post` is
+		// where PluginSidebar lived before WP 6.6, our minimum being 6.5.
 		if ( $is_gutenberg ) {
-			foreach ( array( 'wp-edit-post', 'wp-plugins' ) as $editor_handle ) {
+			foreach ( array( 'wp-edit-post', 'wp-editor', 'wp-plugins' ) as $editor_handle ) {
 				if ( ! in_array( $editor_handle, $dependencies, true ) ) {
 					$dependencies[] = $editor_handle;
 				}
@@ -492,16 +513,30 @@ class ModuleMetabox implements ExecuteHooks {
 
 		wp_enqueue_media();
 		wp_enqueue_style( 'wp-components' );
-		wp_enqueue_style( 'seopress-metabox', SEOPRESS_URL_PUBLIC . '/metaboxe.css', array( 'wp-components' ), SEOPRESS_VERSION );
+		// The content analysis marks its findings with dashicons, which
+		// wp-admin always has loaded and the front end does not: the beacon
+		// showed its checks and crosses as empty boxes.
+		wp_enqueue_style( 'seopress-metabox', SEOPRESS_URL_PUBLIC . '/metaboxe.css', array( 'wp-components', 'dashicons' ), SEOPRESS_VERSION );
 		wp_enqueue_script( 'seopress-metabox', SEOPRESS_URL_PUBLIC . '/metaboxe.js', $dependencies, SEOPRESS_VERSION, true );
-		wp_set_script_translations( 'seopress-metabox', 'wp-seopress', WP_LANG_DIR . '/plugins' );
+		// The metabox loads the settings tabs as chunks, each with its own JSON
+		// in the language pack: "8 of 17 checks passed" stayed in English.
+		// Only those JSON: the whole pack weighs about 150 KB inline in fr_FR.
+		\SEOPress\Helpers\ScriptTranslations::set_with_chunks(
+			'seopress-metabox',
+			array( 'public/metaboxe.js', 'public/admin/settings/' )
+		);
 
 		global $post;
+
+		// On the frontend Posts page, the global post is the first one of the
+		// blog loop, not the page being edited.
+		$posts_page_id    = \SEOPress\Helpers\StaticPages::current_posts_page_id();
+		$edited_post_type = get_post_type( $posts_page_id ? $posts_page_id : $post );
 
 		// The checklist reads the SEO metas from the post's REST record, which
 		// leaves them out for a role kept out of the SEO metabox: it would
 		// report a meta title or description as missing when it is set.
-		if ( post_type_supports( get_post_type( $post ), 'custom-fields' ) && ! AdvancedSettings::role_is_blocked_on( get_post_type( $post ), 'GLOBAL' ) ) {
+		if ( post_type_supports( $edited_post_type, 'custom-fields' ) && ! AdvancedSettings::role_is_blocked_on( $edited_post_type, 'GLOBAL' ) ) {
 			wp_enqueue_script(
 				'seopress-pre-publish-checklist',
 				SEOPRESS_URL_PUBLIC . '/editor/pre-publish-checklist/index.js',
@@ -511,45 +546,37 @@ class ModuleMetabox implements ExecuteHooks {
 			);
 			wp_set_script_translations( 'seopress-pre-publish-checklist', 'wp-seopress', WP_LANG_DIR . '/plugins' );
 		}
-		// The sidebar panel and its score both describe the post being
-		// edited, so they need a real post. is_block_editor() is also true on
-		// screens that have none (the site editor, for one), where the global
-		// $post stays null and dereferencing it only raised notices.
+		// The score dot on the sidebar icon describes the post being edited,
+		// so it needs a real post. is_block_editor() is also true on screens
+		// that have none (the site editor, for one), where the global $post
+		// stays null and dereferencing it only raised notices.
+		$score_color = '';
+
+		// The score dot and the cached analysis carry the verdict of the
+		// content analysis, which GET /posts/{id}/content-analysis refuses to
+		// a role blocked from it under Advanced > Security.
+		$content_analysis_blocked = seopress_metabox_role_is_blocked( 'CONTENT_ANALYSIS' );
+
 		if ( $is_gutenberg && $post instanceof \WP_Post ) {
 			// Check if metabox is disabled for this post type.
 			if ( '1' === seopress_get_service( 'TitleOption' )->getSingleCptEnable( $post->post_type ) ) {
 				return;
 			}
 
-			wp_enqueue_script(
-				'seopress-sidebar-panel',
-				SEOPRESS_URL_PUBLIC . '/editor/sidebar-panel/index.js',
-				$this->getScriptDependencies(
-					'public/editor/sidebar-panel/index.asset.php',
-					array( 'wp-plugins', 'wp-editor', 'wp-element', 'wp-components', 'wp-i18n' )
-				),
-				SEOPRESS_VERSION,
-				true
-			);
-			wp_set_script_translations( 'seopress-sidebar-panel', 'wp-seopress', WP_LANG_DIR . '/plugins' );
+			if ( ! $content_analysis_blocked ) {
+				$score       = seopress_get_service( 'ContentAnalysisDatabase' )->getData( $post->ID, array( 'score' ) );
+				$score_color = self::getToolbarScoreColor( $score, $post->ID );
+			}
 
-			// Get score data for the current post.
-			$score       = seopress_get_service( 'ContentAnalysisDatabase' )->getData( $post->ID, array( 'score' ) );
-			$score_color = self::getToolbarScoreColor( $score, $post->ID );
-
-			// Default to showing the score text; let the user opt out via
-			// the new "SEO score in editor toolbar" setting. The legacy
-			// seopress_toolbar_button_show_text filter still wins so
-			// programmatic overrides keep working.
-			$show_text = '1' !== seopress_get_service( 'AdvancedOption' )->getAppearanceAdminBarScoreText();
-
-			wp_localize_script(
-				'seopress-sidebar-panel',
-				'seopressScore',
-				array(
-					'color'    => $score_color,
-					'showText' => apply_filters( 'seopress_toolbar_button_show_text', $show_text ),
-				)
+			// The toolbar button this sidebar replaced could show the score as
+			// text next to its icon. The sidebar's button is core's, icon only,
+			// so there is no text left to show or hide.
+			apply_filters_deprecated(
+				'seopress_toolbar_button_show_text',
+				array( false ),
+				'10.5.0',
+				'',
+				__( 'The SEO editor is a sidebar of the block editor now, whose toolbar button shows no text.', 'wp-seopress' )
 			);
 		}
 		$value = wp_create_nonce( 'seopress_rest' );
@@ -576,6 +603,10 @@ class ModuleMetabox implements ExecuteHooks {
 		// In frontend singular context.
 		if ( is_singular() ) {
 			$post_id = get_the_ID();
+		} elseif ( $posts_page_id ) {
+			// Frontend Posts page: the global post is the first one of the
+			// blog loop, the page being edited is the queried object.
+			$post_id = $posts_page_id;
 		} else {
 			// In admin, resolve the edited post from the request first.
 			// Page builders such as Elementor Pro Theme Builder can replace
@@ -597,6 +628,13 @@ class ModuleMetabox implements ExecuteHooks {
 				if ( $post_id && ! get_post( $post_id ) ) {
 					$post_id = null;
 				}
+			}
+
+			// Mosaic builder. Its editor screen is not a post screen, so the
+			// branch above never matches; the post being edited is named by
+			// the `context` query arg instead.
+			if ( ! $post_id ) {
+				$post_id = $this->getMosaicContextPostId();
 			}
 
 			// Fall back to the global $post when the request did not give us
@@ -636,6 +674,13 @@ class ModuleMetabox implements ExecuteHooks {
 				'ADMIN_URL_SECURITY'        => current_user_can( seopress_capability( 'manage_options', 'security' ) )
 					? admin_url( 'admin.php?page=seopress-advanced#tab=tab_seopress_advanced_security' )
 					: '',
+				// Where the Google API key the URL inspection needs is set.
+				// Sent only to a user who can open that screen, so the empty
+				// state offers the link to whoever can act on it and states
+				// the reason to everyone else.
+				'ADMIN_URL_INSTANT_INDEXING' => current_user_can( seopress_capability( 'manage_options', 'instant-indexing' ) )
+					? admin_url( 'admin.php?page=seopress-instant-indexing#tab=tab_seopress_instant_indexing_settings' )
+					: '',
 				'TAGS'                      => array_values( $tags ),
 				'REST_URL'                  => rest_url(),
 				'NONCE'                     => wp_create_nonce( 'wp_rest' ),
@@ -669,6 +714,19 @@ class ModuleMetabox implements ExecuteHooks {
 				// role) from frontend contexts where the beacon is still the
 				// only entry point into the overlay.
 				'IS_ADMIN'                  => is_admin(),
+				// Whether the floating beacon is this screen's way into the
+				// SEO editor. Gutenberg has its toolbar button and Classic
+				// Editor its metabox button, so a beacon there would be a
+				// second, redundant entry point. A builder that prints its
+				// own admin screen (Mosaic) has neither, and the beacon is
+				// the only way in.
+				'SHOW_BEACON'               => ! is_admin() || $this->is_mosaic_editor,
+				// POST_ID is the post named in the URL when the page loaded.
+				// Mosaic can refuse that content and draw sample content
+				// instead, and its "Load content" menu swaps the content
+				// without a reload. The client compares what Mosaic draws
+				// with POST_ID and keeps the editor closed when they differ.
+				'MOSAIC_EDITOR'             => $this->is_mosaic_editor,
 				'SELECTOR_GUTENBERG'        => apply_filters( 'seopress_module_metabox_selector_gutenberg', '.edit-post-header .edit-post-header-toolbar__left' ),
 				'TOGGLE_MOBILE_PREVIEW'     => apply_filters( 'seopress_toggle_mobile_preview', 1 ),
 				'GOOGLE_SUGGEST'            => array(
@@ -719,6 +777,15 @@ class ModuleMetabox implements ExecuteHooks {
 						? current_user_can( seopress_capability( 'manage_options', 'bot' ) )
 						: current_user_can( 'manage_options' ),
 				),
+				// Colour of the dot drawn on the editor sidebar's icon: green
+				// when the analysis has no issue left, amber when it has, grey
+				// when the post has never been analysed. Empty off the block
+				// editor, where no icon carries it, and for a role blocked
+				// from the content analysis.
+				'SCORE_COLOR'               => $score_color,
+				// What the sidebar's AI Assistant tab says while nothing fills
+				// it: PRO draws the assistant there when it is on for this user.
+				'AI_ASSISTANT'              => self::getAiAssistantState(),
 				'TABS'                      => array(
 					'SCHEMAS' => apply_filters( 'seopress_active_schemas_manual_universal_metabox', false ),
 				),
@@ -734,8 +801,11 @@ class ModuleMetabox implements ExecuteHooks {
 				),
 				'FAVICON'                   => get_site_icon_url( 32 ),
 				'BEACON_SVG'                => apply_filters( 'seopress_beacon_svg', SEOPRESS_URL_ASSETS . '/img/beacon.svg' ),
-				'AI_SVG'                    => apply_filters( 'seopress_ai_svg', SEOPRESS_URL_ASSETS . '/img/ai.svg' ),
-				'CACHED_CONTENT_ANALYSIS'   => $post_id ? $this->getCachedContentAnalysis( $post_id ) : null,
+				// The AI Assistant button of the old toolbar drew this icon.
+				// Nothing in the metabox reads it any more; it is still sent
+				// for whatever read it off SEOPRESS_DATA.
+				'AI_SVG'                    => apply_filters_deprecated( 'seopress_ai_svg', array( SEOPRESS_URL_ASSETS . '/img/ai.svg' ), '10.5.0' ),
+				'CACHED_CONTENT_ANALYSIS'   => $post_id && ! $content_analysis_blocked ? $this->getCachedContentAnalysis( $post_id ) : null,
 				// Server-side snapshot of the Titles & Metas form so the
 				// React overlay can render without a round trip to the
 				// /title-description-metas REST endpoint. SWRConfig wires
@@ -766,7 +836,14 @@ class ModuleMetabox implements ExecuteHooks {
 	 * @return void
 	 */
 	public function enqueueFrontend() {
-		$this->enqueueModule( array( 'POST_ID' => get_the_ID() ) );
+		// Checked here rather than in hooks(): on plugins_loaded the check
+		// resolved the current user on every request, visitors included.
+		if ( ! current_user_can( seopress_capability( 'edit_posts' ) ) ) { // phpcs:ignore
+			return;
+		}
+
+		$posts_page_id = \SEOPress\Helpers\StaticPages::current_posts_page_id();
+		$this->enqueueModule( array( 'POST_ID' => $posts_page_id ? $posts_page_id : get_the_ID() ) );
 	}
 
 	/**
@@ -794,6 +871,111 @@ class ModuleMetabox implements ExecuteHooks {
 	 */
 	public function enqueueElementor() {
 		$this->enqueueModule();
+	}
+
+	/**
+	 * Enqueue the universal metabox on the Mosaic builder editor screen.
+	 *
+	 * Mosaic renders its editor as a standalone document (its own <head>,
+	 * its own footer, then exit) instead of going through
+	 * admin-header.php, so `admin_enqueue_scripts` and the admin_*
+	 * printing hooks never fire and `enqueue()` is never called there. It
+	 * publishes `mosaic_editor_enqueue_scripts` for exactly this, and
+	 * wires `print_head_scripts` / `_wp_footer_scripts` onto its own
+	 * printing hooks, so a normally enqueued script is printed as usual.
+	 *
+	 * Only enqueued when the screen is editing one specific post. Mosaic
+	 * edits a template, and the post is the content loaded into it: for a
+	 * template with no post behind it (an archive, the 404 template, or
+	 * the template list) there is nothing to write SEO metadata to, and
+	 * the beacon would offer an editor pointing at the wrong thing.
+	 *
+	 * Nor for a post type whose SEO metabox is turned off under Titles &
+	 * Metas: the block editor and Classic Editor give that post type no
+	 * SEO editor either.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @return void
+	 */
+	public function enqueueMosaic() {
+		$this->is_mosaic_editor = true;
+
+		$post_id = $this->getMosaicContextPostId();
+
+		if ( ! $post_id || '1' === seopress_get_service( 'TitleOption' )->getSingleCptEnable( get_post_type( $post_id ) ) ) {
+			$this->is_mosaic_editor = false;
+
+			return;
+		}
+
+		$this->enqueueModule();
+	}
+
+	/**
+	 * Resolve the post the Mosaic builder editor is loaded with.
+	 *
+	 * Mosaic names it in a `context` query arg holding one of its resource
+	 * queries: `post/123`, `term/5` or `author/7`. Only a post carries the
+	 * per-post SEO metadata the universal metabox edits, so the other two
+	 * resolve to nothing.
+	 *
+	 * Read only while handling Mosaic's own editor hook, never from the
+	 * query arg alone: `context` is a common enough parameter name that
+	 * trusting it anywhere would let an unrelated screen mount the beacon
+	 * on a post it is not editing.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @return int Post ID, or 0 when the screen is not editing one post.
+	 */
+	protected function getMosaicContextPostId() { // phpcs:ignore -- camelCase is the convention for this class.
+		if ( empty( $this->is_mosaic_editor ) ) {
+			return 0;
+		}
+
+		// Mosaic fires the same hook for its component editor, which takes
+		// the same `context` arg. A component is a reusable fragment and,
+		// in Mosaic's own words, claims no content of its own: the post is
+		// only there to draw it with. Only the template editor is reached
+		// by the "Edit in Mosaic" row action on a page.
+		if ( ! isset( $_GET['page'] ) || 'mosaic_templates' !== $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return 0;
+		}
+
+		if ( ! isset( $_GET['context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return 0;
+		}
+
+		$context = sanitize_text_field( wp_unslash( $_GET['context'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		// Same split as Mosaic's own ResourceQuery::create(): the type,
+		// then everything after the first slash as the identifier.
+		$parts = explode( '/', $context, 2 );
+
+		if ( 2 !== count( $parts ) || 'post' !== $parts[0] ) {
+			return 0;
+		}
+
+		// A post's identifier is its ID and nothing else. absint() would
+		// read `-5` as 5 and `12/x` as 12, both of which name a post this
+		// screen is not editing.
+		if ( ! ctype_digit( $parts[1] ) ) {
+			return 0;
+		}
+
+		$post_id = (int) $parts[1];
+
+		// Mosaic lets a template be opened with any resource it renders,
+		// and that is a read. Writing SEO metadata is not, so the beacon
+		// only appears for someone who may edit this particular post. This
+		// also covers an ID that no longer names a post: `edit_post` on one
+		// maps to `do_not_allow`.
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			return 0;
+		}
+
+		return $post_id;
 	}
 
 	/**
@@ -893,6 +1075,35 @@ class ModuleMetabox implements ExecuteHooks {
 		$data = apply_filters( 'seopress_content_analysis_response', $data, $post_id );
 
 		return ! empty( $data ) ? $data : null;
+	}
+
+	/**
+	 * What the AI Assistant tab of the block editor sidebar is waiting for.
+	 *
+	 * PRO fills that tab with its assistant. While nothing does, the tab says
+	 * why, and that depends on what is missing.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string `pro` when PRO is not active; `off` when the assistant is
+	 *                turned off, has no API key or is not open to this user's
+	 *                role; `elsewhere` when it is on, which a PRO older than the
+	 *                sidebar draws in a panel of its own.
+	 */
+	public static function getAiAssistantState() { // phpcs:ignore -- camelCase is the convention for this class.
+		if ( ! function_exists( 'is_plugin_active' ) || ! is_plugin_active( 'wp-seopress-pro/seopress-pro.php' ) ) {
+			return 'pro';
+		}
+
+		if ( ! function_exists( 'seopress_ai_assistant_is_enabled' ) || ! seopress_ai_assistant_is_enabled() ) {
+			return 'off';
+		}
+
+		if ( function_exists( 'seopress_ai_generation_check' ) && ! seopress_ai_generation_check( null, 'edit_posts', 'chat' ) ) {
+			return 'off';
+		}
+
+		return 'elsewhere';
 	}
 
 	/**

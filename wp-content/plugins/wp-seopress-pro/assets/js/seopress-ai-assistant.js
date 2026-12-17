@@ -415,9 +415,14 @@
 		var html = '<div class="seopress-ai-assistant-message__actions">';
 
 		msg.actions.forEach( function( action, actionIndex ) {
+			var input = action.input || {};
+
 			html += '<p class="seopress-ai-assistant-message__action">' +
-				'<strong>' + escapeHtml( action.label || action.ability ) + '</strong> ' +
-				'<code>' + escapeHtml( JSON.stringify( action.input || {} ) ) + '</code> ';
+				'<strong>' + escapeHtml( action.label || action.ability ) + '</strong> ';
+
+			if ( Object.keys( input ).length ) {
+				html += '<code>' + escapeHtml( JSON.stringify( input ) ) + '</code> ';
+			}
 
 			if ( 'success' === action.status ) {
 				html += '<span>' + escapeHtml( i18n.actionDone || 'Done' ) + '</span>';
@@ -430,9 +435,60 @@
 			}
 
 			html += '</p>';
+
+			if ( 'success' === action.status ) {
+				html += createActionResultHtml( action.result );
+			}
 		} );
 
 		return html + '</div>';
+	}
+
+	/**
+	 * The values of an action's answer that can be shown as text.
+	 *
+	 * The same ones the block editor panel lists. The rest is left out because
+	 * the messages travel in sessionStorage and in each chat request.
+	 *
+	 * @param {*} result What the ability answered.
+	 * @return {Object} The strings and numbers, by key.
+	 */
+	function getActionResultValues( result ) {
+		var values = {};
+
+		if ( ! result || 'object' !== typeof result || Array.isArray( result ) ) {
+			return values;
+		}
+
+		Object.keys( result ).forEach( function( key ) {
+			var value = result[ key ];
+
+			if ( 'number' === typeof value || ( 'string' === typeof value && '' !== value ) ) {
+				values[ key ] = value;
+			}
+		} );
+
+		return values;
+	}
+
+	/**
+	 * Build the list of what an action answered.
+	 *
+	 * @param {Object} result Values from getActionResultValues().
+	 * @return {string} HTML, empty when there is nothing to show.
+	 */
+	function createActionResultHtml( result ) {
+		var keys = Object.keys( result || {} );
+
+		if ( ! keys.length ) {
+			return '';
+		}
+
+		return '<ul class="seopress-ai-assistant-message__action-result">' +
+			keys.map( function( key ) {
+				return '<li><strong>' + escapeHtml( key ) + '</strong> <span>' + escapeHtml( String( result[ key ] ) ) + '</span></li>';
+			} ).join( '' ) +
+		'</ul>';
 	}
 
 	/**
@@ -461,6 +517,7 @@
 		} ).then( function( response ) {
 			action.status  = response && 'success' === response.status ? 'success' : 'error';
 			action.message = response && response.message ? response.message : '';
+			action.result  = 'success' === action.status ? getActionResultValues( response.result ) : {};
 		} ).catch( function( error ) {
 			action.status  = 'error';
 			action.message = error.message || '';
@@ -543,7 +600,8 @@
 			messages.push( {
 				role: 'assistant',
 				content: response.content,
-				actions: response.actions_proposed || []
+				// actions_executed holds the actions the server refused.
+				actions: ( response.actions_proposed || [] ).concat( response.actions_executed || [] )
 			} );
 			saveMessages();
 		} ).catch( function( error ) {

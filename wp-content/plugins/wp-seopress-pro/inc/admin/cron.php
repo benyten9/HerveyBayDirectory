@@ -9,6 +9,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Whether a Google PageSpeed API key is saved.
+ *
+ * The plugin ships no key, and Google answers a request without one with a
+ * 429: its anonymous quota is used up every day. Without a key nothing is
+ * sent, and the daily analysis stays off.
+ *
+ * @since 10.5.0
+ *
+ * @return bool
+ */
+function seopress_page_speed_has_api_key() {
+	$options = get_option( 'seopress_pro_option_name' );
+
+	return is_array( $options )
+		&& isset( $options['seopress_ps_api_key'] )
+		&& '' !== trim( (string) $options['seopress_ps_api_key'] );
+}
+
+/**
  * Request Google PageSpeed Insights.
  *
  * @param boolean $cron Is a CRON request.
@@ -37,11 +56,8 @@ function seopress_request_page_speed_fn( $cron = false ) {
 
 	$options = get_option( 'seopress_pro_option_name' );
 
-	$seopress_google_api_key = ! empty( $options['seopress_ps_api_key'] ) ? $options['seopress_ps_api_key'] : 'AIzaSyBqvSx2QrqbEqZovzKX8znGpTosw7KClHQ';
+	$seopress_google_api_key = seopress_page_speed_has_api_key() ? trim( (string) $options['seopress_ps_api_key'] ) : '';
 	$seopress_get_site_url   = ! empty( $options['seopress_ps_url'] ) ? $options['seopress_ps_url'] : get_home_url();
-
-	delete_transient( 'seopress_results_page_speed' );
-	delete_transient( 'seopress_results_page_speed_desktop' );
 
 	$args = array(
 		'timeout'  => 120,
@@ -54,19 +70,74 @@ function seopress_request_page_speed_fn( $cron = false ) {
 		$language = get_locale();
 	}
 
-	// Mobile.
-	if ( false === ( $seopress_results_page_speed_cache = get_transient( 'seopress_results_page_speed' ) ) ) {
-		$seopress_results_page_speed       = wp_remote_retrieve_body( wp_remote_get( 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' . $seopress_get_site_url . '&key=' . $seopress_google_api_key . '&screenshot=true&strategy=mobile&category=performance&category=seo&category=best-practices&locale=' . $language, $args ) );
-		$seopress_results_page_speed_cache = $seopress_results_page_speed;
-		set_transient( 'seopress_results_page_speed', $seopress_results_page_speed_cache, 1 * DAY_IN_SECONDS );
+	$endpoint   = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' . $seopress_get_site_url . '&key=' . $seopress_google_api_key . '&screenshot=true&locale=' . $language;
+	$transients = seopress_page_speed_transients();
+
+	// Google refuses a request without a key: nothing is sent, the earlier
+	// results stay, and seopress_page_speed_get_sync_error() says a key is
+	// needed for as long as none is saved.
+	if ( '' === $seopress_google_api_key ) {
+		if ( false === $cron ) {
+			wp_send_json_success( array( 'url' => add_query_arg( 'ps', 'done', remove_query_arg( array( 'data_permalink', 'ps' ), admin_url( 'admin.php?page=seopress-pro-page&ps=done#tab=tab_seopress_page_speed' ) ) ) ) );
+			exit();
+		}
+
+		return;
+	}
+	$strategies = array(
+		'mobile'  => array(
+			'transient' => $transients['mobile'],
+			'url'       => $endpoint . '&strategy=mobile&category=performance&category=seo&category=best-practices',
+		),
+		'desktop' => array(
+			'transient' => $transients['desktop'],
+			'url'       => $endpoint . '&strategy=desktop&category=performance',
+		),
+	);
+
+	$failures = array();
+	foreach ( $strategies as $strategy => $request ) {
+		// The daily run keeps a result less than 12 hours old, from a manual
+		// analysis made earlier the same day, as long as it is the analysis of
+		// the URL to analyse now. A click on "Analyse" always asks Google again.
+		if ( $cron ) {
+			$stored = get_transient( $request['transient'] );
+			if ( seopress_page_speed_result_is_fresh( $stored ) && seopress_page_speed_result_is_for_url( $stored, $seopress_get_site_url ) ) {
+				continue;
+			}
+		}
+
+		$response = wp_remote_get( $request['url'], $args );
+		$body     = is_wp_error( $response ) ? '' : wp_remote_retrieve_body( $response );
+
+		if ( seopress_page_speed_result_is_valid( $body ) ) {
+			// Kept for a week, not a day: the cron runs daily, so a result
+			// stored for a day has often expired by the time the next run
+			// fails, and there is nothing left to keep. Not without
+			// expiration either: the report carries screenshots, and a
+			// transient without expiration is autoloaded.
+			set_transient( $request['transient'], $body, WEEK_IN_SECONDS );
+			continue;
+		}
+
+		// The previous result stays until a run brings a usable one: a timeout
+		// or a quota error used to replace it with nothing for a whole day.
+		// A leftover failure is removed, so it does not read as a result, and
+		// so is the report of a URL that is no longer the one to analyse.
+		$kept = get_transient( $request['transient'] );
+		if ( ! seopress_page_speed_result_is_valid( $kept ) || ! seopress_page_speed_result_is_for_url( $kept, $seopress_get_site_url ) ) {
+			delete_transient( $request['transient'] );
+		}
+
+		$failures[ $strategy ] = seopress_page_speed_failure( $response );
 	}
 
-	// Desktop.
-	if ( false === ( $seopress_results_page_speed_desktop_cache = get_transient( 'seopress_results_page_speed_desktop' ) ) ) {
-		$seopress_results_page_speed_desktop       = wp_remote_retrieve_body( wp_remote_get( 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' . $seopress_get_site_url . '&key=' . $seopress_google_api_key . '&screenshot=true&strategy=desktop&category=performance&locale=' . $language, $args ) );
-		$seopress_results_page_speed_desktop_cache = $seopress_results_page_speed_desktop;
-		set_transient( 'seopress_results_page_speed_desktop', $seopress_results_page_speed_desktop_cache, 1 * DAY_IN_SECONDS );
+	if ( empty( $failures ) ) {
+		seopress_page_speed_clear_sync_error();
+	} else {
+		seopress_page_speed_record_sync_error( $failures );
 	}
+
 	$data = array( 'url' => add_query_arg( 'ps', 'done', remove_query_arg( array( 'data_permalink', 'ps' ), admin_url( 'admin.php?page=seopress-pro-page&ps=done#tab=tab_seopress_page_speed' ) ) ) );
 
 	if ( false === $cron ) {
@@ -74,12 +145,212 @@ function seopress_request_page_speed_fn( $cron = false ) {
 		exit();
 	}
 }
+
+/**
+ * Whether a cached PageSpeed Insights result is recent enough to skip a request.
+ *
+ * Read from `lighthouseResult.fetchTime`, the capture time the Site overview
+ * shows. An error payload (quota exceeded, unreachable URL) has no Lighthouse
+ * report, so it is never fresh and the next run tries again.
+ *
+ * @since 10.5.0
+ *
+ * @param mixed $result The cached response body, as stored in the transient.
+ * @return bool
+ */
+function seopress_page_speed_result_is_fresh( $result ) {
+	if ( ! is_string( $result ) || '' === $result ) {
+		return false;
+	}
+
+	$decoded = json_decode( $result, true );
+	if ( ! is_array( $decoded ) || empty( $decoded['lighthouseResult']['fetchTime'] ) || ! is_string( $decoded['lighthouseResult']['fetchTime'] ) ) {
+		return false;
+	}
+
+	$analysed_at = strtotime( $decoded['lighthouseResult']['fetchTime'] );
+
+	return false !== $analysed_at && time() - $analysed_at < 12 * HOUR_IN_SECONDS;
+}
+
+/**
+ * Whether the daily PageSpeed Insights refresh is on.
+ *
+ * A site updated from 10.4 or older has no saved value yet: it is set here,
+ * on the first request that needs it, rather than by the upgrader, which only
+ * runs on the first site of a network.
+ *
+ * @since 10.5.0
+ *
+ * @return bool
+ */
+function seopress_page_speed_cron_is_enabled() {
+	$options = get_option( 'seopress_pro_option_name' );
+
+	if ( is_array( $options ) && array_key_exists( 'seopress_ps_cron_enable', $options ) ) {
+		$enabled = '1' === $options['seopress_ps_cron_enable'];
+	} else {
+		$enabled = seopress_page_speed_migrate_cron_toggle();
+	}
+
+	// Without a key a run could only fail: the toggle is kept, and takes
+	// effect again once a key is saved.
+	return $enabled && seopress_page_speed_has_api_key();
+}
+
+/**
+ * Set the daily PageSpeed Insights refresh for a site updated from 10.4 or older.
+ *
+ * Until 10.5 the refresh ran every day on every site, with no setting. It is
+ * now off by default, and stays on for a site where someone typed an API key
+ * in the PageSpeed tab. Without a key it could only fail: the plugin no longer
+ * ships one, and Google refuses a request without one.
+ *
+ * The key of the option alone proves nothing: until 9.7 the PRO settings were
+ * one form holding every tab, so saving any of them stored an empty API key.
+ * Running an analysis without filling the field saves it empty.
+ *
+ * A value already saved is left alone. Nothing is written while the PRO
+ * option does not exist: on a new install, `pro_set_default_values()` seeds it
+ * with add_option() later on admin_init, and would do nothing if it existed.
+ *
+ * Only a wp-admin page writes the value. The PRO option is one row holding
+ * every setting, read when the request starts: rewriting it from a visitor's
+ * request, a REST call or WP-Cron can bring back what a settings save stored
+ * in the meantime. Until an admin page is loaded the value is worked out again
+ * on each request, from the same fields, so the result does not change.
+ *
+ * A site turned off here that still has the event had the daily run until now:
+ * `seopress_page_speed_stopped_notification()` tells it. A new install has no
+ * event. That flag is a row of its own, so it can be written on any request.
+ *
+ * @since 10.5.0
+ *
+ * @return bool Whether the refresh is on.
+ */
+function seopress_page_speed_migrate_cron_toggle() {
+	$options = get_option( 'seopress_pro_option_name' );
+
+	if ( ! is_array( $options ) ) {
+		return false;
+	}
+
+	if ( array_key_exists( 'seopress_ps_cron_enable', $options ) ) {
+		return '1' === $options['seopress_ps_cron_enable'];
+	}
+
+	$enabled = seopress_page_speed_has_api_key();
+
+	if ( ! $enabled && wp_next_scheduled( 'seopress_page_speed_insights_cron' ) ) {
+		add_option( 'seopress_page_speed_daily_stopped', time(), '', false );
+	}
+
+	if ( is_admin() && ! wp_doing_ajax() ) {
+		$options['seopress_ps_cron_enable'] = $enabled ? '1' : '';
+		update_option( 'seopress_pro_option_name', $options );
+	}
+
+	return $enabled;
+}
+
+/**
+ * The notification for a site whose daily PageSpeed Insights run stopped with
+ * the update to 10.5, because it has no API key: it says one is now needed.
+ *
+ * Goes away when it is dismissed, or when the daily analysis is turned on:
+ * `seopress_page_speed_sync_cron()` then removes the flag.
+ *
+ * @since 10.5.0
+ *
+ * @return array|null Item for the notification center, null when there is nothing to say.
+ */
+function seopress_page_speed_stopped_notification() {
+	$notices = get_option( 'seopress_notices' );
+
+	if ( ! get_option( 'seopress_page_speed_daily_stopped' ) || ( is_array( $notices ) && ! empty( $notices['notice-page-speed-daily-stopped'] ) ) ) {
+		return null;
+	}
+
+	// The guide comes from SEOPress, which may be older than PRO.
+	$docs  = function_exists( 'seopress_get_docs_links' ) ? seopress_get_docs_links() : array();
+	$guide = isset( $docs['page_speed']['api'] ) && is_string( $docs['page_speed']['api'] ) ? $docs['page_speed']['api'] : '';
+
+	return array(
+		'id'         => 'notice-page-speed-daily-stopped',
+		'title'      => __( 'PageSpeed Insights now needs a Google API key', 'wp-seopress-pro' ),
+		'desc'       => __( 'Google refuses PageSpeed Insights requests made without an API key, and none is saved on this site: the daily analysis was turned off, and your scores are no longer updated. Create a free Google PageSpeed API key, add it in SEO > PRO > PageSpeed, then turn on "Daily analysis".', 'wp-seopress-pro' ),
+		'impact'     => array(
+			'info' => __( 'Information', 'wp-seopress-pro' ),
+		),
+		'link'       => '' !== $guide ? array(
+			'en'       => $guide,
+			'title'    => __( 'How to create a free Google PageSpeed API key', 'wp-seopress-pro' ),
+			'external' => true,
+		) : array(
+			'en'       => admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_page_speed' ),
+			'title'    => __( 'Open PageSpeed settings', 'wp-seopress-pro' ),
+			'external' => false,
+		),
+		'deleteable' => true,
+		'status'     => true,
+	);
+}
+
+/**
+ * Add the notification of seopress_page_speed_stopped_notification() to the
+ * notification center.
+ *
+ * Priority 20: `seopress_pro_notifications_list()` overwrites the counters at 10.
+ *
+ * @since 10.5.0
+ *
+ * @param array $args Notifications, and their count by impact under `impact`.
+ * @return array
+ */
+function seopress_page_speed_add_stopped_notification( $args ) {
+	$item = seopress_page_speed_stopped_notification();
+
+	if ( null !== $item ) {
+		$args[]                 = $item;
+		$args['impact']['info'] = ( isset( $args['impact']['info'] ) ? (int) $args['impact']['info'] : 0 ) + 1;
+	}
+
+	return $args;
+}
+add_filter( 'seopress_notifications_center_item', 'seopress_page_speed_add_stopped_notification', 20 );
+
+/**
+ * Schedule the daily PageSpeed Insights refresh, or remove it, to match the setting.
+ *
+ * @since 10.5.0
+ *
+ * @return void
+ */
+function seopress_page_speed_sync_cron() {
+	$scheduled = wp_next_scheduled( 'seopress_page_speed_insights_cron' );
+
+	if ( seopress_page_speed_cron_is_enabled() ) {
+		if ( ! $scheduled ) {
+			wp_schedule_event( time(), 'daily', 'seopress_page_speed_insights_cron' );
+			delete_option( 'seopress_page_speed_daily_stopped' );
+		}
+	} elseif ( $scheduled ) {
+		wp_clear_scheduled_hook( 'seopress_page_speed_insights_cron' );
+	}
+}
+add_action( 'seopress_pro_settings_updated', 'seopress_page_speed_sync_cron' );
+
 /**
  * Request Page Speed Insights by CRON.
  *
  * @return void
  */
 function seopress_request_page_speed_insights_cron() {
+	// An event left over from before the setting was turned off.
+	if ( ! seopress_page_speed_cron_is_enabled() ) {
+		return;
+	}
+
 	seopress_request_page_speed_fn( true );
 }
 add_action( 'seopress_page_speed_insights_cron', 'seopress_request_page_speed_insights_cron' );
@@ -99,6 +370,241 @@ function seopress_request_page_speed() {
 add_action( 'wp_ajax_seopress_request_page_speed', 'seopress_request_page_speed' );
 
 /**
+ * The transient holding the PageSpeed Insights result of each strategy.
+ *
+ * @since 10.5.0
+ *
+ * @return array Transient names, keyed by strategy (mobile, desktop).
+ */
+function seopress_page_speed_transients() {
+	return array(
+		'mobile'  => 'seopress_results_page_speed',
+		'desktop' => 'seopress_results_page_speed_desktop',
+	);
+}
+
+/**
+ * Whether a stored PageSpeed Insights report is the analysis of a URL.
+ *
+ * Compared with lighthouseResult.requestedUrl, the URL as it was asked for.
+ * The top-level id is the URL after redirects, so a site redirecting to www
+ * or https would never match its own setting. Lighthouse lowercases the host
+ * and adds a slash after a bare domain, so the comparison ignores both.
+ *
+ * @since 10.5.0
+ *
+ * @param mixed  $result A stored PageSpeed transient.
+ * @param string $url    The URL to analyse.
+ *
+ * @return bool True as well when the report does not say which URL it is for.
+ */
+function seopress_page_speed_result_is_for_url( $result, $url ) {
+	$decoded   = is_string( $result ) ? json_decode( $result, true ) : null;
+	$requested = isset( $decoded['lighthouseResult']['requestedUrl'] ) ? $decoded['lighthouseResult']['requestedUrl'] : '';
+
+	if ( ! is_string( $requested ) || '' === $requested ) {
+		return true;
+	}
+
+	return untrailingslashit( strtolower( trim( $requested ) ) ) === untrailingslashit( strtolower( trim( (string) $url ) ) );
+}
+
+/**
+ * Whether a PageSpeed Insights answer holds a report.
+ *
+ * Google answers a refused request (quota, invalid key, URL it cannot reach)
+ * with an error object, and a failed request leaves an empty body. Neither
+ * holds a Lighthouse report.
+ *
+ * @since 10.5.0
+ *
+ * @param mixed $result A response body, or a stored PageSpeed transient.
+ *
+ * @return bool
+ */
+function seopress_page_speed_result_is_valid( $result ) {
+	if ( ! is_string( $result ) || '' === $result ) {
+		return false;
+	}
+
+	$decoded = json_decode( $result, true );
+
+	return is_array( $decoded )
+		&& empty( $decoded['error'] )
+		&& isset( $decoded['lighthouseResult'] )
+		&& is_array( $decoded['lighthouseResult'] );
+}
+
+/**
+ * What went wrong with one PageSpeed Insights request.
+ *
+ * @since 10.5.0
+ *
+ * @param array|WP_Error $response The wp_remote_get() result.
+ *
+ * @return array HTTP code (0 when Google never answered), status name and message.
+ */
+function seopress_page_speed_failure( $response ) {
+	if ( is_wp_error( $response ) ) {
+		return array(
+			'code'    => 0,
+			'status'  => '',
+			'message' => mb_substr( trim( wp_strip_all_tags( (string) $response->get_error_message() ) ), 0, 500 ),
+		);
+	}
+
+	$body    = (string) wp_remote_retrieve_body( $response );
+	$decoded = json_decode( $body, true );
+	$error   = is_array( $decoded ) && isset( $decoded['error'] ) && is_array( $decoded['error'] ) ? $decoded['error'] : array();
+	$code    = (int) wp_remote_retrieve_response_code( $response );
+
+	if ( 0 === $code && ! empty( $error['code'] ) ) {
+		$code = (int) $error['code'];
+	}
+
+	return array(
+		'code'    => $code,
+		'status'  => isset( $error['status'] ) && is_string( $error['status'] ) ? $error['status'] : '',
+		'message' => mb_substr( trim( wp_strip_all_tags( isset( $error['message'] ) && is_string( $error['message'] ) ? $error['message'] : $body ) ), 0, 500 ),
+	);
+}
+
+/**
+ * Keep the reason of a failed PageSpeed Insights run until a run succeeds.
+ *
+ * @since 10.5.0
+ *
+ * @param array $failures What seopress_page_speed_failure() returned, keyed by strategy (mobile, desktop).
+ *
+ * @return void
+ */
+function seopress_page_speed_record_sync_error( $failures ) {
+	update_option(
+		'seopress_page_speed_sync_error',
+		array(
+			'failures' => $failures,
+			'time'     => time(),
+		),
+		false
+	);
+}
+
+/**
+ * Forget the last PageSpeed Insights failure.
+ *
+ * @since 10.5.0
+ *
+ * @return void
+ */
+function seopress_page_speed_clear_sync_error() {
+	delete_option( 'seopress_page_speed_sync_error' );
+}
+
+/**
+ * The last PageSpeed Insights failure, ready to display.
+ *
+ * Translated when read, not when recorded: the cron runs in the site
+ * language, the person reading may use another one.
+ *
+ * @since 10.5.0
+ *
+ * @return array|null Null when the last run succeeded.
+ */
+function seopress_page_speed_get_sync_error() {
+	$error   = get_option( 'seopress_page_speed_sync_error' );
+	$has_key = seopress_page_speed_has_api_key();
+
+	if ( $has_key ) {
+		if ( ! is_array( $error ) || empty( $error['failures'] ) || ! is_array( $error['failures'] ) ) {
+			return null;
+		}
+
+		$strategies = array_keys( $error['failures'] );
+		$failure    = reset( $error['failures'] );
+		$failure    = is_array( $failure ) ? $failure : array();
+		$code       = isset( $failure['code'] ) ? (int) $failure['code'] : 0;
+		$status     = isset( $failure['status'] ) ? (string) $failure['status'] : '';
+		$message    = isset( $failure['message'] ) ? (string) $failure['message'] : '';
+		$time       = isset( $error['time'] ) ? (int) $error['time'] : 0;
+	} else {
+		// Said whether a run was attempted or not: a site updated from 10.4
+		// without a key has no daily run and a disabled "Analyse" button, so
+		// it would never record anything. Nothing was sent, so there is no
+		// answer from Google and no time of a last attempt.
+		$strategies = array_keys( seopress_page_speed_transients() );
+		$code       = 0;
+		$status     = '';
+		$message    = '';
+		$time       = 0;
+	}
+
+	// With the daily analysis off, nothing tries again until someone clicks
+	// "Analyse".
+	$daily = seopress_page_speed_cron_is_enabled();
+
+	if ( ! $has_key ) {
+		$reason  = 'missing_key';
+		$summary = __( 'A Google PageSpeed API key is required.', 'wp-seopress-pro' );
+		$hint    = __( 'Google refuses PageSpeed Insights requests made without an API key. Create a free key in Google Cloud, then add it in SEO > PRO > PageSpeed.', 'wp-seopress-pro' );
+	} elseif ( 0 === $code ) {
+		$reason  = 'unreachable';
+		$summary = __( 'Google PageSpeed Insights did not answer.', 'wp-seopress-pro' );
+		$hint    = $daily
+			? __( 'The request failed or timed out before Google answered. Analysing a slow page can take more than a minute. The next analysis tries again.', 'wp-seopress-pro' )
+			: __( 'The request failed or timed out before Google answered. Analysing a slow page can take more than a minute. The daily analysis is turned off: run the analysis again from SEO > PRO > PageSpeed.', 'wp-seopress-pro' );
+	} elseif ( 429 === $code ) {
+		$reason  = 'quota';
+		$summary = __( 'Google PageSpeed Insights refused the request: the quota is used up.', 'wp-seopress-pro' );
+		$hint    = __( 'The quota of your API key is used up. Wait for it to reset, or raise it in the Google Cloud project of the key.', 'wp-seopress-pro' );
+	} elseif ( $code >= 400 && $code < 500 ) {
+		$reason  = 'rejected';
+		$summary = __( 'Google PageSpeed Insights rejected the request.', 'wp-seopress-pro' );
+		$hint    = __( 'Check the API key, that the PageSpeed Insights API is enabled in its Google Cloud project, and that the URL to analyse is public.', 'wp-seopress-pro' );
+	} else {
+		$reason  = 'other';
+		$summary = __( 'The last PageSpeed Insights analysis failed.', 'wp-seopress-pro' );
+		$hint    = $daily
+			? __( 'Google could not analyse the page this time. The next analysis tries again.', 'wp-seopress-pro' )
+			: __( 'Google could not analyse the page this time. The daily analysis is turned off: run the analysis again from SEO > PRO > PageSpeed.', 'wp-seopress-pro' );
+	}
+
+	$prefix = trim( ( $code > 0 ? 'HTTP ' . $code : '' ) . ' ' . $status );
+
+	// Only the strategies that failed and still have an earlier result are
+	// out of date. The others come from the last run, or show nothing.
+	$transients = seopress_page_speed_transients();
+	$kept       = array();
+	foreach ( $strategies as $strategy ) {
+		if ( isset( $transients[ $strategy ] ) && seopress_page_speed_result_is_valid( get_transient( $transients[ $strategy ] ) ) ) {
+			$kept[] = $strategy;
+		}
+	}
+
+	if ( 2 === count( $kept ) ) {
+		$stale = __( 'The results below come from an earlier analysis.', 'wp-seopress-pro' );
+	} elseif ( array( 'mobile' ) === $kept ) {
+		$stale = __( 'The mobile results below come from an earlier analysis.', 'wp-seopress-pro' );
+	} elseif ( array( 'desktop' ) === $kept ) {
+		$stale = __( 'The desktop results below come from an earlier analysis.', 'wp-seopress-pro' );
+	} else {
+		$stale = '';
+	}
+
+	return array(
+		'reason'     => $reason,
+		'summary'    => $summary,
+		'stale'      => $stale,
+		'hint'       => $hint,
+		'code'       => $code,
+		'status'     => $status,
+		'response'   => '' !== $prefix && '' !== $message ? $prefix . ': ' . $message : $prefix . $message,
+		'strategies' => $strategies,
+		'time'       => $time,
+		'date'       => $time > 0 ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time ) : '',
+	);
+}
+
+/**
  * Request Google Analytics.
  *
  * @param boolean $clear Is clear cache.
@@ -107,9 +613,12 @@ add_action( 'wp_ajax_seopress_request_page_speed', 'seopress_request_page_speed'
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\DateRange;
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\Dimension;
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\DimensionOrderBy;
+use SEOPressPro\Vendor\Google\Service\AnalyticsData\Filter;
+use SEOPressPro\Vendor\Google\Service\AnalyticsData\FilterExpression;
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\Metric;
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\OrderBy;
 use SEOPressPro\Vendor\Google\Service\AnalyticsData\RunReportRequest;
+use SEOPressPro\Vendor\Google\Service\AnalyticsData\StringFilter;
 
 /**
  * Whether the GA stats cache currently holds a valid (non-error) result.
@@ -489,12 +998,346 @@ function seopress_ga_run_report( $analytics_data, $property_id, $start_date, $me
 }
 
 /**
+ * Hosts of the AI assistants whose visits the Analytics widget counts apart.
+ *
+ * Matched against the GA4 session source, with or without "www.". ChatGPT
+ * also tags its links with utm_source=chatgpt.com, which GA4 reads as the same
+ * source. Google's AI Overviews and AI Mode are not listed: their clicks come
+ * from google.com like any search click, and the Search Console widget counts
+ * them instead.
+ *
+ * @since 10.5.1
+ *
+ * @return array Lowercase host names.
+ */
+function seopress_ga_ai_sources() {
+	$defaults = array(
+		'chatgpt.com',
+		'chat.openai.com',
+		'perplexity.ai',
+		'gemini.google.com',
+		'copilot.microsoft.com',
+		'claude.ai',
+		'chat.deepseek.com',
+		'grok.com',
+		'meta.ai',
+		'you.com',
+	);
+
+	/**
+	 * Filter the hosts of the AI assistants counted in the Analytics widget.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @param array $sources Host names, such as "chatgpt.com".
+	 */
+	$sources = apply_filters( 'seopress_ga_ai_sources', $defaults );
+
+	$hosts = array();
+	foreach ( is_array( $sources ) ? $sources : array() as $source ) {
+		if ( ! is_string( $source ) ) {
+			continue;
+		}
+		$host = seopress_ga_ai_source_host( $source );
+		if ( '' !== $host && preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $host ) ) {
+			$hosts[ $host ] = $host;
+		}
+	}
+
+	return array_values( $hosts );
+}
+
+/**
+ * A session source or a URL reduced to its host name: lowercase, without scheme, path or "www.".
+ *
+ * @since 10.5.1
+ *
+ * @param string $source Session source as GA4 reports it, or a host or URL.
+ *
+ * @return string
+ */
+function seopress_ga_ai_source_host( $source ) {
+	$host = strtolower( trim( (string) $source ) );
+	$host = preg_replace( '#^[a-z][a-z0-9+.-]*://#', '', $host );
+	$host = preg_replace( '#[/?\#:].*$#', '', $host );
+
+	return preg_replace( '/^www\./', '', $host );
+}
+
+/**
+ * Run the GA4 report of the visits sent by AI assistants: sessions and key events per day and per source.
+ *
+ * One report covers the longest period of the widget; each period then keeps
+ * its own days (see seopress_ga_ai_period()).
+ *
+ * @since 10.5.1
+ *
+ * @param object $analytics_data The \Google\Service\AnalyticsData service, built on an authorized client.
+ * @param string $property_id    GA4 property ID.
+ * @param array  $sources        Host names from seopress_ga_ai_sources().
+ *
+ * @throws \Google\Service\Exception When Google answers with an error.
+ *
+ * @return array Sessions and key events keyed by date (YYYYMMDD), then by host name.
+ */
+function seopress_ga_run_ai_report( $analytics_data, $property_id, $sources ) {
+	if ( empty( $sources ) ) {
+		return array();
+	}
+
+	$date_range = new DateRange();
+	$date_range->setStartDate( '365daysAgo' );
+	$date_range->setEndDate( 'today' );
+
+	$dimensions = array();
+	foreach ( array( 'date', 'sessionSource' ) as $dimension_name ) {
+		$dimension = new Dimension();
+		$dimension->setName( $dimension_name );
+		$dimensions[] = $dimension;
+	}
+
+	$metrics = array();
+	foreach ( array( 'sessions', 'keyEvents' ) as $metric_name ) {
+		$metric = new Metric();
+		$metric->setName( $metric_name );
+		$metrics[] = $metric;
+	}
+
+	$escaped = array_map(
+		function ( $host ) {
+			return str_replace( '.', '\.', $host );
+		},
+		$sources
+	);
+
+	$string_filter = new StringFilter();
+	$string_filter->setMatchType( 'FULL_REGEXP' );
+	$string_filter->setValue( '(www\.)?(' . implode( '|', $escaped ) . ')' );
+	$string_filter->setCaseSensitive( false );
+
+	$filter = new Filter();
+	$filter->setFieldName( 'sessionSource' );
+	$filter->setStringFilter( $string_filter );
+
+	$filter_expression = new FilterExpression();
+	$filter_expression->setFilter( $filter );
+
+	// A stable order, so the pages neither skip nor repeat a row.
+	$order_bys = array();
+	foreach ( array( 'date', 'sessionSource' ) as $dimension_name ) {
+		$by_dimension = new DimensionOrderBy();
+		$by_dimension->setDimensionName( $dimension_name );
+		$by_dimension->setOrderType( 'ALPHANUMERIC' );
+
+		$order_by = new OrderBy();
+		$order_by->setDimension( $by_dimension );
+		$order_by->setDesc( false );
+		$order_bys[] = $order_by;
+	}
+
+	$request = new RunReportRequest();
+	$request->setDateRanges( array( $date_range ) );
+	$request->setDimensions( $dimensions );
+	$request->setMetrics( $metrics );
+	$request->setDimensionFilter( $filter_expression );
+	$request->setOrderBys( $order_bys );
+	$request->setLimit( 10000 );
+
+	// One row per day and source as GA4 spells it: many hosts, or case variants
+	// of a utm_source, can go over one page. rowCount is the total of the report.
+	$by_date = array();
+	$offset  = 0;
+	for ( $page = 0; $page < 25; ++$page ) {
+		$request->setOffset( $offset );
+		$report = $analytics_data->properties->runReport( 'properties/' . $property_id, $request );
+		$rows   = $report->getRows();
+		$rows   = is_array( $rows ) ? $rows : array();
+
+		foreach ( $rows as $row ) {
+			$dimension_values = $row->getDimensionValues();
+			$metric_values    = $row->getMetricValues();
+			if ( empty( $dimension_values[0] ) || empty( $dimension_values[1] ) || ! is_array( $metric_values ) ) {
+				continue;
+			}
+
+			$date = (string) $dimension_values[0]->getValue();
+			$host = seopress_ga_ai_source_host( $dimension_values[1]->getValue() );
+			if ( '' === $host ) {
+				continue;
+			}
+
+			if ( ! isset( $by_date[ $date ][ $host ] ) ) {
+				$by_date[ $date ][ $host ] = array(
+					'sessions'  => 0,
+					'keyEvents' => 0,
+				);
+			}
+			$by_date[ $date ][ $host ]['sessions']  += isset( $metric_values[0] ) ? (int) round( (float) $metric_values[0]->getValue() ) : 0;
+			$by_date[ $date ][ $host ]['keyEvents'] += isset( $metric_values[1] ) ? (int) round( (float) $metric_values[1]->getValue() ) : 0;
+		}
+
+		$offset += count( $rows );
+		if ( empty( $rows ) || $offset >= (int) $report->getRowCount() ) {
+			return $by_date;
+		}
+	}
+
+	// Totals cut at the last page would pass for the real ones.
+	throw new \LengthException( 'The AI assistants report has more rows than SEOPress reads.' );
+}
+
+/**
+ * Run the AI assistants report for a new stats cache, without letting a failure reach the other figures.
+ *
+ * @since 10.5.1
+ *
+ * @param object $analytics_data The \Google\Service\AnalyticsData service, built on an authorized client.
+ * @param string $property_id    GA4 property ID.
+ *
+ * @return array {
+ *     @type array|null $by_date Result of seopress_ga_run_ai_report(), null when it failed or no host is listed.
+ *     @type array      $sources The hosts the report asked for.
+ *     @type bool       $failed  Whether Google could not answer, so the widget can say it.
+ * }
+ */
+function seopress_ga_fetch_ai_report( $analytics_data, $property_id ) {
+	$sources = seopress_ga_ai_sources();
+
+	// Nothing measured: zero visits would read as "no AI visit".
+	if ( empty( $sources ) ) {
+		return array(
+			'by_date' => null,
+			'sources' => $sources,
+			'failed'  => false,
+		);
+	}
+
+	try {
+		return array(
+			'by_date' => seopress_ga_run_ai_report( $analytics_data, $property_id, $sources ),
+			'sources' => $sources,
+			'failed'  => false,
+		);
+	} catch ( \Throwable $error ) {
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			seopress_pro_log( 'SEOPress: Google Analytics AI assistants report failed: ' . get_class( $error ) . ' - ' . $error->getMessage(), 'google-analytics' );
+		}
+
+		return array(
+			'by_date' => null,
+			'sources' => $sources,
+			'failed'  => true,
+		);
+	}
+}
+
+/**
+ * The AI assistants' share of one period of the widget.
+ *
+ * The period keeps the days of its own sessions report: every AI session is
+ * also a session, so no AI day can be missing from it.
+ *
+ * @since 10.5.1
+ *
+ * @param array $ai_by_date     Result of seopress_ga_run_ai_report().
+ * @param array $dates          Days of the period (YYYYMMDD), in chart order.
+ * @param float $total_sessions All the sessions of the period.
+ *
+ * @return array {
+ *     @type array $daily   AI sessions per day, aligned with $dates.
+ *     @type array $totals  Sessions, key events and share of all the sessions (percent, null without sessions).
+ *     @type array $sources Sessions and key events per host, most sessions first.
+ * }
+ */
+function seopress_ga_ai_period( $ai_by_date, $dates, $total_sessions ) {
+	$daily   = array();
+	$sources = array();
+	$totals  = array(
+		'sessions'  => 0,
+		'keyEvents' => 0,
+		'share'     => null,
+	);
+
+	foreach ( $dates as $date ) {
+		$day_sessions = 0;
+		$day_sources  = isset( $ai_by_date[ (string) $date ] ) && is_array( $ai_by_date[ (string) $date ] ) ? $ai_by_date[ (string) $date ] : array();
+		foreach ( $day_sources as $host => $values ) {
+			if ( ! isset( $sources[ $host ] ) ) {
+				$sources[ $host ] = array(
+					'source'    => (string) $host,
+					'sessions'  => 0,
+					'keyEvents' => 0,
+				);
+			}
+			$sources[ $host ]['sessions']  += (int) $values['sessions'];
+			$sources[ $host ]['keyEvents'] += (int) $values['keyEvents'];
+			$totals['keyEvents']           += (int) $values['keyEvents'];
+			$day_sessions                  += (int) $values['sessions'];
+		}
+		$totals['sessions'] += $day_sessions;
+		$daily[]             = $day_sessions;
+	}
+
+	if ( $total_sessions > 0 ) {
+		$totals['share'] = round( 100 * $totals['sessions'] / $total_sessions, 2 );
+	}
+
+	$sources = array_values( $sources );
+	usort(
+		$sources,
+		function ( $a, $b ) {
+			if ( $a['sessions'] === $b['sessions'] ) {
+				return strcmp( $a['source'], $b['source'] );
+			}
+			return $b['sessions'] - $a['sessions'];
+		}
+	);
+
+	return array(
+		'daily'   => $daily,
+		'totals'  => $totals,
+		'sources' => $sources,
+	);
+}
+
+/**
+ * Add the AI assistants' figures to the cached payload of one period.
+ *
+ * The daily AI sessions become one more chart metric, "ga_aiSessions".
+ *
+ * @since 10.5.1
+ *
+ * @param array      $period         Cached period: labels, metrics and totals.
+ * @param array|null $ai_by_date     Result of seopress_ga_run_ai_report(), null when it failed.
+ * @param array      $dates          Days of the period (YYYYMMDD), in chart order.
+ * @param float      $total_sessions All the sessions of the period.
+ *
+ * @return array The period, unchanged when there is no AI report.
+ */
+function seopress_ga_with_ai_period( $period, $ai_by_date, $dates, $total_sessions ) {
+	if ( ! is_array( $ai_by_date ) ) {
+		return $period;
+	}
+
+	$ai_period = seopress_ga_ai_period( $ai_by_date, $dates, $total_sessions );
+
+	$period['metrics']['ga_aiSessions'] = $ai_period['daily'];
+	$period['ai']                       = array(
+		'totals'  => $ai_period['totals'],
+		'sources' => $ai_period['sources'],
+	);
+
+	return $period;
+}
+
+/**
  * Request Google Analytics.
  *
- * @param boolean $clear Is clear cache.
+ * @param boolean     $clear          Is clear cache.
+ * @param object|null $analytics_data The \Google\Service\AnalyticsData service to read from; null builds it on the stored connection.
  * @return void
  */
-function seopress_request_google_analytics_fn( $clear = false ) {
+function seopress_request_google_analytics_fn( $clear = false, $analytics_data = null ) {
 	if ( seopress_pro_get_service( 'GoogleAnalyticsWidgetsOptionPro' )->getGA4DashboardWidget() === '1' ) {
 		return;
 	}
@@ -552,7 +1395,7 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 
 			if ( true !== $refreshed ) {
 				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-					error_log( 'SEOPress: Google Analytics token refresh failed: ' . seopress_ga_sync_error_text( $refreshed ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					seopress_pro_log( 'SEOPress: Google Analytics token refresh failed: ' . seopress_ga_sync_error_text( $refreshed ), 'google-analytics' );
 				}
 
 				// Keeps serving the last good result instead of blanking both
@@ -594,7 +1437,7 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 
 				// Get GA4 data — one multi-metric report per period. The client
 				// carries the token refreshed above.
-				$ga4_data = new \SEOPressPro\Vendor\Google\Service\AnalyticsData( $client );
+				$ga4_data = null !== $analytics_data ? $analytics_data : new \SEOPressPro\Vendor\Google\Service\AnalyticsData( $client );
 
 				foreach ( $ga_periods_to_fetch as $period_key => $period_value ) {
 					try {
@@ -603,7 +1446,7 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 						// Skip this period on transient failure; keep what we already have.
 						$last_report_error = $report_error;
 						if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-							error_log( 'SEOPress: Google Analytics runReport failed for period ' . $period_value . ': ' . get_class( $report_error ) . ' — ' . $report_error->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+							seopress_pro_log( 'SEOPress: Google Analytics runReport failed for period ' . $period_value . ': ' . get_class( $report_error ) . ' - ' . $report_error->getMessage(), 'google-analytics' );
 						}
 						continue;
 					}
@@ -656,11 +1499,12 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 				}
 			}
 
-			if ( true === $clear ) {
-				delete_transient( 'seopress_results_google_analytics' );
-			}
+			// A forced sync builds the cache again without deleting it first: the
+			// AI report below is one more call to Google, and if the process stops
+			// there, the last figures must still be served.
+			$seopress_results_google_analytics_cache = true === $clear ? false : get_transient( 'seopress_results_google_analytics' );
 
-			if ( false === ( $seopress_results_google_analytics_cache = get_transient( 'seopress_results_google_analytics' ) ) ) {
+			if ( false === $seopress_results_google_analytics_cache ) {
 				$seopress_results_google_analytics_cache = array();
 
 				// GA4.
@@ -702,38 +1546,57 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 							$seopress_ga_dashboard_widget_options_title = __( 'Sessions', 'wp-seopress-pro' );
 					}
 
-					/**
-					 * Get sessions labels.
-					 *
-					 * @param array $ga_date The GA date.
-					 * @return array
-					 */
-					function seopress_ga_dashboard_4_get_sessions_labels( $ga_date ) {
-						$labels = array();
-						foreach ( $ga_date as $key => $value ) {
-							array_push( $labels, date_i18n( get_option( 'date_format' ), strtotime( $key ) ) );
-						}
+					// Declared on demand: a second sync in the same request must not redeclare it.
+					if ( ! function_exists( 'seopress_ga_dashboard_4_get_sessions_labels' ) ) {
+						/**
+						 * Get sessions labels.
+						 *
+						 * @param array $ga_date The GA date.
+						 * @return array
+						 */
+						function seopress_ga_dashboard_4_get_sessions_labels( $ga_date ) {
+							$labels = array();
+							foreach ( $ga_date as $key => $value ) {
+								array_push( $labels, date_i18n( get_option( 'date_format' ), strtotime( $key ) ) );
+							}
 
-						return $labels;
+							return $labels;
+						}
 					}
 
-					/**
-					 * Get sessions data.
-					 *
-					 * @param array $ga_sessions_rows The GA sessions rows.
-					 * @return array
-					 */
-					function seopress_ga_dashboard_4_get_sessions_data( $ga_sessions_rows ) {
-						$data = array();
-						foreach ( $ga_sessions_rows as $key => $value ) {
-							array_push( $data, $value );
-						}
+					// Declared on demand: a second sync in the same request must not redeclare it.
+					if ( ! function_exists( 'seopress_ga_dashboard_4_get_sessions_data' ) ) {
+						/**
+						 * Get sessions data.
+						 *
+						 * @param array $ga_sessions_rows The GA sessions rows.
+						 * @return array
+						 */
+						function seopress_ga_dashboard_4_get_sessions_data( $ga_sessions_rows ) {
+							$data = array();
+							foreach ( $ga_sessions_rows as $key => $value ) {
+								array_push( $data, $value );
+							}
 
-						return $data;
+							return $data;
+						}
 					}
 					$seopress_results_google_analytics_cache['sessions_graph_labels'] = seopress_ga_dashboard_4_get_sessions_labels( $ga_sessions_rows );
 					$seopress_results_google_analytics_cache['sessions_graph_data']   = seopress_ga_dashboard_4_get_sessions_data( $ga_sessions_rows );
 					$seopress_results_google_analytics_cache['sessions_graph_title']  = $seopress_ga_dashboard_widget_options_title;
+
+					// Visits sent by AI assistants, read only when the cache is built
+					// again. A failure here leaves the other figures alone, and is
+					// kept so the Site overview can tell it from no AI visit.
+					$ga_ai_by_date = null;
+					if ( ! empty( $ga_periods_data ) ) {
+						$ga_ai_report                                  = seopress_ga_fetch_ai_report( $ga4_data, $property_id );
+						$ga_ai_by_date                                 = $ga_ai_report['by_date'];
+						$seopress_results_google_analytics_cache['ai'] = array(
+							'sources' => $ga_ai_report['sources'],
+							'failed'  => $ga_ai_report['failed'],
+						);
+					}
 
 					// Per-period payload consumed by the React Site overview tab.
 					$seopress_results_google_analytics_cache['periods'] = array();
@@ -774,6 +1637,13 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 								'avgSessionDuration' => gmdate( 'i:s', (int) round( $avg_duration_sec ) ),
 							),
 						);
+
+						$seopress_results_google_analytics_cache['periods'][ $period_key ] = seopress_ga_with_ai_period(
+							$seopress_results_google_analytics_cache['periods'][ $period_key ],
+							$ga_ai_by_date,
+							array_keys( $sessions_per_day ),
+							$total_sessions
+						);
 					}
 				}
 
@@ -798,7 +1668,7 @@ function seopress_request_google_analytics_fn( $clear = false ) {
 			// of white-screening the admin. See issue #1405; the complete fix is
 			// to prefix our bundled Google vendor libraries.
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				error_log( 'SEOPress: Google Analytics stats fetch failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				seopress_pro_log( 'SEOPress: Google Analytics stats fetch failed: ' . $e->getMessage(), 'google-analytics' );
 			}
 
 			$error_message = $e->getMessage();
@@ -2058,24 +2928,32 @@ function seopress_site_audit_resolve_resume_offset( $offset ) {
  * status, and the failure also goes to `last_error` like the other errors of
  * the run.
  *
+ * The transport error and the local retries returned with an `unreachable`
+ * code are kept too (10.5.0): the code alone does not say which error the
+ * request got, and the host logs often show no timeout at all.
+ *
  * @since 10.4.0
  *
  * @param int        $post_id The post that could not be fetched.
  * @param int        $offset  Its offset in the audit query.
  * @param string|int $code    The failure code returned by RequestPreview::getDomById().
+ * @param array      $result  Optional. The whole getDomById() result.
  *
  * @return void
  */
-function seopress_site_audit_record_fetch_failure( $post_id, $offset, $code ) {
+function seopress_site_audit_record_fetch_failure( $post_id, $offset, $code, $result = array() ) {
 	$failures = get_option( 'seopress_pro_site_audit_fetch_failures', array() );
 	$count    = is_array( $failures ) && isset( $failures['count'] ) ? (int) $failures['count'] : 0;
 
-	$last = array(
-		'post_id'   => (int) $post_id,
-		'url'       => (string) get_permalink( $post_id ),
-		'offset'    => (int) $offset,
-		'code'      => (string) $code,
-		'timestamp' => time(),
+	$last = array_merge(
+		array(
+			'post_id'   => (int) $post_id,
+			'url'       => (string) get_permalink( $post_id ),
+			'offset'    => (int) $offset,
+			'code'      => (string) $code,
+			'timestamp' => time(),
+		),
+		seopress_site_audit_fetch_failure_detail( $result )
 	);
 
 	update_option(
@@ -2087,6 +2965,58 @@ function seopress_site_audit_record_fetch_failure( $post_id, $offset, $code ) {
 		false
 	);
 	update_option( 'seopress_pro_site_audit_last_error', $last, false );
+}
+
+/**
+ * Site Audit - The detail of a failed fetch, ready to be stored.
+ *
+ * Reads the `error_code`, `error` and `loopback` keys SEOPress Free 10.5.0
+ * adds to an `unreachable` getDomById() result. An older Free returns none of
+ * them, and the detail is then empty.
+ *
+ * @since 10.5.0
+ *
+ * @param array $result The getDomById() result.
+ *
+ * @return array{error_code?:string,error?:string,loopback?:array}
+ */
+function seopress_site_audit_fetch_failure_detail( $result ) {
+	$detail = array();
+
+	if ( ! is_array( $result ) ) {
+		return $detail;
+	}
+
+	if ( isset( $result['error'] ) && is_scalar( $result['error'] ) && '' !== (string) $result['error'] ) {
+		$detail['error_code'] = isset( $result['error_code'] ) && is_scalar( $result['error_code'] ) ? sanitize_key( (string) $result['error_code'] ) : '';
+		$detail['error']      = mb_substr( sanitize_text_field( (string) $result['error'] ), 0, 500 );
+	}
+
+	if ( isset( $result['loopback'] ) && is_array( $result['loopback'] ) ) {
+		$attempts = array();
+		$tried    = isset( $result['loopback']['attempts'] ) && is_array( $result['loopback']['attempts'] ) ? $result['loopback']['attempts'] : array();
+
+		// A filter can add any number of local IPs: keep the first few.
+		foreach ( array_slice( $tried, 0, 5 ) as $attempt ) {
+			if ( ! is_array( $attempt ) ) {
+				continue;
+			}
+
+			$attempts[] = array(
+				'ip'     => isset( $attempt['ip'] ) && is_scalar( $attempt['ip'] ) ? preg_replace( '/[^0-9A-Fa-f:.]/', '', sanitize_text_field( (string) $attempt['ip'] ) ) : '',
+				'reason' => isset( $attempt['reason'] ) && is_scalar( $attempt['reason'] ) ? sanitize_key( (string) $attempt['reason'] ) : '',
+				'status' => isset( $attempt['status'] ) ? (int) $attempt['status'] : 0,
+				'error'  => isset( $attempt['error'] ) && is_scalar( $attempt['error'] ) ? mb_substr( sanitize_text_field( (string) $attempt['error'] ), 0, 300 ) : '',
+			);
+		}
+
+		$detail['loopback'] = array(
+			'attempts' => $attempts,
+			'skipped'  => ! empty( $result['loopback']['skipped'] ),
+		);
+	}
+
+	return $detail;
 }
 
 /**
@@ -2156,23 +3086,189 @@ function seopress_site_audit_completed_scan_totals() {
 	return $totals;
 }
 
+/**
+ * Site Audit - Post types the audit covers.
+ *
+ * The ones picked in the audit settings, or every public post type when none
+ * is picked.
+ *
+ * @since 10.5.1
+ *
+ * @return string[] Post type keys, empty when there is none.
+ */
+function seopress_site_audit_post_types() {
+	$selected = seopress_pro_get_service( 'OptionBot' )->getBotScanSettingsAuditCPT();
+
+	if ( ! empty( $selected ) && is_array( $selected ) ) {
+		return array_map( 'strval', array_keys( $selected ) );
+	}
+
+	$post_types = seopress_get_service( 'WordPressData' )->getPostTypes();
+
+	return empty( $post_types ) ? array() : array_map( 'strval', array_keys( $post_types ) );
+}
+
+/**
+ * Site Audit - Posts with at least one open issue.
+ *
+ * An open issue is a high, medium or low one that is not ignored. Only the
+ * published posts of the audited post types are returned: a full audit
+ * would not visit the others either.
+ *
+ * @since 10.5.1
+ *
+ * @param string $issue_type Optional. Only the posts with an open issue of this type.
+ * @param bool   $count      Optional. Return the number of posts instead of their IDs.
+ *
+ * @return int[]|int Post IDs, lowest first, or their number.
+ */
+function seopress_site_audit_posts_with_issues( $issue_type = '', $count = false ) {
+	global $wpdb;
+
+	$post_types = seopress_site_audit_post_types();
+
+	if ( empty( $post_types ) ) {
+		return $count ? 0 : array();
+	}
+
+	$table = $wpdb->prefix . 'seopress_seo_issues';
+	$where = array(
+		'issues.issue_ignore = 0',
+		"issues.issue_priority IN ('high','medium','low')",
+		"posts.post_status = 'publish'",
+		'posts.post_type IN (' . implode( ',', array_fill( 0, count( $post_types ), '%s' ) ) . ')',
+	);
+	$args  = $post_types;
+
+	if ( '' !== (string) $issue_type ) {
+		$where[] = 'issues.issue_type = %s';
+		$args[]  = (string) $issue_type;
+	}
+
+	$select = $count ? 'COUNT(DISTINCT issues.post_id)' : 'DISTINCT issues.post_id';
+	$order  = $count ? '' : ' ORDER BY issues.post_id ASC';
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- The table name comes from $wpdb->prefix; every value is bound.
+	$sql = $wpdb->prepare(
+		"SELECT {$select} FROM {$table} AS issues INNER JOIN {$wpdb->posts} AS posts ON posts.ID = issues.post_id WHERE " . implode( ' AND ', $where ) . $order,
+		$args
+	);
+
+	if ( $count ) {
+		return (int) $wpdb->get_var( $sql );
+	}
+
+	return array_map( 'intval', (array) $wpdb->get_col( $sql ) );
+	// phpcs:enable
+}
+
+/**
+ * Site Audit - The posts a partial re-scan covers.
+ *
+ * A re-scan of some posts runs through the same batches, progress and
+ * cancel as the full audit. What tells them apart is this option, written
+ * when the re-scan starts and deleted when it ends or when a full audit
+ * starts. The list is a snapshot: the posts with issues change while they
+ * are re-scanned, and the batch offsets must keep pointing at the same ones.
+ *
+ * @since 10.5.1
+ *
+ * @return array{post_ids:int[],started:int}|null Null during a full audit.
+ */
+function seopress_site_audit_partial_scope() {
+	$scope = get_option( 'seopress_pro_site_audit_scope', null );
+
+	if ( ! is_array( $scope ) || empty( $scope['post_ids'] ) || ! is_array( $scope['post_ids'] ) ) {
+		return null;
+	}
+
+	return array(
+		'post_ids' => array_values( array_map( 'intval', $scope['post_ids'] ) ),
+		'started'  => isset( $scope['started'] ) ? (int) $scope['started'] : time(),
+	);
+}
+
+/**
+ * Site Audit - Read an option of the scan as stored, not as cached.
+ *
+ * A cancel or a new start is written by another request. Without a
+ * persistent object cache, get_option() returns the copy this request read
+ * first, so a worker never saw a cancel made while it ran.
+ *
+ * @since 10.5.1
+ *
+ * @param string $name Option name.
+ *
+ * @return string|null The stored value, null when the option does not exist.
+ */
+function seopress_site_audit_stored_option( $name ) {
+	global $wpdb;
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The point is to skip the cache.
+	$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $name ) );
+
+	return null === $value ? null : (string) $value;
+}
+
+/**
+ * Site Audit - Give a new scan its run identifier.
+ *
+ * Each batch event carries the identifier of the scan that queued it. A batch
+ * queued by a scan that was cancelled since (the worker queues the next batch
+ * after the cancel has cleared the queue) then cannot run inside the next
+ * scan, with its offset.
+ *
+ * @since 10.5.1
+ *
+ * @return string The identifier.
+ */
+function seopress_site_audit_new_run() {
+	$run_id = wp_generate_uuid4();
+
+	update_option( 'seopress_pro_site_audit_run_id', $run_id, false );
+
+	return $run_id;
+}
+
+/**
+ * Site Audit - The identifier of the scan that runs, or last ran.
+ *
+ * @since 10.5.1
+ *
+ * @return string Empty for a scan started before identifiers existed.
+ */
+function seopress_site_audit_run_id() {
+	return (string) seopress_site_audit_stored_option( 'seopress_pro_site_audit_run_id' );
+}
+
+/**
+ * Site Audit - Whether a scan is still running and is the given one.
+ *
+ * False once the scan is cancelled, and once another scan has started in its
+ * place.
+ *
+ * @since 10.5.1
+ *
+ * @param string $run_id Identifier of the scan.
+ *
+ * @return bool
+ */
+function seopress_site_audit_is_current_run( $run_id ) {
+	return '1' === seopress_site_audit_stored_option( 'seopress_pro_site_audit_running' )
+		&& seopress_site_audit_run_id() === (string) $run_id;
+}
+
 function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 	// Check if GSC toggle is ON.
 	if ( seopress_get_service( 'ToggleOption' )->getToggleBot() !== '1' ) {
 		return;
 	}
 
-	// Get post types.
-	$post_types = seopress_get_service( 'WordPressData' )->getPostTypes();
-	if ( empty( $post_types ) ) {
+	// Post types for the query: the ones of the Audit settings, else all.
+	$cpt = seopress_site_audit_post_types();
+	if ( empty( $cpt ) ) {
 		return;
 	}
-
-	// Get post types for the query.
-	$cpt = array_keys( $post_types );
-
-	// Get post types from the Audit settings if available.
-	$cpt = seopress_pro_get_service( 'OptionBot' )->getBotScanSettingsAuditCPT() ? array_keys( seopress_pro_get_service( 'OptionBot' )->getBotScanSettingsAuditCPT() ) : $cpt;
 
 	// Get current offset and batch size.
 	$batch_size = seopress_pro_get_service( 'OptionBot' )->getBotScanSettingsAuditBatchSize() ? seopress_pro_get_service( 'OptionBot' )->getBotScanSettingsAuditBatchSize() : 10;
@@ -2190,8 +3286,16 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 		delete_option( 'seopress_pro_site_audit_current_post' );
 		delete_option( 'seopress_pro_site_audit_last_error' );
 		delete_option( 'seopress_pro_site_audit_fetch_failures' );
+		delete_option( 'seopress_pro_site_audit_scope' );
 		update_option( 'seopress_pro_site_audit_last_scan', time(), false );
 	}
+
+	// The scan this batch belongs to. The batch stops as soon as it is no
+	// longer the one running, cancelled or replaced by a new start.
+	$run_id = seopress_site_audit_run_id();
+
+	// Null for a full audit, the posts to visit for a partial re-scan.
+	$scope = seopress_site_audit_partial_scope();
 
 	// If no offset was passed, fetch the saved one.
 	if ( 0 === (int) $offset ) {
@@ -2211,16 +3315,40 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 		'fields'         => 'ids',
 	);
 
+	// A partial re-scan walks its own list, in the order it was taken. The
+	// batch is cut from the list here and only its posts are queried: the
+	// whole list in post__in made MySQL sort all of it on every batch, and an
+	// offset counted on the posts still published made the next batch skip
+	// one when a post of the list was unpublished during the re-scan.
+	$slice = array();
+	if ( null !== $scope ) {
+		$slice = array_slice( $scope['post_ids'], (int) $offset, (int) $batch_size );
+
+		$args['post__in']       = $slice;
+		$args['orderby']        = 'post__in';
+		$args['posts_per_page'] = count( $slice );
+		$args['offset']         = 0;
+	}
+
 	// Apply filters if needed.
 	$args = apply_filters( 'seopress_site_audit_query', $args, $batch_size, $offset, $cpt, $cpt_status );
 
-	// Fetch posts.
-	$postslist = get_posts( $args );
+	// Fetch posts. An empty post__in would fetch every post: the end of a
+	// re-scan's list needs no query.
+	$postslist = null !== $scope && empty( $slice ) ? array() : get_posts( $args );
+
+	// A re-scan goes on until its list is used up, even past a batch whose
+	// posts are no longer published.
+	$has_posts = null !== $scope ? ! empty( $slice ) : ! empty( $postslist );
 
 	// Check if there are posts to process.
-	if ( ! empty( $postslist ) ) {
+	if ( $has_posts ) {
 		// Update total post count once (if needed).
-		if ( 0 === $offset || empty( get_option( 'seopress_pro_site_audit_count_posts' ) ) ) {
+		if ( null !== $scope ) {
+			if ( empty( get_option( 'seopress_pro_site_audit_count_posts' ) ) ) {
+				update_option( 'seopress_pro_site_audit_count_posts', count( $scope['post_ids'] ), false );
+			}
+		} elseif ( 0 === $offset || empty( get_option( 'seopress_pro_site_audit_count_posts' ) ) ) {
 			global $wpdb;
 
 			$cpt = array_map(
@@ -2250,10 +3378,16 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 		$post_count = get_option( 'seopress_pro_site_audit_post_count' ) ? (int) get_option( 'seopress_pro_site_audit_post_count' ) : 1;
 
 		foreach ( $postslist as $batch_index => $post_id ) {
-			$is_running = get_option( 'seopress_pro_site_audit_running', 0 );
+			// In a re-scan, the place of the post in the list: a post of the
+			// slice that is no longer published is not in $postslist.
+			if ( null !== $scope ) {
+				$position    = array_search( (int) $post_id, $slice, true );
+				$batch_index = false === $position ? $batch_index : $position;
+			}
 
-			if ( 0 === $is_running ) {
-				// Task was canceled, break the loop.
+			// Cancelled, or another scan started: its counters and offset are
+			// no longer this batch's to write.
+			if ( ! seopress_site_audit_is_current_run( $run_id ) ) {
 				break;
 			}
 
@@ -2268,12 +3402,6 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 			// must be refreshed per post (a batch can be long) and not only per
 			// batch.
 			update_option( 'seopress_pro_site_audit_heartbeat', time(), false );
-
-			// Ignore issue marked as ignore.
-			$is_ignore = seopress_pro_get_service( 'SEOIssuesDatabase' )->getData( $post_id, array( 'issue_ignore' ) );
-			if ( ! empty( $is_ignore ) ) {
-				continue;
-			}
 
 			// Skip if noindex is enabled for this post. Its issues from earlier
 			// scans are purged, not just skipped: a page audited before being
@@ -2304,7 +3432,7 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 				$dom_result = seopress_get_service( 'RequestPreview' )->getDomById( $post_id, null );
 
 				if ( ! $dom_result['success'] ) {
-					seopress_site_audit_record_fetch_failure( $post_id, $offset + $batch_index, isset( $dom_result['code'] ) ? $dom_result['code'] : '' );
+					seopress_site_audit_record_fetch_failure( $post_id, $offset + $batch_index, isset( $dom_result['code'] ) ? $dom_result['code'] : '', $dom_result );
 					continue;
 				}
 
@@ -2339,6 +3467,12 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 			// Re-enable QM if disabled.
 			remove_filter( 'user_has_cap', 'seopress_disable_qm', 10, 3 );
 
+			// The analysis of a page takes seconds: a scan started meanwhile
+			// must not count this page in its progress.
+			if ( ! seopress_site_audit_is_current_run( $run_id ) ) {
+				break;
+			}
+
 			// Log post title.
 			update_option( 'seopress_pro_site_audit_log', $post->post_title . ' - ' . get_permalink( $post_id ), false );
 
@@ -2355,13 +3489,14 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 			update_option( 'seopress_pro_site_audit_post_count', $next_count, false );
 		}
 
-		// Update offset for the next batch.
 		$new_offset = $offset + $batch_size;
-		update_option( 'seopress_pro_site_audit_offset', $new_offset, false );
 
-		if ( (int) get_option( 'seopress_pro_site_audit_running', 1 ) === 1 ) {
+		if ( seopress_site_audit_is_current_run( $run_id ) ) {
+			// Update offset for the next batch.
+			update_option( 'seopress_pro_site_audit_offset', $new_offset, false );
+
 			// Schedule the next batch with a slight delay (e.g., 5 seconds).
-			$scheduled = wp_schedule_single_event( time() + 5, 'seopress_site_audit_run_task_cron', array( $new_offset ) );
+			$scheduled = wp_schedule_single_event( time() + 5, 'seopress_site_audit_run_task_cron', array( $new_offset, $run_id ) );
 
 			// If scheduling fails (a cron-table write error, a short-circuiting
 			// pre_schedule_event filter, or an identical event already queued),
@@ -2370,7 +3505,7 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 			if ( false === $scheduled ) {
 				update_option( 'seopress_pro_site_audit_last_error', sprintf( 'Failed to schedule next batch at offset %1$d on %2$s', $new_offset, gmdate( 'c' ) ), false );
 				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-					error_log( 'SEOPress Site Audit: failed to schedule next batch at offset ' . $new_offset ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					seopress_pro_log( 'SEOPress Site Audit: failed to schedule next batch at offset ' . $new_offset, 'site-audit' );
 				}
 			}
 
@@ -2382,13 +3517,50 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 			}
 		}
 	} else {
-		// No more posts to process, mark the task as finished.
-		update_option( 'seopress_pro_site_audit_running', 0, false );
-		$start_time = get_option( 'seopress_pro_site_audit_last_scan' );
+		// A cancelled scan has nothing to finish, and a scan started since
+		// is not this one: neither gets a history row, an email or a webhook.
+		if ( ! seopress_site_audit_is_current_run( $run_id ) ) {
+			return;
+		}
+
+		$start_time = null !== $scope ? $scope['started'] : (int) get_option( 'seopress_pro_site_audit_last_scan' );
 		update_option( 'seopress_pro_site_audit_scan_duration', time() - $start_time, false );
+
+		// A partial re-scan is not an audit of the site: it does not send the
+		// "audit completed" email and webhook, and its history row says it
+		// covered some posts only.
+		if ( null !== $scope ) {
+			// The scan reads as finished only once its history row is written:
+			// the screen reloads the history as soon as a poll sees the end.
+			// The watchdog stays until then: a listener that dies leaves
+			// `running` at 1, and the watchdog drives the end again.
+			try {
+				/**
+				 * Fires once a re-scan of some posts has finished.
+				 *
+				 * @since 10.5.1
+				 *
+				 * @param int[] $post_ids The posts the re-scan covered.
+				 */
+				do_action( 'seopress_site_audit_after_partial_process', $scope['post_ids'] );
+			} finally {
+				update_option( 'seopress_pro_site_audit_running', 0, false );
+				delete_option( 'seopress_pro_site_audit_scope' );
+				seopress_site_audit_unschedule_watchdog();
+			}
+
+			if ( ! defined( 'DOING_CRON' ) || ! DOING_CRON ) {
+				wp_send_json_success( 'Site audit re-scan completed.' );
+			}
+
+			return;
+		}
 
 		// The audit is complete; stop the self-heal watchdog.
 		seopress_site_audit_unschedule_watchdog();
+
+		// No more posts to process, mark the task as finished.
+		update_option( 'seopress_pro_site_audit_running', 0, false );
 
 		/**
 		 * Fires once the site audit has finished processing every post.
@@ -2410,8 +3582,34 @@ function seopress_site_audit_run_task_fn( $offset = 0, $new = false ) {
 	}
 }
 
+/**
+ * Site Audit - Run a batch from its cron event, unless another process already
+ * runs it.
+ *
+ * A batch queued by an earlier scan (cancelled while the batch was being
+ * queued) does not run: its offset belongs to that scan, and it must not
+ * claim offsets of the one running now.
+ *
+ * @param int         $offset Offset the batch event was scheduled with.
+ * @param string|null $run_id Identifier of the scan that queued the batch. Null
+ *                            for an event queued before identifiers existed.
+ *
+ * @return void
+ */
+function seopress_site_audit_run_scheduled_batch( $offset = 0, $run_id = null ) {
+	if ( null !== $run_id && ! seopress_site_audit_is_current_run( $run_id ) ) {
+		return;
+	}
+
+	if ( ! seopress_pro_claim_scan_batch( 'site_audit', $offset ) ) {
+		return;
+	}
+
+	seopress_site_audit_run_task_fn( $offset );
+}
+
 // Hook the cron event.
-add_action( 'seopress_site_audit_run_task_cron', 'seopress_site_audit_run_task_fn', 10, 1 );
+add_action( 'seopress_site_audit_run_task_cron', 'seopress_site_audit_run_scheduled_batch', 10, 2 );
 
 /**
  * Site Audit - Register the watchdog recurring interval (every 5 minutes).
@@ -2494,6 +3692,94 @@ function seopress_site_audit_watchdog_fn() {
 add_action( 'seopress_site_audit_watchdog_cron', 'seopress_site_audit_watchdog_fn' );
 
 /**
+ * Start WP-Cron when an event of one of the given hooks is due.
+ *
+ * Called by the scan-status endpoints, which the scan screens poll every 2
+ * seconds while a scan runs. Each batch of a scan schedules the next one as a
+ * cron event. With DISABLE_WP_CRON, page loads no longer start WP-Cron, so
+ * without a server cron job the scan stopped after its first batch.
+ *
+ * DISABLE_WP_CRON is not checked here: without it, WordPress calls
+ * spawn_cron() for the same request anyway (on `shutdown`), and whichever call
+ * comes first sets the `doing_cron` lock, so the other one returns early.
+ *
+ * The `doing_cron` lock does not last for the whole batch: spawn_cron() only
+ * respects it for WP_CRON_LOCK_TIMEOUT (60 seconds), and a batch can run
+ * longer. A poll made after that starts a second wp-cron.php, which finds
+ * nothing of the scan to run:
+ * - wp-cron.php removes an event from the cron array before running it, and a
+ *   batch schedules the next one only when it ends, so no batch event is
+ *   queued while a batch runs;
+ * - the watchdog leaves the scan alone while the running batch keeps the
+ *   heartbeat fresh (it is refreshed on every post).
+ * A second process that runs the same batch event anyway (a server cron job
+ * running `wp cron event run --due-now`, which ignores the lock) is stopped by
+ * seopress_pro_claim_scan_batch().
+ *
+ * @param string[] $hooks Cron hooks of the scan.
+ *
+ * @return bool Whether wp-cron.php was requested.
+ */
+function seopress_pro_spawn_cron_for_due_hooks( $hooks ) {
+	$ready = wp_get_ready_cron_jobs();
+
+	foreach ( $ready as $events ) {
+		if ( array_intersect_key( $events, array_flip( $hooks ) ) ) {
+			return spawn_cron();
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Claim a scheduled scan batch, so that only one process runs it.
+ *
+ * wp-cron.php and `wp cron event run` both remove an event from the cron array
+ * before running it, but a process that read the array before the other one
+ * removed the event runs it too. `wp cron event run --due-now` does not wait
+ * for the `doing_cron` lock, so on a site whose server cron job runs it, the
+ * job and a wp-cron.php started by the scan screen could run the same batch:
+ * its posts were checked twice and the processed count went up twice.
+ *
+ * The option holds the highest batch offset claimed by the current scan. The
+ * offsets of scheduled batches only go up within a scan (the watchdog resumes
+ * from the saved offset, which is past the start of the last claimed batch,
+ * and runs the batch without going through the cron event), and starting a
+ * scan deletes the option. The UPDATE runs in a single statement, so of two
+ * processes claiming the same offset, only one changes the row.
+ *
+ * @param string $scan   Scan name: 'site_audit' or 'broken_links'.
+ * @param int    $offset Offset the batch event was scheduled with.
+ *
+ * @return bool Whether this process may run the batch.
+ */
+function seopress_pro_claim_scan_batch( $scan, $offset ) {
+	global $wpdb;
+
+	$option = 'seopress_pro_' . $scan . '_claimed_batch';
+	$offset = (int) $offset;
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The claim must be a single statement on the row; the options API reads and writes in two steps.
+	$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '-1', 'no')", $option ) );
+	$claimed = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %d WHERE option_name = %s AND CAST(option_value AS SIGNED) < %d", $offset, $option, $offset ) );
+	// phpcs:enable
+
+	return 1 === $claimed;
+}
+
+/**
+ * Forget the batches claimed by the previous scan, when a scan starts.
+ *
+ * @param string $scan Scan name: 'site_audit' or 'broken_links'.
+ *
+ * @return void
+ */
+function seopress_pro_reset_scan_batch_claim( $scan ) {
+	delete_option( 'seopress_pro_' . $scan . '_claimed_batch' );
+}
+
+/**
  * Site Audit - Email notification.
  *
  * @return void
@@ -2549,9 +3835,21 @@ add_action( 'seopress_site_audit_after_process', 'seopress_site_audit_send_email
  * the Overview screen can chart trends over time. One row per successful
  * scan, inserted once the worker hits the "no more posts" branch.
  *
+ * Hooked first: `seopress_pro_site_audit_running` is already 0 when the
+ * action fires, so a screen polling the scan status reads the date of the
+ * last scan from this table as soon as the scan ends. Run after the webhook
+ * (an HTTP request) and the email, it left a window where the poll saw a
+ * finished scan with the date of the one before, and stopped polling.
+ *
+ * A full audit leaves `scan_scope` to its default, 'all': a site updated
+ * while an audit runs from WP-Cron may not have the column yet, and the row
+ * must still be written.
+ *
+ * @param bool $partial Optional. Whether the scan was a re-scan of some posts.
+ *
  * @return void
  */
-function seopress_site_audit_historize() {
+function seopress_site_audit_historize( $partial = false ) {
 	global $wpdb;
 
 	$table_history = $wpdb->prefix . 'seopress_site_audit_history';
@@ -2561,24 +3859,48 @@ function seopress_site_audit_historize() {
 
 	// A scan without score is stored with total_crawled = 0, which the history
 	// endpoint reads as "no score" (the column cannot hold NULL).
-	$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$table_history,
-		array(
-			'scan_date'        => current_time( 'mysql' ),
-			'duration_seconds' => $duration,
-			'total_crawled'    => $totals['total_crawled'],
-			'total_issues'     => $totals['total_issues'],
-			'total_ignored'    => $totals['total_ignored'],
-			'priority_high'    => $totals['high'],
-			'priority_medium'  => $totals['medium'],
-			'priority_low'     => $totals['low'],
-			'priority_good'    => $totals['good'],
-			'health_score'     => (int) $totals['health_score'],
-		),
-		array( '%s', '%d', '%d', '%d', '%d', '%d', '%d', '%d', '%d', '%d' )
+	$row     = array(
+		'scan_date'        => current_time( 'mysql' ),
+		'duration_seconds' => $duration,
+		'total_crawled'    => $totals['total_crawled'],
+		'total_issues'     => $totals['total_issues'],
+		'total_ignored'    => $totals['total_ignored'],
+		'priority_high'    => $totals['high'],
+		'priority_medium'  => $totals['medium'],
+		'priority_low'     => $totals['low'],
+		'priority_good'    => $totals['good'],
+		'health_score'     => (int) $totals['health_score'],
 	);
+	$formats = array( '%s', '%d', '%d', '%d', '%d', '%d', '%d', '%d', '%d', '%d' );
+
+	if ( true === $partial ) {
+		$row['scan_scope'] = 'partial';
+		$formats[]         = '%s';
+	}
+
+	$wpdb->insert( $table_history, $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 }
-add_action( 'seopress_site_audit_after_process', 'seopress_site_audit_historize' );
+add_action( 'seopress_site_audit_after_process', 'seopress_site_audit_historize', 1 );
+
+/**
+ * Site Audit - Historise a re-scan of some posts, as a partial scan.
+ *
+ * The scores come from the whole issues table, like those of a full audit,
+ * so the chart stays continuous. A re-scan that analysed no page changed
+ * nothing and leaves no row.
+ *
+ * @since 10.5.1
+ *
+ * @return void
+ */
+function seopress_site_audit_historize_partial() {
+	if ( (int) get_option( 'seopress_pro_site_audit_post_count', 0 ) < 1 ) {
+		return;
+	}
+
+	seopress_site_audit_historize( true );
+}
+add_action( 'seopress_site_audit_after_partial_process', 'seopress_site_audit_historize_partial', 1 );
 
 /**
  * Site Audit - Webhook notification.
@@ -2688,18 +4010,19 @@ function seopress_site_audit_send_webhook() {
 
 	if ( $debug ) {
 		if ( is_wp_error( $response ) ) {
-			error_log( sprintf( '[SEOPress] site-audit webhook transport error: %s', $response->get_error_message() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			seopress_pro_log( sprintf( '[SEOPress] site-audit webhook transport error: %s', $response->get_error_message() ), 'site-audit' );
 		} else {
 			$code = (int) wp_remote_retrieve_response_code( $response );
 			if ( $code < 200 || $code >= 300 ) {
-				error_log( sprintf( '[SEOPress] site-audit webhook returned HTTP %d', $code ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				seopress_pro_log( sprintf( '[SEOPress] site-audit webhook returned HTTP %d', $code ), 'site-audit' );
 			}
 		}
 	}
 }
 // Priority 5 so the webhook payload is computed from a stable snapshot of
-// wp_seopress_seo_issues, before sibling handlers (e.g. historize) get a
-// chance to mutate / prune the table.
+// wp_seopress_seo_issues, before sibling handlers get a chance to mutate /
+// prune the table. Historize (priority 1) only writes the history table,
+// which the payload does not read.
 add_action( 'seopress_site_audit_after_process', 'seopress_site_audit_send_webhook', 5 );
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2763,6 +4086,8 @@ function seopress_broken_links_run_task_fn( $offset = 0, $is_new = false ) {
 		delete_option( 'seopress_pro_broken_links_offset' );
 		delete_option( 'seopress_pro_broken_links_count_posts' );
 		delete_option( 'seopress_pro_broken_links_post_count' );
+		delete_option( 'seopress_pro_broken_links_stuck_offset' );
+		delete_option( 'seopress_pro_broken_links_stuck_count' );
 		update_option( 'seopress_pro_broken_links_last_scan', time(), false );
 
 		// Clean old entries if setting is enabled.
@@ -2829,7 +4154,7 @@ function seopress_broken_links_run_task_fn( $offset = 0, $is_new = false ) {
 			return;
 		}
 
-		foreach ( $postslist as $post_id ) {
+		foreach ( array_values( $postslist ) as $position => $post_id ) {
 			$is_running = (int) get_option( 'seopress_pro_broken_links_running', 0 );
 			if ( 0 === $is_running ) {
 				break;
@@ -2840,8 +4165,9 @@ function seopress_broken_links_run_task_fn( $offset = 0, $is_new = false ) {
 				break;
 			}
 
-			// Save progress.
-			update_option( 'seopress_pro_broken_links_offset', $offset, false );
+			// Save progress: the post about to be checked, so a re-drive starts
+			// from it rather than from the start of the batch.
+			update_option( 'seopress_pro_broken_links_offset', $offset + $position, false );
 
 			// Heartbeat: record that a batch is actively making progress, so the
 			// watchdog can tell a live scan from a stalled one. Refreshed per post
@@ -2871,7 +4197,7 @@ function seopress_broken_links_run_task_fn( $offset = 0, $is_new = false ) {
 			if ( false === $scheduled ) {
 				update_option( 'seopress_pro_broken_links_last_error', sprintf( 'Failed to schedule next batch at offset %1$d on %2$s', $new_offset, gmdate( 'c' ) ), false );
 				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-					error_log( 'SEOPress Broken Links: failed to schedule next batch at offset ' . $new_offset ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					seopress_pro_log( 'SEOPress Broken Links: failed to schedule next batch at offset ' . $new_offset, 'broken-links' );
 				}
 			}
 
@@ -2884,7 +4210,23 @@ function seopress_broken_links_run_task_fn( $offset = 0, $is_new = false ) {
 		seopress_broken_links_finish_scan();
 	}
 }
-add_action( 'seopress_broken_links_run_task_cron', 'seopress_broken_links_run_task_fn', 10, 1 );
+
+/**
+ * Broken Links - Run a batch from its cron event, unless another process
+ * already runs it.
+ *
+ * @param int $offset Offset the batch event was scheduled with.
+ *
+ * @return void
+ */
+function seopress_broken_links_run_scheduled_batch( $offset = 0 ) {
+	if ( ! seopress_pro_claim_scan_batch( 'broken_links', $offset ) ) {
+		return;
+	}
+
+	seopress_broken_links_run_task_fn( $offset );
+}
+add_action( 'seopress_broken_links_run_task_cron', 'seopress_broken_links_run_scheduled_batch', 10, 1 );
 
 /**
  * Broken Links - Register the watchdog recurring interval (every 5 minutes).
@@ -2962,9 +4304,81 @@ function seopress_broken_links_watchdog_fn() {
 	// rather than wp_clear_scheduled_hook() because the batch events carry the
 	// offset as an argument, which the latter would not match.
 	wp_unschedule_hook( 'seopress_broken_links_run_task_cron' );
-	seopress_broken_links_run_task_fn( (int) get_option( 'seopress_pro_broken_links_offset', 0 ) );
+	seopress_broken_links_run_task_fn(
+		seopress_broken_links_resolve_resume_offset( (int) get_option( 'seopress_pro_broken_links_offset', 0 ) )
+	);
 }
 add_action( 'seopress_broken_links_watchdog_cron', 'seopress_broken_links_watchdog_fn' );
+
+/**
+ * Broken Links - Where the watchdog resumes a stalled scan.
+ *
+ * A post whose checks end the request every time (the host kills the
+ * worker) left no progress, and the watchdog re-drove the same offset every
+ * five minutes, forever. After a few re-drives from the same post, it is
+ * stepped over, as the site audit does.
+ *
+ * @since 10.5.0
+ *
+ * @param int $offset Saved offset.
+ *
+ * @return int Offset to resume from.
+ */
+function seopress_broken_links_resolve_resume_offset( $offset ) {
+	$offset      = max( 0, (int) $offset );
+	$stuck_at    = get_option( 'seopress_pro_broken_links_stuck_offset', null );
+	$stuck_count = (int) get_option( 'seopress_pro_broken_links_stuck_count', 0 );
+
+	if ( null === $stuck_at || (int) $stuck_at !== $offset ) {
+		update_option( 'seopress_pro_broken_links_stuck_offset', $offset, false );
+		update_option( 'seopress_pro_broken_links_stuck_count', 1, false );
+
+		return $offset;
+	}
+
+	++$stuck_count;
+
+	/**
+	 * How many watchdog re-drives may start from the same post before it is
+	 * stepped over.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int $threshold Number of re-drives.
+	 */
+	$threshold = (int) apply_filters( 'seopress_broken_links_stuck_threshold', 3 );
+
+	if ( $stuck_count < $threshold ) {
+		update_option( 'seopress_pro_broken_links_stuck_count', $stuck_count, false );
+
+		return $offset;
+	}
+
+	// Zero, not one, as in the site audit: the run started by this step-over
+	// is already the next post's first attempt, so counting it here as well
+	// would step that post over a re-drive early.
+	update_option( 'seopress_pro_broken_links_stuck_offset', $offset + 1, false );
+	update_option( 'seopress_pro_broken_links_stuck_count', 0, false );
+	update_option( 'seopress_pro_broken_links_post_count', (int) get_option( 'seopress_pro_broken_links_post_count', 0 ) + 1, false );
+
+	return $offset + 1;
+}
+
+/**
+ * Broken Links - Whether the scan was cancelled since the worker started.
+ *
+ * The cancel is written by another request, so the stored value is read,
+ * not this request's copy of it.
+ *
+ * @since 10.5.0
+ *
+ * @return bool
+ */
+function seopress_broken_links_was_cancelled() {
+	wp_cache_delete( 'seopress_pro_broken_links_running', 'options' );
+
+	return '0' === (string) get_option( 'seopress_pro_broken_links_running', '' );
+}
 
 /**
  * Broken Links - Whether a host name resolves at all.
@@ -3043,6 +4457,64 @@ function seopress_broken_links_classify_target( $href ) {
 }
 
 /**
+ * Record a broken link, keeping its URL intact.
+ *
+ * The URL is stored as the post title, and wp_insert_post() hands that to KSES
+ * for anyone without `unfiltered_html`. This scan runs on WP-Cron, so it has no
+ * user at all and never has that capability: a bare `&` in a query string was
+ * stored as `&amp;`, on every install and not only on a network.
+ *
+ * Two consequences, both measured. The reported URL is not followable, and the
+ * de-duplication that guards this insert looks the row up by its title, so it
+ * stopped matching and a duplicate row was added on every scan.
+ *
+ * The title is a URL, not HTML, so it is stored as found and escaped where it
+ * is output. It can carry markup an author planted in an href, which is why
+ * every sink has to escape it. Only the title filter is lifted, and only if it
+ * was attached: the content filters stay in place for the `save_post` hooks
+ * that run during the insert, and a process that had no KSES (WP-CLI) does not
+ * get it switched on.
+ *
+ * wp_insert_post() unslashes what it gets, so the post array is slashed first:
+ * without that, a backslash in the URL was dropped and the lookup by title
+ * missed the row in the same way.
+ *
+ * Declared separately from the scan so it can be exercised directly: the scan
+ * itself needs a crawl to reach, which is why this went unnoticed.
+ *
+ * @since 10.5.0
+ *
+ * @param string $href The URL found on the page.
+ * @param array  $meta Meta recorded alongside it.
+ *
+ * @return int|\WP_Error The new post ID.
+ */
+function seopress_broken_links_record( $href, $meta = array() ) {
+	$kses_priority = has_filter( 'title_save_pre', 'wp_filter_kses' );
+
+	if ( false !== $kses_priority ) {
+		remove_filter( 'title_save_pre', 'wp_filter_kses', $kses_priority );
+	}
+
+	$result = wp_insert_post(
+		wp_slash(
+			array(
+				'post_title'  => $href,
+				'post_type'   => 'seopress_bot',
+				'post_status' => 'publish',
+				'meta_input'  => $meta,
+			)
+		)
+	);
+
+	if ( false !== $kses_priority ) {
+		add_filter( 'title_save_pre', 'wp_filter_kses', $kses_priority );
+	}
+
+	return $result;
+}
+
+/**
  * Broken Links - Process a single post for broken links.
  *
  * @since 9.8.0
@@ -3102,6 +4574,19 @@ function seopress_broken_links_process_post( $post_id, $timeout, $where, $only_4
 
 	$checked_urls = array();
 
+	/**
+	 * Filter how many distinct links of one post the scan checks.
+	 *
+	 * Each one is a request of up to the configured timeout, so a post is
+	 * bounded in time as well as in requests.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int $max_links Maximum number of links. Default 200.
+	 * @param int $post_id   The post being scanned.
+	 */
+	$max_links = max( 1, (int) apply_filters( 'seopress_broken_links_max_links_per_post', 200, $post_id ) );
+
 	foreach ( $links as $link ) {
 		$href = $link->getAttribute( 'href' );
 		$text = esc_attr( $link->textContent ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
@@ -3115,7 +4600,16 @@ function seopress_broken_links_process_post( $post_id, $timeout, $where, $only_4
 		if ( isset( $checked_urls[ $href ] ) ) {
 			continue;
 		}
+
+		// A post with many slow links used to keep one worker busy past the
+		// watchdog's stale delay, which then started a second one on the same
+		// post, and a cancel was only seen between posts.
+		if ( count( $checked_urls ) >= $max_links || seopress_broken_links_was_cancelled() ) {
+			break;
+		}
 		$checked_urls[ $href ] = true;
+
+		update_option( 'seopress_pro_broken_links_heartbeat', time(), false );
 
 		/**
 		 * Filter the largest response body the link scan keeps, in bytes.
@@ -3237,20 +4731,16 @@ function seopress_broken_links_process_post( $post_id, $timeout, $where, $only_4
 		$check_page_id = seopress_pro_get_service( 'Redirection' )->getPageByTitle( $href, '', 'seopress_bot' );
 
 		if ( is_bool( $check_page_id ) ) {
-			wp_insert_post(
+			seopress_broken_links_record(
+				$href,
 				array(
-					'post_title'  => $href,
-					'post_type'   => 'seopress_bot',
-					'post_status' => 'publish',
-					'meta_input'  => array(
-						'seopress_bot_type'         => $bot_status_type,
-						'seopress_bot_status'       => $bot_status_code,
-						'seopress_bot_source_url'   => get_permalink( $post_id ),
-						'seopress_bot_source_id'    => $post_id,
-						'seopress_bot_cpt'          => get_post_type( $post_id ),
-						'seopress_bot_source_title' => get_the_title( $post_id ),
-						'seopress_bot_a_title'      => $text,
-					),
+					'seopress_bot_type'         => $bot_status_type,
+					'seopress_bot_status'       => $bot_status_code,
+					'seopress_bot_source_url'   => get_permalink( $post_id ),
+					'seopress_bot_source_id'    => $post_id,
+					'seopress_bot_cpt'          => get_post_type( $post_id ),
+					'seopress_bot_source_title' => get_the_title( $post_id ),
+					'seopress_bot_a_title'      => $text,
 				)
 			);
 		} elseif ( ! is_bool( $check_page_id ) && $check_page_id->post_title === $href ) {

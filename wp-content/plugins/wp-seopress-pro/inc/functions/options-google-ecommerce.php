@@ -141,5 +141,77 @@ function seopress_pro_ga4_send_purchases( $ga4_js ) {
 		}
 	}
 
-	return $ga4_js;
+	return seopress_pro_ga4_send_edd_purchase( $ga4_js );
+}
+
+/**
+ * Send the Easy Digital Downloads order of the confirmation page to Google Analytics 4.
+ *
+ * @param string $ga4_js The Google Analytics 4 JavaScript.
+ *
+ * @return string $ga4_js, followed by the purchase event on the EDD confirmation page.
+ */
+function seopress_pro_ga4_send_edd_purchase( $ga4_js ) {
+	if ( ! function_exists( 'edd_is_success_page' ) || ! class_exists( '\SEOPressPro\Helpers\Ecommerce\OrderData' ) ) {
+		return $ga4_js;
+	}
+
+	if ( ! seopress_get_service( 'GoogleAnalyticsOption' )->getPurchases() ) {
+		return $ga4_js;
+	}
+
+	$current = \SEOPressPro\Helpers\Ecommerce\OrderData::current();
+
+	if ( null === $current || \SEOPressPro\Helpers\Ecommerce\OrderData::EDD !== $current['source'] ) {
+		return $ga4_js;
+	}
+
+	$order = $current['order'];
+
+	if ( ! \SEOPressPro\Helpers\Ecommerce\OrderData::is_paid( \SEOPressPro\Helpers\Ecommerce\OrderData::EDD, $order )
+		|| \SEOPressPro\Helpers\Ecommerce\OrderData::is_tracked( \SEOPressPro\Helpers\Ecommerce\OrderData::EDD, $order, \SEOPressPro\Helpers\Ecommerce\OrderData::GA_TRACKED ) ) {
+		return $ga4_js;
+	}
+
+	$data  = \SEOPressPro\Helpers\Ecommerce\OrderData::describe( \SEOPressPro\Helpers\Ecommerce\OrderData::EDD, $order );
+	$items = array();
+
+	foreach ( $data['items'] as $item ) {
+		$line = array(
+			'item_id'   => $item['sku'],
+			'item_name' => $item['name'],
+			'quantity'  => (float) $item['quantity'],
+			'price'     => (float) $item['price'],
+		);
+
+		// GA4 names its category levels item_category, item_category2 ... item_category5.
+		foreach ( array_values( $item['categories'] ) as $level => $category ) {
+			$line[ 0 === $level ? 'item_category' : 'item_category' . ( $level + 1 ) ] = $category;
+		}
+
+		$items[] = $line;
+	}
+
+	$purchase = array(
+		'transaction_id' => $data['order_id'],
+		'affiliation'    => get_bloginfo( 'name' ),
+		'value'          => (float) $data['revenue'],
+		'currency'       => $data['currency'],
+		'tax'            => (float) $data['tax'],
+		'shipping'       => (float) $data['shipping'],
+		'items'          => $items,
+	);
+
+	$event = 'gtag(\'event\', \'purchase\',' . wp_json_encode( $purchase, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ');';
+	$event = apply_filters( 'seopress_gtag_ec_purchases_ev', $event );
+
+	// Same rule as WooCommerce: an inert consent payload may never run, so the
+	// order is only marked when the event is sent right away. GA4 drops a
+	// replayed transaction_id.
+	$deferred = function_exists( 'seopress_user_consent_building_payload' ) && seopress_user_consent_building_payload();
+	if ( ! $deferred ) {
+		\SEOPressPro\Helpers\Ecommerce\OrderData::mark_tracked( \SEOPressPro\Helpers\Ecommerce\OrderData::EDD, $order, \SEOPressPro\Helpers\Ecommerce\OrderData::GA_TRACKED );
+	}
+
+	return $ga4_js . $event;
 }

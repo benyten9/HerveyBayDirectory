@@ -19,6 +19,7 @@ class FormSchemaReview extends FormApi {
 			case '_seopress_pro_rich_snippets_review_body':
 				return 'textarea';
 			case '_seopress_pro_rich_snippets_review_item':
+			case '_seopress_pro_rich_snippets_review_author':
 				return 'input';
 
 		}
@@ -38,6 +39,8 @@ class FormSchemaReview extends FormApi {
 				return __( 'Max best rating', 'wp-seopress-pro' );
 			case '_seopress_pro_rich_snippets_review_body':
 				return __( 'Review body', 'wp-seopress-pro' );
+			case '_seopress_pro_rich_snippets_review_author':
+				return __( 'Review author', 'wp-seopress-pro' );
 		}
 	}
 
@@ -53,6 +56,8 @@ class FormSchemaReview extends FormApi {
 				return __( 'Max best rating', 'wp-seopress-pro' );
 			case '_seopress_pro_rich_snippets_review_body':
 				return __( 'Enter your review body', 'wp-seopress-pro' );
+			case '_seopress_pro_rich_snippets_review_author':
+				return __( 'e.g. Jane Doe', 'wp-seopress-pro' );
 		}
 	}
 
@@ -62,6 +67,8 @@ class FormSchemaReview extends FormApi {
 				return __( 'Your rating: scale from 1 to 5.', 'wp-seopress-pro' );
 			case '_seopress_pro_rich_snippets_review_max_rating':
 				return __( 'Only required if your scale is different from 1 to 5.', 'wp-seopress-pro' );
+			case '_seopress_pro_rich_snippets_review_author':
+				return __( 'The name of the person who wrote this review. Leave empty to use the post author.', 'wp-seopress-pro' );
 		}
 	}
 
@@ -127,6 +134,9 @@ class FormSchemaReview extends FormApi {
 			array(
 				'key'   => '_seopress_pro_rich_snippets_review_body',
 				'class' => 'seopress-textarea-high-size',
+			),
+			array(
+				'key' => '_seopress_pro_rich_snippets_review_author',
 			),
 		);
 	}

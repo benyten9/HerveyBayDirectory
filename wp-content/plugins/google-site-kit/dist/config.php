@@ -7,5 +7,5 @@
  */
 
 return array(
-	'features' => array( 'datePicker','featureDiscoveryHub','googleTagGateway','gtagUserData','rrmExpressSetup','rrmSurveyCTA','siteGoalsInsights','trafficInsights','typicalTraffic' ),
+	'features' => array( 'datePicker','featureDiscoveryHub','googleTagGateway','gtagUserData','rrmExpressSetup','rrmSurveyCTA','serverSideEvents','siteGoalsInsights','typicalTraffic' ),
 );

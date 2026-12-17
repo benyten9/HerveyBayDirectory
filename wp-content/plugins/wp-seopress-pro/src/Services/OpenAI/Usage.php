@@ -185,6 +185,41 @@ class Usage {
 	}
 
 	/**
+	 * The transient holding the SEOPress Credits balance of a token.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $api_key The SEOPress Credits token.
+	 * @return string
+	 */
+	public function getCreditsBalanceCacheKey( $api_key ) {
+		return 'seopress_ai_credits_balance_' . md5( (string) $api_key );
+	}
+
+	/**
+	 * Whether the SEOPress Credits balance is known to refuse a generation.
+	 *
+	 * The proxy answers 402 when the subscription is not active or when no credit
+	 * is left. This only reads the balance the Dashboard and the AI settings
+	 * cached (5 minutes): it never calls the proxy, so false also means "unknown".
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return bool
+	 */
+	public function creditsBalanceRefusesGeneration() {
+		$balance = get_transient( $this->getCreditsBalanceCacheKey( $this->getLicenseKey( 'seopress' ) ) );
+
+		if ( ! is_array( $balance ) ) {
+			return false;
+		}
+
+		return ! isset( $balance['status'], $balance['credits_remaining'] )
+			|| 'active' !== $balance['status']
+			|| (int) $balance['credits_remaining'] <= 0;
+	}
+
+	/**
 	 * Map SEOPress provider ID to WordPress connector ID.
 	 *
 	 * @param string $provider The SEOPress provider ID.

@@ -318,7 +318,9 @@ class SchemaAutomaticPerPost implements ExecuteHooks {
 			 * must NOT wrap it ourselves or the classic UI will look one
 			 * level too deep and find nothing.
 			 */
-			update_post_meta( $post_id, '_seopress_pro_schemas', $merged );
+			// update_post_meta() unslashes its value: slash it first, or a
+			// custom schema override loses its backslashes.
+			update_post_meta( $post_id, '_seopress_pro_schemas', wp_slash( $merged ) );
 		} else {
 			delete_post_meta( $post_id, '_seopress_pro_schemas' );
 		}

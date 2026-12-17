@@ -201,6 +201,46 @@ class SignificantKeywords {
 	}
 
 	/**
+	 * Whether a meta key feeds the text read for a post.
+	 *
+	 * Asked on every meta write to a published post, to reindex the post when
+	 * one of its fields changes outside a save (#1894). True for:
+	 *
+	 * - an ACF reference `_foo`, written before or after the field it
+	 *   describes (a WXR import writes the meta in the order of the file);
+	 * - a field `foo` whose reference `_foo` is stored;
+	 * - a key added through `seopress_pro_significant_kw_custom_fields`.
+	 *
+	 * Read from what is stored, not from the value the hook passes: deleting
+	 * a meta key usually passes no value, and the row is still there when
+	 * `delete_post_meta` fires.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param \WP_Post $post     The post the meta belongs to.
+	 * @param string   $meta_key The meta key written.
+	 *
+	 * @return bool
+	 */
+	public function readsMetaKey( $post, $meta_key ) {
+		if ( ! $post instanceof \WP_Post || ! is_string( $meta_key ) || '' === $meta_key ) {
+			return false;
+		}
+
+		if ( '_' === substr( $meta_key, 0, 1 ) ) {
+			if ( $this->isAcfFieldReference( get_post_meta( $post->ID, $meta_key, true ) ) ) {
+				return true;
+			}
+		} elseif ( null !== $this->getAcfReference( $post->ID, $meta_key ) ) {
+			return true;
+		}
+
+		// Keys added through the filter. The meta of the post is in the cache
+		// by now, loaded by the reads above.
+		return in_array( $meta_key, $this->getCustomFieldKeys( $post ), true );
+	}
+
+	/**
 	 * The ACF fields stored on a post.
 	 *
 	 * @since 10.4.0

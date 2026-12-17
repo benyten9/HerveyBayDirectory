@@ -328,7 +328,7 @@ if ( '1' == seopress_get_toggle_option( '404' ) && apply_filters( 'seopress_post
 
 		seopress_remove_notification_for_redirect( sanitize_text_field( wp_unslash( $_GET['id'] ) ) );
 
-		$redirect = isset( $_SERVER['HTTP_REFERER'] ) ? wp_unslash( $_SERVER['HTTP_REFERER'] ) : admin_url( 'admin.php?page=seopress-option' );
+		$redirect = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : admin_url( 'admin.php?page=seopress-option' );
 
 		wp_safe_redirect( $redirect );
 	}
@@ -356,7 +356,7 @@ if ( '1' == seopress_get_toggle_option( '404' ) && apply_filters( 'seopress_post
 
 		delete_option( 'seopress_can_post_redirect' );
 
-		$redirect = isset( $_SERVER['HTTP_REFERER'] ) ? wp_unslash( $_SERVER['HTTP_REFERER'] ) : admin_url( 'admin.php?page=seopress-option' );
+		$redirect = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : admin_url( 'admin.php?page=seopress-option' );
 		wp_safe_redirect( $redirect );
 	}
 
@@ -397,7 +397,9 @@ if ( '1' == seopress_get_toggle_option( '404' ) && apply_filters( 'seopress_post
 					return 'yes';
 				}
 				if ( '_seopress_redirections_value' === $meta_key && isset( $_GET['redirect_to'] ) ) {
-					$url_redirect = user_trailingslashit( sprintf( '%s/%s', home_url(), wp_unslash( $_GET['redirect_to'] ) ) );
+					// sanitize_text_field() strips %xx sequences, which would change
+					// the address. esc_url() below escapes the value.
+					$url_redirect = user_trailingslashit( sprintf( '%s/%s', home_url(), wp_unslash( $_GET['redirect_to'] ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Escaped by esc_url() on the next line.
 
 					return esc_url( $url_redirect );
 				}

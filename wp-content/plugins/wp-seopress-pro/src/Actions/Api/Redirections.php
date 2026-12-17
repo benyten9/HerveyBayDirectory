@@ -505,6 +505,53 @@ class Redirections implements ExecuteHooks {
 				),
 			)
 		);
+
+		register_rest_route(
+			'seopress/v1',
+			'/redirections/scan',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'processScan' ),
+				'permission_callback' => function () {
+					$current_user = $this->current_user ? $this->current_user : wp_get_current_user()->ID;
+					return user_can( $current_user, 'edit_redirections' );
+				},
+				'args'                => array(
+					'page'     => array(
+						'default'           => 1,
+						'sanitize_callback' => 'absint',
+					),
+					'per_page' => array(
+						'default'           => 50,
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'seopress/v1',
+			'/redirections/scan/fix',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'processScanFix' ),
+				'permission_callback' => function () {
+					$current_user = $this->current_user ? $this->current_user : wp_get_current_user()->ID;
+					return user_can( $current_user, 'edit_redirections' );
+				},
+				'args'                => array(
+					'ids' => array(
+						'required'          => true,
+						'validate_callback' => function ( $param ) {
+							return is_array( $param ) && ! empty( $param ) && count( $param ) <= self::SCAN_FIX_MAX_IDS;
+						},
+						'sanitize_callback' => function ( $param ) {
+							return array_map( 'absint', $param );
+						},
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -543,7 +590,9 @@ class Redirections implements ExecuteHooks {
 
 		return array(
 			'id'           => $id,
-			'origin'       => $post->post_title,
+			// A logged 404 is stored escaped. The editor sends this value back
+			// as the origin when the entry is converted to a redirection.
+			'origin'       => '' === (string) $stored_type ? seopress_pro_unescape_logged_404( $post->post_title ) : $post->post_title,
 			'destination'  => get_post_meta( $id, '_seopress_redirections_value', true ),
 			'enabled'      => 'yes' === get_post_meta( $id, '_seopress_redirections_enabled', true ),
 			// Empty type means a logged 404 error not yet converted to a redirection.
@@ -643,7 +692,10 @@ class Redirections implements ExecuteHooks {
 			global $wpdb;
 			$search_like = '%' . $wpdb->esc_like( $search ) . '%';
 
-			$search_filter = function ( $search_sql, $wp_query ) use ( $wpdb, $search_like ) {
+			// A logged 404 is displayed unescaped and stored escaped.
+			$escaped_like = '%' . $wpdb->esc_like( htmlspecialchars( $search, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ) . '%';
+
+			$search_filter = function ( $search_sql, $wp_query ) use ( $wpdb, $search_like, $escaped_like ) {
 				if ( true !== $wp_query->get( 'seopress_search_destination' ) ) {
 					return $search_sql;
 				}
@@ -652,11 +704,12 @@ class Redirections implements ExecuteHooks {
 				// are interpolated; every user value goes through %s placeholders.
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				return $wpdb->prepare(
-					" AND ( {$wpdb->posts}.post_title LIKE %s OR {$wpdb->posts}.ID IN (
+					" AND ( {$wpdb->posts}.post_title LIKE %s OR {$wpdb->posts}.post_title LIKE %s OR {$wpdb->posts}.ID IN (
 						SELECT post_id FROM {$wpdb->postmeta}
 						WHERE meta_key = '_seopress_redirections_value' AND meta_value LIKE %s
 					) ) ",
 					$search_like,
+					$escaped_like,
 					$search_like
 				);
 			};
@@ -755,6 +808,33 @@ class Redirections implements ExecuteHooks {
 		}
 
 		return new \WP_REST_Response( $this->build_redirection_data( $post ) );
+	}
+
+	/**
+	 * Cast the boolean fields of a create, update or validate request to booleans.
+	 *
+	 * These routes declare no argument schema, so a client sending `"false"`
+	 * had it read as true: the redirection was created enabled, or in regex
+	 * mode. The create and update abilities call them too, and core only casts
+	 * ability input to its schema types over REST from WordPress 7.1, not on a
+	 * direct `execute()` call such as the MCP server's.
+	 *
+	 * @param mixed $params The request params.
+	 *
+	 * @return mixed
+	 */
+	private function sanitize_boolean_params( $params ) {
+		if ( ! is_array( $params ) ) {
+			return $params;
+		}
+
+		foreach ( array( 'enabled', 'enabledRegex' ) as $key ) {
+			if ( isset( $params[ $key ] ) ) {
+				$params[ $key ] = rest_sanitize_boolean( $params[ $key ] );
+			}
+		}
+
+		return $params;
 	}
 
 	/**
@@ -862,8 +942,15 @@ class Redirections implements ExecuteHooks {
 		// This preserves %XX, raw UTF-8 and regex patterns alike. post_title is
 		// additionally KSES-filtered by core on save, and every read path
 		// escapes at output, so removing the %XX loop does not widen exposure.
-		$origin = wp_check_invalid_utf8( $origin );
-		$origin = wp_strip_all_tags( $origin );
+		//
+		// The `<` of a named group or a lookbehind is not HTML, so a pattern has
+		// its own sanitizer, which seopress_keep_regex_origin() also applies.
+		if ( $is_regex ) {
+			$origin = seopress_pro_sanitize_regex_origin( $origin );
+		} else {
+			$origin = wp_check_invalid_utf8( $origin );
+			$origin = wp_strip_all_tags( $origin );
+		}
 		$origin = preg_replace( '/[\r\n\t ]+/', ' ', $origin );
 		return trim( $origin );
 	}
@@ -876,7 +963,7 @@ class Redirections implements ExecuteHooks {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function processCreate( \WP_REST_Request $request ) {
-		$params = $request->get_json_params();
+		$params = $this->sanitize_boolean_params( $request->get_json_params() );
 
 		if ( empty( $params['origin'] ) ) {
 			return new \WP_Error(
@@ -886,21 +973,52 @@ class Redirections implements ExecuteHooks {
 			);
 		}
 
-		$origin = $this->normalize_origin( $params['origin'], ! empty( $params['enabledRegex'] ) );
+		$is_regex = ! empty( $params['enabledRegex'] );
+		$origin   = $this->normalize_origin( $params['origin'], $is_regex );
 
-		$post_id = wp_insert_post(
-			array(
-				// wp_insert_post() expects slashed data and unslashes it, which
-				// eats every backslash in a regex: `\d{4}` would be stored as
-				// `d{4}` and `\.html$` as `.html$`, silently widening the match.
-				'post_title'  => wp_slash( $origin ),
-				'post_type'   => 'seopress_404',
-				'post_status' => 'publish',
-			)
-		);
+		// The 404 log and the redirections share one row per origin: the 404
+		// logger and the front-end matcher both look a URL up by title and use
+		// the first row they find. When the origin is already logged as a 404,
+		// that row becomes the redirection, the same way "Convert to redirect"
+		// does from the 404 errors tab, and keeps its hit count.
+		$post_id = $is_regex ? 0 : $this->find_logged_404( $origin );
+		$code    = 'converted';
 
-		if ( is_wp_error( $post_id ) ) {
-			return $post_id;
+		if ( $post_id ) {
+			// The logger may have stored the row under another author, and
+			// `publish_redirections` alone does not allow editing it.
+			if ( ! current_user_can( 'edit_redirection', $post_id ) ) {
+				return new \WP_Error(
+					'rest_cannot_edit',
+					__( 'This URL is in the 404 errors log and you are not allowed to edit that entry.', 'wp-seopress-pro' ),
+					array( 'status' => rest_authorization_required_code() )
+				);
+			}
+
+			$result = $this->start_redirection_from_404( $post_id );
+
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+		} else {
+			$code    = 'created';
+			$post_id = wp_insert_post(
+				array(
+					// wp_insert_post() expects slashed data and unslashes it, which
+					// eats every backslash in a regex: `\d{4}` would be stored as
+					// `d{4}` and `\.html$` as `.html$`, silently widening the match.
+					'post_title'             => wp_slash( $origin ),
+					'post_type'              => 'seopress_404',
+					'post_status'            => 'publish',
+					// For seopress_keep_regex_origin(): the meta is saved below.
+					'seopress_enabled_regex' => $is_regex,
+				),
+				true
+			);
+
+			if ( is_wp_error( $post_id ) ) {
+				return $post_id;
+			}
 		}
 
 		// Default enabled = true on create unless explicitly set.
@@ -926,12 +1044,184 @@ class Redirections implements ExecuteHooks {
 
 		return new \WP_REST_Response(
 			array(
-				'code' => 'created',
+				'code' => $code,
 				'id'   => $post_id,
 				'data' => $this->build_redirection_data( get_post( $post_id ) ),
 			),
-			201
+			'created' === $code ? 201 : 200
 		);
+	}
+
+	/**
+	 * Find the logged 404 error recorded for an origin.
+	 *
+	 * A logged 404 is a `seopress_404` row without a redirection type. The 404
+	 * logger only ever publishes them.
+	 *
+	 * The logger stores `$wp->request`, which never ends with a slash, and
+	 * escapes it with htmlspecialchars(). The front-end matcher tries both
+	 * trailing-slash shapes and compares unescaped values, so `dashboard/` and
+	 * `a&b` serve the URLs logged as `dashboard` and `a&amp;b`. Each origin is
+	 * looked up under all of those shapes, the typed one first.
+	 *
+	 * @param string $origin     Normalized origin.
+	 * @param int    $exclude_id Row to leave out, the one being edited.
+	 *
+	 * @return int The row ID, or 0 when the origin is not in the 404 log.
+	 */
+	private function find_logged_404( $origin, $exclude_id = 0 ) {
+		foreach ( $this->logged_404_titles( $origin ) as $title ) {
+			$ids = get_posts(
+				array(
+					'post_type'      => 'seopress_404',
+					'post_status'    => 'publish',
+					// WP_Query unslashes it.
+					'title'          => wp_slash( $title ),
+					'posts_per_page' => 1,
+					'post__not_in'   => $exclude_id ? array( $exclude_id ) : array(),
+					'orderby'        => 'ID',
+					'order'          => 'ASC',
+					'fields'         => 'ids',
+					'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- the title clause already narrows the lookup to a row or two.
+						array(
+							'key'     => '_seopress_redirections_type',
+							'compare' => 'NOT EXISTS',
+						),
+					),
+				)
+			);
+
+			if ( ! empty( $ids ) ) {
+				return (int) $ids[0];
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * The titles the 404 logger may have stored for an origin.
+	 *
+	 * @param string $origin Normalized origin.
+	 *
+	 * @return string[] The origin first, then its other shapes.
+	 */
+	private function logged_404_titles( $origin ) {
+		$origin = (string) $origin;
+
+		// WP_Query drops an empty (or whitespace-only) title clause and would
+		// answer with the first logged 404 of the site. The root is never
+		// logged either: `$wp->request` is empty there.
+		if ( '' === trim( $origin, " \t\n\r\0\x0B/" ) ) {
+			return array();
+		}
+
+		$shapes = array( $origin );
+
+		// Only the path is flipped: a query string keeps its place.
+		$separator = strpos( $origin, '?' );
+		$path      = false === $separator ? $origin : substr( $origin, 0, $separator );
+		$query     = false === $separator ? '' : substr( $origin, $separator );
+		$flipped   = '/' === substr( $path, -1 ) ? rtrim( $path, '/' ) : $path . '/';
+
+		if ( '' !== trim( $flipped, '/' ) ) {
+			$shapes[] = $flipped . $query;
+		}
+
+		foreach ( $shapes as $shape ) {
+			$shapes[] = htmlspecialchars( $shape, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+		}
+
+		return array_values( array_unique( $shapes ) );
+	}
+
+	/**
+	 * The origin a redirection should store to replace a logged 404.
+	 *
+	 * The 404 logger finds its row again by exact title: it looks up the
+	 * escaped request without a trailing slash and compares the title it gets
+	 * back case-sensitively. Renaming the row to `dashboard/` or `Dashboard`
+	 * made the logger insert a new `dashboard` row whenever the redirection
+	 * did not answer (disabled, logged-in status, exact match with
+	 * parameters), so the URL had two rows again. The logged title is kept,
+	 * since the matcher serves both trailing-slash shapes and ignores case.
+	 *
+	 * It is unescaped, though, see seopress_pro_unescape_logged_404().
+	 *
+	 * @param int $logged_id Logged 404 row.
+	 *
+	 * @return string
+	 */
+	private function logged_404_origin( $logged_id ) {
+		return seopress_pro_unescape_logged_404( get_post_field( 'post_title', $logged_id, 'raw' ) );
+	}
+
+	/**
+	 * Turn a logged 404 into the redirection the user is creating.
+	 *
+	 * The row keeps its logged title, see logged_404_origin(). It takes the
+	 * current date, so the new redirection sorts and reads as created now
+	 * rather than when the URL first returned a 404.
+	 *
+	 * @param int $post_id Logged 404 row.
+	 *
+	 * @return int|\WP_Error The row ID, or why it could not be written.
+	 */
+	private function start_redirection_from_404( $post_id ) {
+		return wp_update_post(
+			array(
+				'ID'            => $post_id,
+				'post_title'    => wp_slash( $this->logged_404_origin( $post_id ) ),
+				'post_date'     => current_time( 'mysql' ),
+				'post_date_gmt' => current_time( 'mysql', true ),
+			),
+			true
+		);
+	}
+
+	/**
+	 * Fold a logged 404 into the redirection that now serves its URL.
+	 *
+	 * Editing a redirection onto a URL from the 404 log left two rows with one
+	 * origin. Both the matcher and the logger take the first row they find, so
+	 * while the redirection was disabled the hits went to either row. The
+	 * redirection takes over the hit count, the last hit and the logged title
+	 * (see logged_404_origin()), and the logged 404 is removed, as creating the
+	 * redirection would have done.
+	 *
+	 * @param int $redirection_id Redirection row.
+	 * @param int $logged_id      Logged 404 row.
+	 *
+	 * @return void
+	 */
+	private function absorb_logged_404( $redirection_id, $logged_id ) {
+		$title = $this->logged_404_origin( $logged_id );
+
+		if ( get_post_field( 'post_title', $redirection_id, 'raw' ) !== $title ) {
+			wp_update_post(
+				array(
+					'ID'                     => $redirection_id,
+					'post_title'             => wp_slash( $title ),
+					// Only a plain origin is ever matched against the 404 log.
+					'seopress_enabled_regex' => false,
+				)
+			);
+		}
+
+		$hits = (int) get_post_meta( $redirection_id, 'seopress_404_count', true )
+			+ (int) get_post_meta( $logged_id, 'seopress_404_count', true );
+
+		if ( $hits > 0 ) {
+			update_post_meta( $redirection_id, 'seopress_404_count', $hits );
+		}
+
+		$last_hit = (int) get_post_meta( $logged_id, '_seopress_404_redirect_date_request', true );
+
+		if ( $last_hit > (int) get_post_meta( $redirection_id, '_seopress_404_redirect_date_request', true ) ) {
+			update_post_meta( $redirection_id, '_seopress_404_redirect_date_request', $last_hit );
+		}
+
+		wp_delete_post( $logged_id, true );
 	}
 
 	/**
@@ -989,7 +1279,9 @@ class Redirections implements ExecuteHooks {
 			);
 		}
 
-		$params = $request->get_json_params();
+		$params    = $this->sanitize_boolean_params( $request->get_json_params() );
+		$logged_id = 0;
+		$was_404   = '' === (string) get_post_meta( $id, '_seopress_redirections_type', true );
 
 		if ( isset( $params['origin'] ) ) {
 			// A partial update may change the origin without resending the mode,
@@ -999,7 +1291,19 @@ class Redirections implements ExecuteHooks {
 				: 'yes' === get_post_meta( $id, '_seopress_redirections_enabled_regex', true );
 
 			$origin = $this->normalize_origin( $params['origin'], $is_regex );
-			wp_update_post(
+
+			// Checked before anything is written, so a refusal changes nothing.
+			$logged_id = $is_regex ? 0 : $this->find_logged_404( $origin, $id );
+
+			if ( $logged_id && ! current_user_can( 'delete_redirection', $logged_id ) ) {
+				return new \WP_Error(
+					'rest_cannot_delete',
+					__( 'This URL is in the 404 errors log and you are not allowed to delete that entry.', 'wp-seopress-pro' ),
+					array( 'status' => rest_authorization_required_code() )
+				);
+			}
+
+			$result = wp_update_post(
 				array(
 					'ID'                     => $id,
 					'post_title'             => wp_slash( $origin ),
@@ -1010,11 +1314,36 @@ class Redirections implements ExecuteHooks {
 					// on is only saved further down, so it still holds the previous
 					// mode when the editor flips the toggle and the origin at once.
 					'seopress_enabled_regex' => $is_regex,
+				),
+				true
+			);
+
+			// Nothing else is stored: a logged 404 given a type under its
+			// escaped title would be a redirection that never answers.
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+		}
+
+		$this->save_redirection_fields( $id, $params );
+
+		$is_redirection = '' !== (string) get_post_meta( $id, '_seopress_redirections_type', true );
+
+		// "Convert to redirect" from the 404 errors tab: the redirection is
+		// created now, not when the URL first returned a 404.
+		if ( $was_404 && $is_redirection ) {
+			wp_update_post(
+				array(
+					'ID'            => $id,
+					'post_date'     => current_time( 'mysql' ),
+					'post_date_gmt' => current_time( 'mysql', true ),
 				)
 			);
 		}
 
-		$this->save_redirection_fields( $id, $params );
+		if ( $logged_id && $is_redirection ) {
+			$this->absorb_logged_404( $id, $logged_id );
+		}
 
 		return new \WP_REST_Response(
 			array(
@@ -1065,26 +1394,39 @@ class Redirections implements ExecuteHooks {
 	 * @return \WP_REST_Response
 	 */
 	public function processValidate( \WP_REST_Request $request ) {
-		$params      = $request->get_json_params();
+		$params      = $this->sanitize_boolean_params( $request->get_json_params() );
 		$origin      = isset( $params['origin'] ) ? $this->normalize_origin( $params['origin'], ! empty( $params['enabledRegex'] ) ) : '';
 		$destination = isset( $params['destination'] ) ? (string) $params['destination'] : '';
 		$exclude_id  = isset( $params['id'] ) ? absint( $params['id'] ) : 0;
 
 		$result = array(
 			'duplicate' => null,
+			'logged404' => null,
 			'chain'     => null,
 		);
 
 		// Duplicate origin check.
 		if ( ! empty( $origin ) ) {
+			// Only entries with a redirection type are redirections. A row without
+			// one is a 404 the logger recorded: the Redirects tab hides it, so
+			// reporting it as "a redirection with this origin already exists"
+			// blocked the user with a match they could not find in the list.
 			$existing = get_posts(
 				array(
 					'post_type'      => 'seopress_404',
 					'post_status'    => 'any',
-					'title'          => $origin,
+					// Slashed: WP_Query unslashes it, so a pattern holding a
+					// backslash was never found.
+					'title'          => wp_slash( $origin ),
 					'posts_per_page' => 1,
 					'post__not_in'   => $exclude_id ? array( $exclude_id ) : array(),
 					'fields'         => 'ids',
+					'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- the title clause already narrows the lookup to a row or two.
+						array(
+							'key'     => '_seopress_redirections_type',
+							'compare' => 'EXISTS',
+						),
+					),
 				)
 			);
 
@@ -1092,8 +1434,22 @@ class Redirections implements ExecuteHooks {
 				$dup_id              = $existing[0];
 				$result['duplicate'] = array(
 					'id'    => $dup_id,
-					'title' => get_the_title( $dup_id ),
+					// Raw: the notice prints it as text, and get_the_title()
+					// turns `l'offre` into `l&#8217;offre`.
+					'title' => get_post_field( 'post_title', $dup_id, 'raw' ),
 				);
+			} else {
+				// A pattern is not a URL the logger could have recorded.
+				$logged_id = empty( $params['enabledRegex'] ) ? $this->find_logged_404( $origin, $exclude_id ) : 0;
+
+				if ( $logged_id ) {
+					$result['logged404'] = array(
+						'id'    => $logged_id,
+						// The URL that was requested, as the list shows it.
+						'title' => $this->logged_404_origin( $logged_id ),
+						'count' => (int) get_post_meta( $logged_id, 'seopress_404_count', true ),
+					);
+				}
 			}
 		}
 
@@ -1228,6 +1584,467 @@ class Redirections implements ExecuteHooks {
 	}
 
 	/**
+	 * Most redirections the scanner follows from one origin before it stops.
+	 *
+	 * Browsers give up after about 20 redirects, and a chain is already worth
+	 * fixing at two, so ten is enough to report a chain without letting one
+	 * pathological entry slow the whole batch down.
+	 */
+	const SCAN_MAX_HOPS = 10;
+
+	/**
+	 * Most redirections one fix request accepts.
+	 *
+	 * Each one is followed again before it changes. The screen sends 25 at a time.
+	 */
+	const SCAN_FIX_MAX_IDS = 100;
+
+	/**
+	 * Matches already looked up during the current request, keyed by path.
+	 *
+	 * Many chains share their tail, so the same destination is resolved again
+	 * and again within a batch.
+	 *
+	 * @var array
+	 */
+	private $scan_matches = array();
+
+	/**
+	 * Enabled regex redirections, read once per scan request. Null outside a scan.
+	 *
+	 * @var \WP_Post[]|null
+	 */
+	private $scan_regex_rules = null;
+
+	/**
+	 * Keys of the enabled origins, read once per scan request. Null outside a scan.
+	 *
+	 * @var array<string, true>|null
+	 */
+	private $scan_origins = null;
+
+	/**
+	 * GET /seopress/v1/redirections/scan: report redirect chains and loops.
+	 *
+	 * Follows every enabled 301, 302 and 307 redirection with a plain origin, one
+	 * page at a time, and reports those whose destination is itself redirected.
+	 * The screen calls it page after page, so a site with thousands of
+	 * redirections is scanned without one request running into a timeout.
+	 *
+	 * Regex origins are not scanned as a starting point: they stand for a set of
+	 * URLs, not one. They are still followed when a destination matches them,
+	 * exactly as the front end would.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function processScan( \WP_REST_Request $request ) {
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = min( 200, max( 1, (int) $request->get_param( 'per_page' ) ) );
+
+		$this->begin_scan();
+
+		$query = new \WP_Query(
+			array(
+				'post_type'      => 'seopress_404',
+				'post_status'    => 'publish',
+				'posts_per_page' => $per_page,
+				'paged'          => $page,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'meta_query'     => array(
+					'relation' => 'AND',
+					array(
+						'key'   => '_seopress_redirections_enabled',
+						'value' => 'yes',
+					),
+					array(
+						'key'     => '_seopress_redirections_type',
+						'value'   => array( '301', '302', '307' ),
+						'compare' => 'IN',
+					),
+				),
+			)
+		);
+
+		$issues = array();
+		foreach ( $query->posts as $post ) {
+			$issue = $this->scan_redirection( $post );
+			if ( null !== $issue ) {
+				$issues[] = $issue;
+			}
+		}
+
+		$this->end_scan();
+
+		return new \WP_REST_Response(
+			array(
+				'issues'      => $issues,
+				'page'        => $page,
+				'total'       => (int) $query->found_posts,
+				'total_pages' => (int) $query->max_num_pages,
+			)
+		);
+	}
+
+	/**
+	 * POST /seopress/v1/redirections/scan/fix: point chains at their final URL.
+	 *
+	 * Each redirection is scanned again before it is changed, so a stale report
+	 * in the browser can never write a destination the chain no longer leads
+	 * to. Only chains the scanner flags as fixable are changed: loops, chains
+	 * ending in a 410 or 451, chains through a temporary redirection or through
+	 * one restricted to logged in or logged out visitors, chains too long to
+	 * follow, and final URLs relative to the page they are reached from are left
+	 * alone.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function processScanFix( \WP_REST_Request $request ) {
+		$fixed   = array();
+		$skipped = array();
+
+		$this->begin_scan();
+
+		foreach ( (array) $request->get_param( 'ids' ) as $id ) {
+			$post = get_post( $id );
+			if ( ! $post || 'seopress_404' !== $post->post_type || ! current_user_can( 'edit_redirection', $id ) ) {
+				$skipped[] = (int) $id;
+				continue;
+			}
+
+			$issue = $this->scan_redirection( $post );
+			if ( null === $issue || ! $issue['fixable'] ) {
+				$skipped[] = (int) $id;
+				continue;
+			}
+
+			update_post_meta( $id, '_seopress_redirections_value', esc_url_raw( $issue['suggested_destination'] ) );
+			$fixed[] = array(
+				'id'          => (int) $id,
+				'destination' => get_post_meta( $id, '_seopress_redirections_value', true ),
+			);
+
+			// Later chains must not reuse this redirection's old destination.
+			// Every other lookup is still valid, and many chains share their tail.
+			$this->scan_matches = array_filter(
+				$this->scan_matches,
+				static function ( $match ) use ( $id ) {
+					return null === $match || (int) $id !== (int) $match['id'];
+				}
+			);
+		}
+
+		$this->end_scan();
+
+		return new \WP_REST_Response(
+			array(
+				'fixed'   => $fixed,
+				'skipped' => $skipped,
+			)
+		);
+	}
+
+	/**
+	 * Read what every lookup of this scan request needs, once.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return void
+	 */
+	private function begin_scan() {
+		// The controller outlives a request under WP-CLI or a persistent object.
+		$this->scan_matches     = array();
+		$this->scan_regex_rules = $this->get_enabled_regex_rules();
+		$this->scan_origins     = $this->get_enabled_origin_keys();
+	}
+
+	/**
+	 * Let the other callers of the matcher read the current rows again.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return void
+	 */
+	private function end_scan() {
+		$this->scan_matches     = array();
+		$this->scan_regex_rules = null;
+		$this->scan_origins     = null;
+	}
+
+	/**
+	 * Follow one redirection and describe the chain or loop it starts, if any.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param \WP_Post $post Redirection post.
+	 *
+	 * @return array|null The issue, or null when the redirection reaches its
+	 *                    destination in one hop or cannot be scanned.
+	 */
+	private function scan_redirection( $post ) {
+		$id          = (int) $post->ID;
+		$type        = (string) get_post_meta( $id, '_seopress_redirections_type', true );
+		$destination = (string) get_post_meta( $id, '_seopress_redirections_value', true );
+
+		if ( 'publish' !== $post->post_status
+			|| '' === trim( (string) $post->post_title )
+			|| 'yes' !== get_post_meta( $id, '_seopress_redirections_enabled', true )
+			|| 'yes' === get_post_meta( $id, '_seopress_redirections_enabled_regex', true )
+			|| ! in_array( $type, array( '301', '302', '307' ), true )
+			|| '' === trim( $destination ) ) {
+			return null;
+		}
+
+		$hops      = array(
+			array(
+				'id'            => $id,
+				'origin'        => $post->post_title,
+				'destination'   => $destination,
+				'type'          => $type,
+				'logged_status' => $this->get_logged_status( $id ),
+			),
+		);
+		$visited   = array( (string) $id );
+		$status    = 'chain';
+		$truncated = false;
+		$current   = $destination;
+
+		while ( '' !== trim( $current ) && $this->is_internal_url( $current ) ) {
+			$path  = $this->normalize_origin( $current );
+			$match = $this->find_scan_match( $path );
+			if ( null === $match ) {
+				break;
+			}
+			// The front end only redirects when there is somewhere to go, so
+			// the visitor stays on this URL and the chain ends here.
+			if ( '' === trim( (string) $match['replaced'] ) && ! in_array( $match['type'], array( '410', '451' ), true ) ) {
+				break;
+			}
+			// A regex rule stands for many URLs, so firing twice is no loop as
+			// long as the URL is a new one. An ever-growing URL stops on the
+			// hop limit.
+			$visit = (string) $match['id'] . ( $match['regex'] ? '|' . rawurldecode( trim( $path, '/' ) ) : '' );
+			if ( in_array( $visit, $visited, true ) ) {
+				$status = ( 1 === count( $hops ) ) ? 'self' : 'loop';
+				break;
+			}
+			if ( count( $hops ) >= self::SCAN_MAX_HOPS ) {
+				$truncated = true;
+				break;
+			}
+
+			$visited[] = $visit;
+			$hops[]    = array(
+				'id'            => (int) $match['id'],
+				'origin'        => $match['origin'],
+				'destination'   => (string) $match['replaced'],
+				'type'          => (string) $match['type'],
+				'logged_status' => $match['logged_status'],
+			);
+
+			if ( in_array( $match['type'], array( '410', '451' ), true ) ) {
+				break;
+			}
+			$current = (string) $match['replaced'];
+		}
+
+		if ( 'chain' === $status && 1 === count( $hops ) ) {
+			return null;
+		}
+
+		$last       = $hops[ count( $hops ) - 1 ];
+		$final_type = $last['type'];
+		$final_url  = ( 'chain' === $status && ! $truncated && ! in_array( $final_type, array( '410', '451' ), true ) ) ? $last['destination'] : '';
+
+		// A relative URL is resolved against the page it is reached from, so it
+		// would lead somewhere else once it is stored on the first redirection.
+		$fixable = 1 === preg_match( '#^(/|[a-z][a-z0-9+.\-]*:)#i', trim( $final_url ) );
+		foreach ( array_slice( $hops, 1 ) as $hop ) {
+			// The chain only exists for part of the visitors, so collapsing it
+			// would change where the others land. A temporary hop can change
+			// its destination at any time, and the first redirection keeps its
+			// own type, so collapsing it could make a temporary step permanent.
+			if ( 'both' !== $hop['logged_status'] || '301' !== $hop['type'] ) {
+				$fixable = false;
+			}
+		}
+
+		return array(
+			'id'                    => $id,
+			'origin'                => $post->post_title,
+			'destination'           => $destination,
+			'type'                  => $type,
+			'hits'                  => (int) get_post_meta( $id, 'seopress_404_count', true ),
+			'status'                => $status,
+			'hops'                  => count( $hops ),
+			'chain'                 => $hops,
+			'final_url'             => $final_url,
+			'final_type'            => $final_type,
+			'truncated'             => $truncated,
+			'fixable'               => $fixable,
+			'suggested_destination' => $fixable ? $final_url : '',
+		);
+	}
+
+	/**
+	 * Find the redirection a path triggers, remembered for the current scan.
+	 *
+	 * @param string $path Normalized path.
+	 *
+	 * @return array|null
+	 */
+	private function find_scan_match( $path ) {
+		if ( ! array_key_exists( $path, $this->scan_matches ) ) {
+			$this->scan_matches[ $path ] = '' === $path ? null : $this->find_matching_redirection( $path );
+		}
+
+		return $this->scan_matches[ $path ];
+	}
+
+	/**
+	 * Whether a destination is served by this site.
+	 *
+	 * Only those can be redirected again by SEOPress. `normalize_origin()` keeps
+	 * the path of any URL whatever its host, so following an external
+	 * destination through it would report a chain to another website whenever
+	 * its path happened to match a local origin.
+	 *
+	 * @param string $url Destination URL or path.
+	 *
+	 * @return bool
+	 */
+	private function is_internal_url( $url ) {
+		$url = trim( (string) $url );
+
+		if ( preg_match( '#^[a-z][a-z0-9+.\-]*:#i', $url ) && ! preg_match( '#^https?://#i', $url ) ) {
+			// mailto:, tel: and other schemes never reach WordPress.
+			return false;
+		}
+
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+		if ( empty( $host ) ) {
+			return true;
+		}
+
+		return 0 === strcasecmp( $host, (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+	}
+
+	/**
+	 * Every enabled regex redirection, session-scoped ones included.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return \WP_Post[]
+	 */
+	private function get_enabled_regex_rules() {
+		return get_posts(
+			array(
+				'post_type'              => 'seopress_404',
+				'post_status'            => 'publish',
+				'posts_per_page'         => -1,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+				'meta_query'             => array(
+					'relation' => 'AND',
+					array(
+						'key'     => '_seopress_redirections_enabled',
+						'value'   => 'yes',
+						'compare' => '=',
+					),
+					array(
+						'key'     => '_seopress_redirections_enabled_regex',
+						'value'   => 'yes',
+						'compare' => '=',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Keys of the origins an enabled redirection is stored under.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return array<string, true>
+	 */
+	private function get_enabled_origin_keys() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A diagnostic has to read the current rows, once per request.
+		$titles = $wpdb->get_col(
+			"SELECT p.post_title
+			FROM {$wpdb->posts} p
+			INNER JOIN {$wpdb->postmeta} m ON p.ID = m.post_id
+			WHERE p.post_type = 'seopress_404'
+			AND p.post_status = 'publish'
+			AND m.meta_key = '_seopress_redirections_enabled'
+			AND m.meta_value = 'yes'"
+		);
+
+		$keys = array();
+		foreach ( $titles as $title ) {
+			$keys[ $this->origin_key( $title ) ] = true;
+		}
+
+		return $keys;
+	}
+
+	/**
+	 * Lookup key of an origin.
+	 *
+	 * MySQL compares `post_title` with the collation of the column, so `OLD/`,
+	 * `old/` and, on the usual collations, `olé/` and `ole/` are the same origin
+	 * on the front end. The key only has to bring those together: a key that
+	 * matches too much costs one query, which then decides.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $origin Origin.
+	 *
+	 * @return string
+	 */
+	private function origin_key( $origin ) {
+		return strtolower( rtrim( remove_accents( (string) $origin ) ) );
+	}
+
+	/**
+	 * Whether a scan can skip the query: no origin can match these candidates.
+	 *
+	 * `post_title` has no index, and most destinations match nothing, so one
+	 * query per destination was what a scan page spent its time on. A candidate
+	 * that is not plain ASCII goes to the query, since only the collation knows
+	 * what it equals.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $candidates Origins to look up.
+	 *
+	 * @return bool
+	 */
+	private function no_origin_can_match( $candidates ) {
+		if ( null === $this->scan_origins ) {
+			return false;
+		}
+
+		foreach ( $candidates as $candidate ) {
+			if ( preg_match( '/[\x80-\xFF]/', $candidate ) || isset( $this->scan_origins[ $this->origin_key( $candidate ) ] ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Find a stored homepage rule without treating empty titles as origins.
 	 *
 	 * Legacy hostname rules retain precedence over the explicit slash origin.
@@ -1261,86 +2078,121 @@ class Redirections implements ExecuteHooks {
 		return array();
 	}
 
-	private function find_matching_redirection( $path ) {
+	/**
+	 * The exact redirections a request reaches in one pass of the front end.
+	 *
+	 * seopress_301_do_redirect() works in three passes: the request as it
+	 * came, then without its parameters, then the homepage origins. They are
+	 * kept apart so that the `index.php` form of a request can be slotted in
+	 * after each one, as the front end does.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $path Normalized path, with its query string if any.
+	 * @param string $pass `request`, `without_query` or `root`.
+	 *
+	 * @return \WP_Post[] At most one redirection.
+	 */
+	private function find_exact_match( $path, $pass ) {
 		// Blank origins must never become a wildcard WP_Query title lookup.
-		$exact     = array();
 		$root_path = seopress_pro_strip_home_path( seopress_pro_strip_query_string( $path ) );
 		$is_root   = '' !== $path && '' === trim( $root_path, '/' );
 		$has_query = false !== strpos( $path, '?' );
 
-		if ( $is_root && ! $has_query ) {
-			$exact = $this->find_root_redirections();
-		} else {
-			foreach ( seopress_pro_origin_path_variants( $path ) as $candidate ) {
-				if ( '' === $candidate ) {
-					continue;
-				}
+		if ( 'root' === $pass ) {
+			return $is_root ? $this->find_root_redirections( $has_query ) : array();
+		}
 
-				$exact = get_posts(
-					array(
-						'post_type'      => 'seopress_404',
-						'post_status'    => 'publish',
-						'title'          => $candidate,
-						'posts_per_page' => 1,
-						'meta_query'     => array(
-							array(
-								'key'     => '_seopress_redirections_enabled',
-								'value'   => 'yes',
-								'compare' => '=',
-							),
-						),
-					)
-				);
+		if ( $is_root ) {
+			return ( 'request' === $pass && $has_query )
+				? $this->find_redirections_by_origin( seopress_pro_origin_path_variants( $path ) )
+				: array();
+		}
 
-				if ( ! empty( $exact ) ) {
-					break;
-				}
+		return $this->find_exact_redirections( $path, $pass );
+	}
+
+	/**
+	 * The request WordPress resolves when the tested URL goes through index.php.
+	 *
+	 * The front end never sees `index.php`: WP::parse_request() removes it, so
+	 * `index.php?a=1` is matched as `/?a=1` first, and in its typed form only
+	 * when nothing else answers. See seopress_pro_strip_index_php().
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $path Normalized path, with its query string if any.
+	 *
+	 * @return string|null The path without `index.php`, or null when the tested
+	 *                     URL does not go through it.
+	 */
+	private function strip_index_php( $path ) {
+		$without_home = ltrim( seopress_pro_strip_home_path( $path ), '/' );
+		$stripped     = seopress_pro_strip_index_php( $without_home );
+
+		return $stripped === $without_home ? null : $stripped;
+	}
+
+	private function find_matching_redirection( $path ) {
+		// A URL through index.php is matched as WordPress resolves it, and in
+		// its typed form only after that: with its parameters right after the
+		// resolved form, without them only once every pass of the resolved
+		// form, homepage origins included, has found nothing.
+		$wp_path = $this->strip_index_php( $path );
+		$steps   = array( array( $path, 'request' ), array( $path, 'without_query' ), array( $path, 'root' ) );
+		if ( null !== $wp_path ) {
+			$steps = array(
+				array( $wp_path, 'request' ),
+				array( $path, 'request' ),
+				array( $wp_path, 'without_query' ),
+				array( $wp_path, 'root' ),
+				array( $path, 'without_query' ),
+				array( $path, 'root' ),
+			);
+		}
+
+		$exact = array();
+		foreach ( $steps as $step ) {
+			$exact = $this->find_exact_match( $step[0], $step[1] );
+			if ( ! empty( $exact ) ) {
+				break;
 			}
 		}
-		if ( empty( $exact ) && $is_root && $has_query ) {
-			$exact = $this->find_root_redirections( true );
-		}
+
+		$no_destination = null;
 		if ( ! empty( $exact ) ) {
 			$p           = $exact[0];
 			$type        = get_post_meta( $p->ID, '_seopress_redirections_type', true );
-			$destination = get_post_meta( $p->ID, '_seopress_redirections_value', true );
-			if ( $is_root && $has_query && 'with_ignored_param' === get_post_meta( $p->ID, '_seopress_redirections_param', true ) ) {
-				$query       = substr( $path, strpos( $path, '?' ) + 1 );
-				$destination = add_query_arg( $query, '', $destination );
-			}
-			return array(
+			$type        = ! empty( $type ) ? $type : '301';
+			$destination = $this->pass_query_on( $p->ID, get_post_meta( $p->ID, '_seopress_redirections_value', true ), $path );
+			$match       = array(
 				'id'            => (int) $p->ID,
 				'origin'        => $p->post_title,
 				'destination'   => $destination,
-				'type'          => ! empty( $type ) ? $type : '301',
+				'type'          => $type,
 				'regex'         => false,
 				'matched_by'    => 'exact',
 				'replaced'      => $destination,
 				'logged_status' => $this->get_logged_status( $p->ID ),
 			);
+
+			if ( in_array( $type, array( '410', '451' ), true ) || '' !== trim( (string) $destination ) ) {
+				return $match;
+			}
+
+			// The front end does nothing with this rule and moves on to the
+			// regex rules. It is still returned when none of them answers, so
+			// the URL tester can show which rule matched without redirecting.
+			$no_destination = $match;
 		}
 
 		// Regex match.
-		$regex_posts = get_posts(
-			array(
-				'post_type'      => 'seopress_404',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'meta_query'     => array(
-					'relation' => 'AND',
-					array(
-						'key'     => '_seopress_redirections_enabled',
-						'value'   => 'yes',
-						'compare' => '=',
-					),
-					array(
-						'key'     => '_seopress_redirections_enabled_regex',
-						'value'   => 'yes',
-						'compare' => '=',
-					),
-				),
-			)
-		);
+		$regex_posts = null !== $this->scan_regex_rules ? $this->scan_regex_rules : $this->get_enabled_regex_rules();
+		$requested_path = $path;
+		if ( null !== $wp_path ) {
+			$path = $wp_path;
+		}
+
 		// Model WP::parse_request(): trim the path before decoding, leaving the
 		// query in place. Otherwise a catch-all captures a slash the frontend
 		// never sees, and a newer slash rule can incorrectly outrank an old match.
@@ -1372,6 +2224,13 @@ class Redirections implements ExecuteHooks {
 			$candidate_groups[] = array_unique( $paths );
 		}
 
+		$service = new \SEOPressPro\Services\Redirection();
+
+		// The typed form last, as checkRegexRedirect() does. See #1986.
+		if ( null !== $wp_path ) {
+			$candidate_groups = array_merge( $candidate_groups, $service->get_index_php_candidate_groups( $candidate_groups ) );
+		}
+
 		// Keep session-scoped rules visible in the diagnostic, but share the
 		// frontend's rule selection, fallback priority and capture handling.
 		$regex_posts = array_filter(
@@ -1380,21 +2239,27 @@ class Redirections implements ExecuteHooks {
 				return '' !== $post->post_title;
 			}
 		);
-		$service = new \SEOPressPro\Services\Redirection();
-		$result  = $service->match_regex_candidates( $candidate_groups, $regex_posts );
+		$result = $service->match_regex_candidates( $candidate_groups, $regex_posts );
 		if ( null !== $result ) {
 			$p        = $result['redirection'];
 			$dest     = get_post_meta( $p->ID, '_seopress_redirections_value', true );
-			$replaced = $dest;
-			foreach ( $result['matches'] as $i => $capture ) {
-				$replaced = str_replace( '$' . $i, $capture, $replaced );
+			$type     = get_post_meta( $p->ID, '_seopress_redirections_type', true );
+			$type     = ! empty( $type ) ? $type : '301';
+			$replaced = $service->resolve_regex_destination( $dest, $result['matches'] );
+			$replaced = $this->pass_query_on( $p->ID, $replaced, $requested_path );
+
+			// The front end does not redirect when the captures would move the
+			// visitor to another host, so the visitor stays on this URL.
+			if ( ! in_array( $type, array( '410', '451' ), true )
+				&& ! $service->regex_destination_keeps_authority( $dest, html_entity_decode( $replaced, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ) ) {
+				$replaced = '';
 			}
-			$type = get_post_meta( $p->ID, '_seopress_redirections_type', true );
+
 			return array(
 				'id'            => (int) $p->ID,
 				'origin'        => $p->post_title,
 				'destination'   => $dest,
-				'type'          => ! empty( $type ) ? $type : '301',
+				'type'          => $type,
 				'regex'         => true,
 				'matched_by'    => 'regex',
 				'replaced'      => $replaced,
@@ -1402,7 +2267,155 @@ class Redirections implements ExecuteHooks {
 			);
 		}
 
-		return null;
+		return $no_destination;
+	}
+
+	/**
+	 * Find the redirection a request reaches by its origin, the way
+	 * seopress_301_do_redirect() looks it up.
+	 *
+	 * The request is compared decoded, with its trailing slash form first, then
+	 * without the install path removed. When no origin carries its query string,
+	 * the front end looks again without it, and fires what it finds only when
+	 * that redirection does not require an exact match of the parameters.
+	 *
+	 * WPML and Weglot add language forms of the request on the front end. They
+	 * depend on the current request, so they are not modelled here.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $path Normalized path, with its query string if any.
+	 * @param string $pass `request` for the request as it came, `without_query`
+	 *                     for the second look without its parameters, `all`
+	 *                     for both in that order.
+	 *
+	 * @return \WP_Post[] At most one redirection.
+	 */
+	private function find_exact_redirections( $path, $pass = 'all' ) {
+		$separator = strpos( $path, '?' );
+		$query     = false === $separator ? '' : rawurldecode( substr( $path, $separator + 1 ) );
+		$bare_path = rawurldecode( trim( false === $separator ? $path : substr( $path, 0, $separator ), '/' ) );
+
+		$with_query    = array();
+		$without_query = array();
+		foreach ( seopress_pro_origin_path_variants( $bare_path ) as $variant ) {
+			if ( '' === $query ) {
+				$without_query[] = $variant . '/';
+				$without_query[] = $variant;
+				continue;
+			}
+
+			// The first form is what trailingslashit() makes of the request
+			// on the front end. Odd, but an origin stored that way does fire.
+			$with_query[]    = $variant . '/?' . $query . '/';
+			$with_query[]    = $variant . '?' . $query;
+			$with_query[]    = $variant . '/?' . $query;
+			$without_query[] = $variant . '/';
+			$without_query[] = $variant;
+		}
+
+		// Without parameters there is nothing to drop: the front end finds the
+		// path on its first look, and its second one is the same lookup.
+		if ( '' === $query ) {
+			return 'without_query' === $pass ? array() : $this->find_redirections_by_origin( $without_query );
+		}
+
+		if ( 'without_query' !== $pass ) {
+			$exact = $this->find_redirections_by_origin( $with_query );
+			if ( ! empty( $exact ) || 'request' === $pass ) {
+				return $exact;
+			}
+		}
+
+		$exact = $this->find_redirections_by_origin( $without_query );
+		if ( empty( $exact ) ) {
+			return array();
+		}
+
+		$mode = get_post_meta( $exact[0]->ID, '_seopress_redirections_param', true );
+
+		return ( '' === $mode || 'exact_match' === $mode ) ? array() : $exact;
+	}
+
+	/**
+	 * First enabled redirection stored under one of these origins.
+	 *
+	 * One query for all the candidates, because `post_title` has no index: the
+	 * scan lands here for every destination. Between two redirections sharing an
+	 * origin it takes the oldest, like Redirection::getPageByTitle().
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $candidates Origins, in the order to try them.
+	 *
+	 * @return \WP_Post[] At most one redirection.
+	 */
+	private function find_redirections_by_origin( $candidates ) {
+		global $wpdb;
+
+		// A blank title is not an origin: see Redirection::getPageByTitle().
+		$candidates = array_values(
+			array_unique(
+				array_filter(
+					$candidates,
+					static function ( $candidate ) {
+						return '' !== trim( (string) $candidate, '/ ' );
+					}
+				)
+			)
+		);
+
+		if ( empty( $candidates ) || $this->no_origin_can_match( $candidates ) ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $candidates ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $placeholders only holds %s, and a diagnostic has to read the current rows.
+		$id = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT p.ID
+				FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} m ON p.ID = m.post_id
+				WHERE p.post_type = 'seopress_404'
+				AND p.post_status = 'publish'
+				AND p.post_title IN ( {$placeholders} )
+				AND m.meta_key = '_seopress_redirections_enabled'
+				AND m.meta_value = 'yes'
+				ORDER BY FIELD( p.post_title, {$placeholders} ), p.ID ASC
+				LIMIT 1",
+				array_merge( $candidates, $candidates )
+			)
+		);
+		// phpcs:enable
+
+		$post = $id ? get_post( (int) $id ) : null;
+
+		return $post ? array( $post ) : array();
+	}
+
+	/**
+	 * Add the query string of the request to a destination when the redirection
+	 * passes the parameters on, as handleRedirectionWithId() does.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param int    $post_id     Redirection post ID.
+	 * @param string $destination Destination.
+	 * @param string $path        Normalized path, with its query string if any.
+	 *
+	 * @return string
+	 */
+	private function pass_query_on( $post_id, $destination, $path ) {
+		$separator = strpos( $path, '?' );
+
+		if ( false === $separator
+			|| '' === trim( (string) $destination )
+			|| 'with_ignored_param' !== get_post_meta( $post_id, '_seopress_redirections_param', true ) ) {
+			return $destination;
+		}
+
+		return add_query_arg( substr( $path, $separator + 1 ), '', $destination );
 	}
 
 	/**
@@ -2024,6 +3037,27 @@ class Redirections implements ExecuteHooks {
 				// bulk action never silently re-enables a redirect the user
 				// has explicitly disabled.
 				$previous_type = get_post_meta( $id, '_seopress_redirections_type', true );
+				if ( empty( $previous_type ) ) {
+					$path = seopress_pro_unescape_logged_404( $post->post_title );
+
+					// Before the type is stored: from then on the title filter
+					// reads the `#` of `&#039;` as an anchor.
+					if ( $path !== $post->post_title ) {
+						$result = wp_update_post(
+							array(
+								'ID'         => $id,
+								'post_title' => wp_slash( $path ),
+							),
+							true
+						);
+
+						// Under its escaped title the redirection would never
+						// answer: the entry stays a logged 404.
+						if ( is_wp_error( $result ) ) {
+							continue;
+						}
+					}
+				}
 				update_post_meta( $id, '_seopress_redirections_type', $type );
 				if ( empty( $previous_type ) ) {
 					update_post_meta( $id, '_seopress_redirections_enabled', 'yes' );
@@ -2065,10 +3099,13 @@ class Redirections implements ExecuteHooks {
 				// unslashes, so duplicating a regex redirection would hand back
 				// a copy with every backslash stripped out of the pattern.
 				/* translators: %s: redirection origin */
-				'post_title'  => wp_slash( sprintf( __( '%s (copy)', 'wp-seopress-pro' ), $post->post_title ) ),
-				'post_type'   => 'seopress_404',
-				'post_status' => 'publish',
-			)
+				'post_title'             => wp_slash( sprintf( __( '%s (copy)', 'wp-seopress-pro' ), $post->post_title ) ),
+				'post_type'              => 'seopress_404',
+				'post_status'            => 'publish',
+				// For seopress_keep_regex_origin(): the meta is copied below.
+				'seopress_enabled_regex' => 'yes' === get_post_meta( $id, '_seopress_redirections_enabled_regex', true ),
+			),
+			true
 		);
 
 		if ( is_wp_error( $new_id ) ) {

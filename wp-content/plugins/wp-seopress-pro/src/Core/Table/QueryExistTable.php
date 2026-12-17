@@ -29,7 +29,7 @@ class QueryExistTable {
 		$columnName = $column->getName();
 
 		// Check if the column exists
-		$query  = $wpdb->prepare( "SHOW COLUMNS FROM {$tableName} LIKE %s", $columnName );
+		$query  = $wpdb->prepare( "SHOW COLUMNS FROM {$tableName} LIKE %s", $columnName ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name built from $wpdb->prefix, never from user input.
 		$result = $wpdb->get_var( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $sql is the prepared statement built above.
 
 		return ! empty( $result );

@@ -40,7 +40,8 @@ class ManageColumn implements ExecuteHooksBackend {
 		}
 
 		foreach ( $list_post_types as $key => $value ) {
-			if ( method_exists( seopress_get_service( 'TitleOption' ), 'getSingleCptEnable' ) && null === seopress_get_service( 'TitleOption' )->getSingleCptEnable( $key ) && '' !== $key ) {
+			// Skip only when "Disable SEO metabox" is on: the value is '' once the settings form has been saved with it off.
+			if ( method_exists( seopress_get_service( 'TitleOption' ), 'getSingleCptEnable' ) && '1' !== seopress_get_service( 'TitleOption' )->getSingleCptEnable( $key ) && '' !== $key ) {
 				add_filter( 'manage_' . $key . '_posts_columns', array( $this, 'addColumn' ) );
 				add_action( 'manage_' . $key . '_posts_custom_column', array( $this, 'displayColumn' ), 10, 2 );
 				add_filter( 'manage_edit-' . $key . '_sortable_columns', array( $this, 'sortableColumn' ) );
@@ -145,24 +146,43 @@ class ManageColumn implements ExecuteHooksBackend {
 		$result = is_array( $data ) && isset( $data['inspectionResult'] ) && is_array( $data['inspectionResult'] ) ? $data['inspectionResult'] : array();
 		$status = isset( $result['indexStatusResult'] ) && is_array( $result['indexStatusResult'] ) ? $result['indexStatusResult'] : array();
 		if ( empty( $status ) ) {
-			echo esc_html__( 'No saved inspection', 'wp-seopress-pro' );
+			echo '<span class="seopress-gsc-index seopress-gsc-index--none">' . esc_html__( 'No saved inspection', 'wp-seopress-pro' ) . '</span>';
+			$this->display_queued( $post_id );
 			return;
 		}
-		$labels = array(
-			'PASS' => __( 'Indexed', 'wp-seopress-pro' ),
-			'FAIL' => __( 'Indexing error', 'wp-seopress-pro' ),
-			'NEUTRAL' => __( 'Excluded', 'wp-seopress-pro' ),
+		// Verdict => label, modifier class, dashicon. The icons differ in
+		// shape, so the colour is not the only thing telling them apart.
+		$verdicts = array(
+			'PASS'    => array( __( 'Indexed', 'wp-seopress-pro' ), 'pass', 'yes-alt' ),
+			'FAIL'    => array( __( 'Indexing error', 'wp-seopress-pro' ), 'fail', 'dismiss' ),
+			'NEUTRAL' => array( __( 'Excluded', 'wp-seopress-pro' ), 'neutral', 'warning' ),
 		);
 		$verdict = isset( $status['verdict'] ) && is_string( $status['verdict'] ) ? $status['verdict'] : '';
-		$label = isset( $labels[ $verdict ] ) ? $labels[ $verdict ] : __( 'Unknown status', 'wp-seopress-pro' );
+		list( $label, $modifier, $icon ) = isset( $verdicts[ $verdict ] ) ? $verdicts[ $verdict ] : array( __( 'Unknown status', 'wp-seopress-pro' ), 'unknown', 'editor-help' );
 		$url = isset( $result['inspectionResultLink'] ) && is_string( $result['inspectionResultLink'] ) ? $result['inspectionResultLink'] : '';
+		echo '<span class="seopress-gsc-index seopress-gsc-index--' . esc_attr( $modifier ) . '">';
+		echo '<span class="dashicons dashicons-' . esc_attr( $icon ) . '" aria-hidden="true"></span>';
 		if ( '' !== esc_url( $url ) ) {
-			echo '<a href="' . esc_url( $url ) . '"target="_blank" rel="noopener noreferrer">' . esc_html( $label ) . '</a>';
+			echo '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $label ) . '</a>';
 		} else {
 			echo esc_html( $label );
 		}
+		echo '</span>';
 		if ( ! empty( $status['coverageState'] ) && is_string( $status['coverageState'] ) ) {
 			echo '<p class="description">' . esc_html( $status['coverageState'] ) . '</p>';
+		}
+		$this->display_queued( $post_id );
+	}
+
+	/**
+	 * Say when a post waits in the bulk inspection queue.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	private function display_queued( $post_id ) {
+		if ( InspectUrlQueue::is_queued( $post_id ) ) {
+			echo '<p class="description">' . esc_html__( 'New inspection queued', 'wp-seopress-pro' ) . '</p>';
 		}
 	}
 

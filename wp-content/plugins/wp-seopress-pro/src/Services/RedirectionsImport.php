@@ -104,6 +104,18 @@ class RedirectionsImport {
 	const LOGGED_STATUSES = array( 'both', 'only_logged_in', 'only_not_logged_in' );
 
 	/**
+	 * Escape character of the CSV files: none, as in RFC 4180, where a quote
+	 * inside a cell is doubled.
+	 *
+	 * With `\`, a cell ending in a backslash, written `"ends\"`, never closed:
+	 * the row and the rows after it ran into one cell. The SEOPress export
+	 * writes its files the same way (seopress_pro_put_redirections_csv_row()).
+	 *
+	 * @var string
+	 */
+	const CSV_ESCAPE = '';
+
+	/**
 	 * Open job file handle, during a prepare pass.
 	 *
 	 * @var resource|null
@@ -1227,8 +1239,8 @@ class RedirectionsImport {
 	 * that does only the invalid-UTF-8 check matters here: the column rejects
 	 * invalid UTF-8, and one bad row would fail the whole multi-row statement.
 	 * The KSES pass core adds for a user without unfiltered_html has nothing
-	 * left to strip - normalize_origin() already ran wp_strip_all_tags() - and
-	 * running it anyway would corrupt regex patterns containing `<`.
+	 * left to strip - normalize_origin() already removed the HTML - and running
+	 * it anyway would corrupt regex patterns containing `<`.
 	 *
 	 * @param string $origin Origin as normalized by the parse pass.
 	 *
@@ -1378,6 +1390,9 @@ class RedirectionsImport {
 			'logged'     => 'both',
 			'count'      => '',
 			'categories' => array(),
+			// Whether the destination is percent-decoded. A SEOPress export
+			// writes it as stored, see seopress_pro_redirection_export_row().
+			'decode'     => true,
 		);
 
 		$args     = array_merge( $defaults, $args );
@@ -1408,7 +1423,7 @@ class RedirectionsImport {
 			$logged = 'both';
 		}
 
-		$target = $this->normalize_target( $args['target'] );
+		$target = $this->normalize_target( $args['target'], (bool) $args['decode'] );
 
 		// A 3xx pointing nowhere is not a redirection, it is a row that will
 		// silently do nothing. 410 and 451 legitimately have no destination.
@@ -1526,8 +1541,12 @@ class RedirectionsImport {
 		// Not sanitize_text_field(): it strips every %XX sequence, so a
 		// percent-encoded UTF-8 path comes out matching nothing. The rest of
 		// what it does is worth keeping.
-		$origin = wp_check_invalid_utf8( $origin );
-		$origin = wp_strip_all_tags( $origin );
+		if ( $is_regex ) {
+			$origin = seopress_pro_sanitize_regex_origin( $origin );
+		} else {
+			$origin = wp_check_invalid_utf8( $origin );
+			$origin = wp_strip_all_tags( $origin );
+		}
 		$origin = preg_replace( '/[\r\n\t ]+/', ' ', $origin );
 
 		return trim( (string) $origin );
@@ -1537,17 +1556,20 @@ class RedirectionsImport {
 	 * Normalize a redirection destination.
 	 *
 	 * @param string $target Raw destination from the file.
+	 * @param bool   $decode Whether to percent-decode it.
 	 *
 	 * @return string
 	 */
-	protected function normalize_target( $target ) {
+	protected function normalize_target( $target, $decode = true ) {
 		$target = trim( (string) $target );
 
 		if ( '' === $target ) {
 			return '';
 		}
 
-		$target = rawurldecode( $target );
+		if ( $decode ) {
+			$target = rawurldecode( $target );
+		}
 		$target = wp_check_invalid_utf8( $target );
 		$target = wp_strip_all_tags( $target );
 
@@ -1632,6 +1654,9 @@ class RedirectionsImport {
 						'logged'     => isset( $cells[8] ) ? strtolower( trim( (string) $cells[8] ) ) : 'both',
 						'count'      => isset( $cells[5] ) && is_numeric( trim( (string) $cells[5] ) ) ? trim( (string) $cells[5] ) : '',
 						'categories' => $categories,
+						// Written as stored since 10.5.0, and decoded before:
+						// decoding it again would change `%26` into `&`.
+						'decode'     => false,
 					)
 				);
 			}
@@ -1639,7 +1664,10 @@ class RedirectionsImport {
 	}
 
 	/**
-	 * Yoast Premium's CSV export: origin, destination, type.
+	 * Yoast Premium's CSV export: origin, destination, type, format.
+	 *
+	 * The format is "plain" or "regex". A file without that column, or with
+	 * any other value in it, is read as plain paths.
 	 *
 	 * Destinations are stored relative to the site, so they are made absolute
 	 * the way the rest of SEOPress stores them.
@@ -1669,6 +1697,7 @@ class RedirectionsImport {
 						'target'  => $this->absolutize_target( $target ),
 						'type'    => isset( $cells[2] ) ? trim( (string) $cells[2] ) : '301',
 						'enabled' => 'yes',
+						'regex'   => isset( $cells[3] ) && 'regex' === strtolower( trim( (string) $cells[3] ) ) ? 'yes' : '',
 					)
 				);
 			}
@@ -2065,7 +2094,7 @@ class RedirectionsImport {
 		$index           = 0;
 
 		while ( true ) {
-			$cells = fgetcsv( $handle, 0, $separator, '"', '\\' );
+			$cells = fgetcsv( $handle, 0, $separator, '"', self::CSV_ESCAPE );
 
 			if ( false === $cells || null === $cells ) {
 				break;
@@ -2165,7 +2194,7 @@ class RedirectionsImport {
 			require_once SEOPRESS_PRO_PLUGIN_DIR_PATH . 'inc/functions/helpers-csv.php';
 		}
 
-		return seopress_detect_csv_separator( $file_path );
+		return seopress_detect_csv_separator( $file_path, self::CSV_ESCAPE );
 	}
 
 	/**

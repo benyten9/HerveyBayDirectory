@@ -145,6 +145,14 @@ function seopress_pro_features_list_before_tools( $features ) {
 		'btn_primary' => admin_url( 'admin.php?page=seopress-bot-batch' ),
 		'filter'      => 'seopress_remove_feature_bot',
 	);
+	$features['links-graph']    = array(
+		'svg'         => SEOPRESS_PRO_ASSETS_DIR . '/img/ico-broken-links.svg',
+		'title'       => __( 'Links graph', 'wp-seopress-pro' ),
+		'desc'        => __( 'See the internal links written in your content as a graph, and the posts nothing links to.', 'wp-seopress-pro' ),
+		'btn_primary' => admin_url( 'admin.php?page=seopress-links-graph' ),
+		'filter'      => 'seopress_remove_feature_links_graph',
+		'toggle'      => true,
+	);
 	$features['alerts']         = array(
 		'svg'         => SEOPRESS_PRO_ASSETS_DIR . '/img/ico-alert.svg',
 		'title'       => __( 'SEO Alerts', 'wp-seopress-pro' ),
@@ -229,6 +237,7 @@ function seopress_pro_features_list_groups( $features ) {
 		'inspect-url'    => 'data-tracking',
 		'news'           => 'data-tracking',
 		'bot'            => 'data-tracking',
+		'links-graph'    => 'content',
 		'alerts'         => 'data-tracking',
 		'rss'            => 'data-tracking',
 	);
@@ -255,7 +264,7 @@ add_filter( 'seopress_features_list_after_tools', 'seopress_pro_features_list_gr
  * @return array The overridden order.
  */
 function seopress_pro_features_list_order( $order ) {
-	$order['content']       = array( 'titles', 'ai', 'ai-assistant', 'advanced', 'social', 'dublin-core', 'woocommerce', 'edd', 'rich-snippets' );
+	$order['content']       = array( 'titles', 'ai', 'ai-assistant', 'advanced', 'social', 'dublin-core', 'woocommerce', 'edd', 'rich-snippets', 'links-graph' );
 	$order['technical']     = array( '404', 'robots', 'llms', 'instant-indexing', 'htaccess', 'breadcrumbs', 'local-business', 'xml-sitemap', 'tools', 'license', 'agent-ready' );
 	$order['data-tracking'] = array( 'google-analytics', 'page-speed', 'news', 'alerts', 'bot', 'inspect-url', 'rss' );
 

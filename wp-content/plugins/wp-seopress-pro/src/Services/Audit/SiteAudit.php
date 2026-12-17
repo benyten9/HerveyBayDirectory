@@ -64,6 +64,45 @@ class SiteAudit {
 	}
 
 	/**
+	 * Count the active and the ignored issues of every type, in one query.
+	 *
+	 * The countTotalIssues() method cannot tell them apart: its $ignore = 0
+	 * is never applied, so its "active" count includes the ignored rows.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return array<string, array{active: int, ignored: int}> Keyed by issue type.
+	 */
+	public function countIssuesByType() {
+		global $wpdb;
+
+		// Same published-posts join as the other counters.
+		$sql = 'SELECT issues.`issue_type`, issues.`issue_ignore`, COUNT(*) AS cnt FROM `' . $wpdb->prefix . 'seopress_seo_issues` AS issues'
+			. " INNER JOIN {$wpdb->posts} AS posts ON posts.ID = issues.post_id AND posts.post_status = 'publish'"
+			. ' GROUP BY issues.`issue_type`, issues.`issue_ignore`';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared
+		$rows = $wpdb->get_results( $sql );
+
+		$counts = array();
+
+		foreach ( (array) $rows as $row ) {
+			$type = (string) $row->issue_type;
+
+			if ( ! isset( $counts[ $type ] ) ) {
+				$counts[ $type ] = array(
+					'active'  => 0,
+					'ignored' => 0,
+				);
+			}
+
+			$counts[ $type ][ 1 === (int) $row->issue_ignore ? 'ignored' : 'active' ] += (int) $row->cnt;
+		}
+
+		return $counts;
+	}
+
+	/**
 	 * Count distinct posts represented in the seopress_seo_issues table.
 	 *
 	 * @return int

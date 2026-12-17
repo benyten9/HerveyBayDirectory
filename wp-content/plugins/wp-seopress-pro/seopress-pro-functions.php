@@ -647,6 +647,61 @@ function seopress_pro_has_per_post_opening_hours_support() {
 }
 
 /**
+ * Output the mount point of the shared SEOPress admin header.
+ *
+ * The DataViews screens used to draw a breadcrumb bar of their own, so a
+ * SEOPress install had two different headers depending on the screen. They
+ * now feed the one the free plugin renders everywhere else: it carries the
+ * breadcrumb, Help, Notifications and the screen's own actions.
+ *
+ * Nothing is output when the header cannot take the screen's buttons: the
+ * free plugin drops the function when the admin header is white-labelled
+ * off, and a free plugin older than 10.5 has no slot for them. The React
+ * side sees no mount point and draws its own bar at once.
+ *
+ * @since 10.5.0
+ *
+ * @param string|null $free_version The free plugin's version, for tests.
+ *                                  Defaults to SEOPRESS_VERSION.
+ * @return void
+ */
+function seopress_pro_render_admin_header( $free_version = null ) {
+	if ( seopress_pro_admin_header_has_page_actions( $free_version ) ) {
+		seopress_admin_header();
+	}
+}
+
+/**
+ * Whether the free plugin's admin header has a slot for page actions.
+ *
+ * Free 10.4 already renders the header and localises its data on every
+ * SEOPress screen, but has neither the `#seopress-admin-header-page-actions`
+ * slot nor the `seopress:admin-header-ready` event, both added in 10.5. A
+ * DataViews screen given that header would show it with no buttons, then
+ * draw its own bar under it: two breadcrumbs.
+ *
+ * @since 10.5.0
+ *
+ * @param string|null $free_version The free plugin's version. Defaults to
+ *                                  SEOPRESS_VERSION.
+ * @return bool
+ */
+function seopress_pro_admin_header_has_page_actions( $free_version = null ) {
+	if ( ! function_exists( 'seopress_admin_header' ) ) {
+		return false;
+	}
+
+	if ( null === $free_version ) {
+		$free_version = defined( 'SEOPRESS_VERSION' ) ? SEOPRESS_VERSION : '';
+	}
+
+	// A development checkout carries the placeholder the release replaces.
+	// This file is not one deploy.php rewrites, so the literal survives the
+	// release: in seopress-pro.php it would become PRO's own version number.
+	return '{VERSION}' === $free_version || version_compare( $free_version, '10.5', '>=' );
+}
+
+/**
  * Resolve the opening hours of an automatic Local Business schema for the post
  * being rendered.
  *
@@ -1118,6 +1173,37 @@ function seopress_pro_plain_text( $value ) {
 }
 
 /**
+ * Spell a stored date and time the way the site asked for it.
+ *
+ * The scans write their date with `current_time()`, so what is stored is the
+ * site's local time with no timezone on it ("2026-09-28 13:49"). Screens used
+ * to print that string as it came, which is neither the format the site chose
+ * under Settings > General nor a date a reader of another language recognises.
+ *
+ * `mysql2date()` reads the string in the site's timezone and formats it with
+ * `wp_date()`, so month names are translated and the hour is the one the scan
+ * ran at. Anything it cannot read, an option never written among it, comes
+ * back empty rather than as today's date: the screens read that as "no scan
+ * has been run yet".
+ *
+ * @since {VERSION}
+ *
+ * @param mixed $stored A date and time as `current_time( 'mysql' )` writes it.
+ *
+ * @return string The formatted date, or an empty string when there is none.
+ */
+function seopress_pro_local_datetime( $stored ) {
+	if ( ! is_string( $stored ) ) {
+		return '';
+	}
+
+	$format = trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
+	$label  = mysql2date( '' === $format ? 'Y-m-d H:i' : $format, trim( $stored ) );
+
+	return is_string( $label ) ? $label : '';
+}
+
+/**
  * Spell a list of file extensions for a message.
  *
  * Built rather than concatenated into a translated string: the separator and
@@ -1165,6 +1251,178 @@ function seopress_pro_unescape_csv_value( $value ) {
 	}
 
 	return $value;
+}
+
+/**
+ * One row of the redirections CSV export, in the columns the CSV import reads.
+ *
+ * The origin and the destination are written as stored. get_the_title() turned
+ * `l'offre` into `l’offre` and `--` into `–`, kses dropped the backslashes of a
+ * pattern, and urldecode() read a `+` as a space: the imported redirection no
+ * longer matched the same URL.
+ *
+ * A path is still decoded, for a readable file, and the importer decodes it
+ * the same way. A pattern is never decoded: the importer reads it as written.
+ * Neither is a destination: decoding `?to=https%3A%2F%2Fa.com%2F%3Fx%3D1%26y%3D2`
+ * would turn the `&` of the inner URL into a separator of the outer one. The
+ * importer reads the destination of a SEOPress file as written.
+ *
+ * @since 10.5.0
+ *
+ * @param int $post_id Redirection.
+ *
+ * @return array Cells, not yet escaped for a spreadsheet.
+ */
+function seopress_pro_redirection_export_row( $post_id ) {
+	$is_regex    = 'yes' === get_post_meta( $post_id, '_seopress_redirections_enabled_regex', true );
+	$origin      = (string) get_post_field( 'post_title', $post_id, 'raw' );
+	$destination = (string) get_post_meta( $post_id, '_seopress_redirections_value', true );
+
+	$categories = get_the_terms( $post_id, 'seopress_404_cat' );
+	$categories = ! empty( $categories ) && ! is_wp_error( $categories ) ? join( ', ', wp_list_pluck( $categories, 'term_id' ) ) : '';
+
+	return array(
+		$is_regex ? $origin : rawurldecode( $origin ),
+		$destination,
+		get_post_meta( $post_id, '_seopress_redirections_type', true ),
+		get_post_meta( $post_id, '_seopress_redirections_enabled', true ),
+		get_post_meta( $post_id, '_seopress_redirections_param', true ),
+		get_post_meta( $post_id, 'seopress_404_count', true ),
+		$categories,
+		get_post_meta( $post_id, '_seopress_redirections_enabled_regex', true ),
+		get_post_meta( $post_id, '_seopress_redirections_logged_status', true ),
+		get_post_meta( $post_id, '_seopress_404_redirect_date_request', true ),
+		get_post_meta( $post_id, 'seopress_redirections_ua', true ),
+		get_post_meta( $post_id, 'seopress_redirections_referer', true ),
+	);
+}
+
+/**
+ * Write one row of the redirections CSV export.
+ *
+ * Without an escape character: with `\`, a cell ending in a backslash was
+ * written `"ends\"`, and the importer read that closing quote as escaped, so
+ * the row and the rows after it ran into one cell. The importer reads the file
+ * the same way (RedirectionsImport::read_csv()).
+ *
+ * @since 10.5.0
+ *
+ * @param resource $handle Open file.
+ * @param array    $cells  Cells, not yet escaped for a spreadsheet.
+ *
+ * @return int|false Length of the written line, false on failure.
+ */
+function seopress_pro_put_redirections_csv_row( $handle, $cells ) {
+	return fputcsv( $handle, array_map( 'seopress_pro_escape_csv_value', $cells ), ',', '"', '' );
+}
+
+/**
+ * The .htaccess line of a redirection.
+ *
+ * Written as stored, for the same reasons as the CSV export: esc_attr() also
+ * turned the `&` of a query string in the destination into `&amp;`. Only the
+ * trailing slash of the path goes, not a trailing backslash.
+ *
+ * Apache refuses a destination on a status outside 3xx ("Redirect URL not
+ * valid for this status"), so a 410 or a 451 names none, even one left in
+ * its settings.
+ *
+ * A redirection whose path or destination holds a line break or another
+ * control character has no line. The 404 log stores the decoded path of
+ * `/x%0AHeader%20set%20X-Injected%201`, line break included, and written out
+ * it became a directive of its own. Quotes do not help: Apache ends a
+ * directive at the line break. Nor can a .htaccess line match such a path.
+ *
+ * @since 10.5.0
+ *
+ * @param int $post_id Redirection.
+ *
+ * @return string Line, without its line break. Empty when it cannot be written.
+ */
+function seopress_pro_redirection_htaccess_line( $post_id ) {
+	$type = (string) get_post_meta( $post_id, '_seopress_redirections_type', true );
+	$path = '/' . rtrim( (string) get_post_field( 'post_title', $post_id, 'raw' ), '/' );
+
+	if ( seopress_pro_has_control_character( $path ) ) {
+		return '';
+	}
+
+	$line = 'redirect ' . $type . '  ' . seopress_pro_htaccess_argument( $path );
+
+	if ( ! preg_match( '/^3\d\d$/', $type ) ) {
+		return $line;
+	}
+
+	$destination = (string) get_post_meta( $post_id, '_seopress_redirections_value', true );
+
+	if ( seopress_pro_has_control_character( $destination ) ) {
+		return '';
+	}
+
+	return $line . ' ' . seopress_pro_htaccess_argument( $destination );
+}
+
+/**
+ * The .htaccess export of some redirections, one line each.
+ *
+ * A redirection that has no line (see seopress_pro_redirection_htaccess_line())
+ * is left out.
+ *
+ * @since 10.5.0
+ *
+ * @param int[] $post_ids Redirections.
+ *
+ * @return string
+ */
+function seopress_pro_redirections_htaccess_file( $post_ids ) {
+	$file = '';
+
+	foreach ( $post_ids as $post_id ) {
+		$line = seopress_pro_redirection_htaccess_line( $post_id );
+
+		if ( '' !== $line ) {
+			$file .= $line . "\n";
+		}
+	}
+
+	return $file;
+}
+
+/**
+ * Whether a string holds a control character other than a tab.
+ *
+ * A tab is a space for Apache, and a quoted argument keeps it.
+ *
+ * @since 10.5.0
+ *
+ * @param string $value String.
+ *
+ * @return bool
+ */
+function seopress_pro_has_control_character( $value ) {
+	return 1 === preg_match( '/[\x00-\x08\x0A-\x1F\x7F]/', $value );
+}
+
+/**
+ * One argument of an Apache directive.
+ *
+ * Apache splits a line on spaces, so an argument holding one is quoted.
+ * It also reads a backslash at the end of a line as a line continuation and
+ * glues the next line on, so an argument ending in one is quoted too.
+ * Inside the quotes, Apache reads `\"` as a quote and `\\` as a backslash.
+ *
+ * @since 10.5.0
+ *
+ * @param string $value Argument.
+ *
+ * @return string
+ */
+function seopress_pro_htaccess_argument( $value ) {
+	if ( ! preg_match( '/\s|\\\\\z/', $value ) ) {
+		return $value;
+	}
+
+	return '"' . addcslashes( $value, '"\\' ) . '"';
 }
 
 /**
@@ -1490,7 +1748,23 @@ function seopress_pro_strip_markup_outside_json_ld( $html ) {
 		// Odd indexes are the captured script elements.
 		if ( 0 === $index % 2 ) {
 			$parts[ $index ] = wp_kses( $part, array() );
+			continue;
 		}
+
+		// A body carrying "<!--" or "<script" moves the HTML tokenizer into the
+		// escaped script states, where its own "</script>" no longer ends the
+		// element and the rest of the page is read as JSON-LD text. The encoder
+		// escapes those with JSON_HEX_TAG; a body that is not valid JSON never
+		// reaches it, so the "<" is escaped here. < keeps valid JSON valid.
+		$escaped = preg_replace_callback(
+			'#^(<script\b[^>]*>)(.*)(</script\s*>)$#is',
+			function ( $matches ) {
+				return $matches[1] . preg_replace( '#<(?=!--|/?script)#i', '\\\\u003C', $matches[2] ) . $matches[3];
+			},
+			$part
+		);
+
+		$parts[ $index ] = null === $escaped ? '' : $escaped;
 	}
 
 	return implode( '', $parts );
@@ -1742,6 +2016,60 @@ function seopress_pro_redirection_origin_path( $origin ) {
 }
 
 /**
+ * Sanitize a regex origin without changing what it matches.
+ *
+ * wp_strip_all_tags() and kses take the `<` of `(?<year>`, `(?P<year>`, `(?<=`
+ * and `(?<!` for an HTML tag and remove it with what follows, so the stored
+ * pattern was invalid, or wider than the typed one.
+ *
+ * Named groups, references to them and lookbehinds are kept as typed. Such a
+ * group name has no attributes; `script` and `style` are written with quotes,
+ * which PCRE reads the same: `(?'script'`. Any other `<` that could open a tag,
+ * a closing tag or a comment is written `\x3c`, which matches the same character.
+ *
+ * @since 10.5.0
+ *
+ * @param string $pattern Pattern as typed, unslashed.
+ *
+ * @return string
+ */
+function seopress_pro_sanitize_regex_origin( $pattern ) {
+	// `\0` is a valid escape in a pattern, so only the control characters go.
+	$pattern = wp_kses_no_null( wp_check_invalid_utf8( (string) $pattern ), array( 'slash_zero' => 'keep' ) );
+
+	$sanitized = preg_replace_callback(
+		'~
+			(?<quoted>\\\\Q.*?(?:\\\\E|\z))          # Literal text.
+			|(?<name>
+				\(\?P?<\w+>                       # Named group.
+				|\(\?\(<\w+>\)                    # Condition on a named group.
+				|\\\\[kg]<[+-]?\w+>               # Reference to a group.
+			)
+			|\(\?<[=!]                            # Lookbehind.
+			|(?<html>\\\\?<(?=[A-Za-z/!?]))       # Could open a tag, escaped or not.
+			|\\\\.                                # Any other escaped character.
+		~xs',
+		static function ( $matches ) {
+			if ( ! empty( $matches['quoted'] ) ) {
+				return preg_replace( '~<(?=[A-Za-z/!?])~', '\E\x3c\Q', $matches['quoted'] );
+			}
+
+			if ( ! empty( $matches['name'] ) ) {
+				return preg_match( '~<(?:script|style)>~i', $matches['name'] )
+					? str_replace( array( 'P<', '<', '>' ), "'", $matches['name'] )
+					: $matches['name'];
+			}
+
+			return empty( $matches['html'] ) ? $matches[0] : '\x3c';
+		},
+		$pattern
+	);
+
+	// PCRE gives up on some very long patterns.
+	return null === $sanitized ? wp_strip_all_tags( $pattern ) : $sanitized;
+}
+
+/**
  * Parse a URL, then decode its components, in that order.
  *
  * `parse_url()` replaces every byte in the C1 range (0x80-0x9F) with an
@@ -1788,6 +2116,93 @@ function seopress_pro_parse_url_decoded( $url ) {
 }
 
 /**
+ * The path of the current request, without the install path, percent-encoded.
+ *
+ * WP::parse_request() copies it from `$_SERVER['REQUEST_URI']`, which
+ * wp_magic_quotes() slashed. Browsers send an apostrophe as it is, so
+ * `$wp->request` is `l\'offre` for the URL `/l'offre`.
+ *
+ * Unslashed before it is decoded: the backslash of a `%5C` is the visitor's.
+ *
+ * @since 10.5.0
+ *
+ * @return string
+ */
+function seopress_pro_requested_path() {
+	global $wp;
+
+	return isset( $wp->request ) ? wp_unslash( (string) $wp->request ) : '';
+}
+
+/**
+ * The path a logged 404 was requested under.
+ *
+ * The 404 logger stores the path escaped with htmlspecialchars(), while the
+ * front-end matcher compares unescaped paths, so a redirection on that URL has
+ * to store the unescaped one.
+ *
+ * Only for a title the logger wrote. On a redirection, `&amp;` is a literal
+ * `&amp;`: the request `/a&amp;b` is matched against that exact title.
+ *
+ * A title holding an escaped `<` is returned as logged: the path comes from
+ * the visitor, and unescaping it would give their HTML back.
+ *
+ * @since 10.5.0
+ *
+ * @param string $title Title of the logged 404.
+ *
+ * @return string
+ */
+function seopress_pro_unescape_logged_404( $title ) {
+	$title = (string) $title;
+	$path  = htmlspecialchars_decode( $title, ENT_QUOTES | ENT_HTML401 );
+
+	return false === strpos( $path, '<' ) ? $path : $title;
+}
+
+/**
+ * Store the origin of a redirection as it was given, whoever saves it.
+ *
+ * For a user without `unfiltered_html` (the administrators of a multisite
+ * network, or everyone with DISALLOW_UNFILTERED_HTML), core runs kses on the
+ * title of every post they save. It turns `terms&conditions` into
+ * `terms&amp;conditions` and `a>b` into `a&gt;b`, which the matcher never
+ * finds. Any update rewrites the title, so restoring from the trash did it too.
+ *
+ * Only undone when kses did nothing else, and never for a title holding a `<`:
+ * without one there is no HTML for kses to remove.
+ *
+ * @since 10.5.0
+ *
+ * @param array $data                Slashed, sanitized post data.
+ * @param array $postarr             Slashed, sanitized post array.
+ * @param array $unsanitized_postarr Slashed post array as given to wp_insert_post().
+ * @return array Data.
+ */
+function seopress_pro_keep_redirection_origin( $data, $postarr, $unsanitized_postarr = array() ) {
+	if ( ! isset( $data['post_type'], $data['post_title'], $unsanitized_postarr['post_title'] ) || 'seopress_404' !== $data['post_type'] ) {
+		return $data;
+	}
+
+	// The control characters kses removes stay removed.
+	$origin = trim( wp_kses_no_null( wp_unslash( $unsanitized_postarr['post_title'] ), array( 'slash_zero' => 'keep' ) ) );
+	$saved  = wp_unslash( $data['post_title'] );
+
+	if ( $origin === $saved || false !== strpos( $origin, '<' ) ) {
+		return $data;
+	}
+
+	// The context core gives kses on `title_save_pre`.
+	if ( wp_kses( $origin, 'title_save_pre' ) === $saved ) {
+		$data['post_title'] = wp_slash( $origin );
+	}
+
+	return $data;
+}
+// Before seopress_filter_post_title(), which reads the title as a path.
+add_filter( 'wp_insert_post_data', 'seopress_pro_keep_redirection_origin', 10, 3 );
+
+/**
  * Drop the query string from a URI that has already been decoded.
  *
  * The redirection matcher falls back to "ignore all parameters" when no exact
@@ -1814,6 +2229,95 @@ function seopress_pro_strip_query_string( $uri ) {
 	$pos = strpos( $uri, '?' );
 
 	return false === $pos ? $uri : substr( $uri, 0, $pos );
+}
+
+/**
+ * Remove a leading `index.php` segment, the way `WP::parse_request()` does.
+ *
+ * WordPress blanks a request for `/index.php` before it reaches
+ * `$wp->request`, and keeps only what follows it in `/index.php/page/`. The
+ * front-end matcher builds the current URL from `$wp->request`, so a legacy
+ * URL such as `/index.php?route=product/category` (OpenCart and most PHP
+ * shops) is compared as `?route=product/category`. An origin stored with
+ * `index.php` in it never fired, while the URL tester, which works on the URL
+ * as typed, reported a match. See #1986.
+ *
+ * Only a full segment is removed: `index.php5` and `index.phpx/` are left as
+ * they are. A request for the root comes back as `/`, with its query string
+ * if any, so that callers keep telling the homepage apart from an empty value.
+ *
+ * @since 10.5.0
+ *
+ * @param string $path Path, with or without a leading slash or a query string,
+ *                     without the install path.
+ *
+ * @return string The path WordPress resolves, or `$path` unchanged when it
+ *                does not start with `index.php`.
+ */
+function seopress_pro_strip_index_php( $path ) {
+	$path = (string) $path;
+	$rest = ltrim( $path, '/' );
+
+	if ( 0 !== strpos( $rest, 'index.php' ) ) {
+		return $path;
+	}
+
+	$after = (string) substr( $rest, strlen( 'index.php' ) );
+
+	if ( '' !== $after && '/' !== $after[0] && '?' !== $after[0] ) {
+		return $path;
+	}
+
+	$after = ltrim( $after, '/' );
+
+	return ( '' === $after || '?' === $after[0] ) ? '/' . $after : $after;
+}
+
+/**
+ * Whether the current request went through `index.php`.
+ *
+ * Read from `REQUEST_URI`, since `$wp->request` has lost it by then. See
+ * seopress_pro_strip_index_php().
+ *
+ * @since 10.5.0
+ *
+ * @return bool
+ */
+function seopress_pro_request_is_through_index_php() {
+	if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+		return false;
+	}
+
+	$path = seopress_pro_strip_query_string( wp_unslash( $_SERVER['REQUEST_URI'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only compared, never output.
+	$path = ltrim( seopress_pro_strip_home_path( $path ), '/' );
+
+	return seopress_pro_strip_index_php( $path ) !== $path;
+}
+
+/**
+ * Put `index.php` back in front of a request URI built from `$wp->request`.
+ *
+ * The reverse of seopress_pro_strip_index_php(): `?a=1` becomes `index.php?a=1`
+ * and `page/` becomes `index.php/page/`. A leading slash is kept, so the same
+ * helper serves the exact matcher (origins without one) and the regex matcher
+ * (candidates with one).
+ *
+ * @since 10.5.0
+ *
+ * @param string $uri Request URI, without the install path.
+ *
+ * @return string
+ */
+function seopress_pro_add_index_php( $uri ) {
+	$uri     = (string) $uri;
+	$leading = ( '' !== $uri && '/' === $uri[0] ) ? '/' : '';
+	$rest    = ltrim( $uri, '/' );
+
+	if ( '' === $rest || '?' === $rest[0] ) {
+		return $leading . 'index.php' . $rest;
+	}
+
+	return $leading . 'index.php/' . $rest;
 }
 
 /**
@@ -1871,4 +2375,36 @@ function seopress_htaccess_editing_is_disabled() {
 	}
 
 	return ! wp_is_file_mod_allowed( 'seopress_htaccess' );
+}
+
+/**
+ * Report a background failure without writing to the PHP error log.
+ *
+ * The cron jobs behind Google Analytics, the Site Audit and Broken Links used
+ * to call error_log() directly when a batch failed. A plugin has no business
+ * writing to a host's error log on its own, and the WooCommerce.com security
+ * scan reports every one of those calls as debug code left in production, so
+ * the message is handed to an action instead. Anyone who wants the old
+ * behaviour back hooks it:
+ *
+ *     add_action( 'seopress_pro_log', function ( $message ) {
+ *         error_log( $message );
+ *     } );
+ *
+ * @since 10.5.0
+ *
+ * @param string $message Human readable description of what failed.
+ * @param string $context Which subsystem reported it, for filtering.
+ * @return void
+ */
+function seopress_pro_log( $message, $context = '' ) {
+	/**
+	 * Fires when a SEOPress PRO background task reports a failure.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $message Human readable description of what failed.
+	 * @param string $context Which subsystem reported it.
+	 */
+	do_action( 'seopress_pro_log', (string) $message, (string) $context );
 }

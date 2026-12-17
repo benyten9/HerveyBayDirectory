@@ -70,6 +70,10 @@
     margin: 0;
 }
 
+.seopress-overview-daily-off.components-notice {
+    margin: 0 0 16px;
+}
+
 /* ---------- PageSpeed (Figma showcase) ---------- */
 
 .seopress-overview-pagespeed {
@@ -172,6 +176,17 @@
 
 .seopress-overview-pagespeed__legend-dot.is-green {
     background: var(--colorSuccess, #4ab866);
+}
+
+.seopress-overview-pagespeed__captured {
+    text-align: center;
+}
+
+.seopress-overview-pagespeed__captured p {
+    margin: 0;
+    color: #646970;
+    font-size: 12px;
+    line-height: 1.5;
 }
 
 .seopress-overview-pagespeed__card--cwv {
@@ -482,6 +497,40 @@
     line-height: 1.2;
 }
 
+/* ---------- Visits from AI assistants (GA) ---------- */
+
+.seopress-overview-ai-traffic {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.seopress-overview-ai-traffic .seopress-overview-gsc__section-title {
+    margin: 0;
+}
+
+.seopress-overview-ai-traffic__description,
+.seopress-overview-ai-traffic__empty {
+    margin: 0;
+    color: #646970;
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+/* Prefixed to outrank core's .widefat rules. */
+.seopress-overview-ai-traffic .seopress-overview-ai-traffic__table th,
+.seopress-overview-ai-traffic .seopress-overview-ai-traffic__table td {
+    padding: 10px 14px;
+    vertical-align: middle;
+    line-height: 1.5;
+}
+
+.seopress-overview-ai-traffic .seopress-overview-ai-traffic__table thead th:not(:first-child),
+.seopress-overview-ai-traffic .seopress-overview-ai-traffic__table td {
+    text-align: right;
+}
+
 /* ---------- Search Console ---------- */
 
 .seopress-overview-gsc {
@@ -582,6 +631,10 @@
     color: #646970;
     font-size: 13px;
     line-height: 1.55;
+}
+
+.seopress-overview-gsc-performance__ai .seopress-overview-gsc__section-title {
+    margin: 0 0 8px 0;
 }
 
 .seopress-overview-gsc-performance__toolbar {

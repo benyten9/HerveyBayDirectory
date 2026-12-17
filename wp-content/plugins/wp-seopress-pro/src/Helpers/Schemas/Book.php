@@ -8,7 +8,28 @@ defined( 'ABSPATH' ) || exit;
 class Book {
 	const PREFIX = '_seopress_pro_rich_snippets_book_';
 
+	/**
+	 * Number of edition rows offered for workExample.
+	 *
+	 * @since 10.5.0
+	 */
+	const EDITIONS = 4;
+
+	/**
+	 * Accepted bookFormat values, without the schema.org prefix.
+	 */
+	const FORMATS = array( 'Hardcover', 'Paperback', 'EBook', 'AudiobookFormat', 'GraphicNovel', 'Pamphlet' );
+
 	public static function fields() {
+		return self::main_fields() + self::edition_fields();
+	}
+
+	/**
+	 * The fields describing the title itself.
+	 *
+	 * @return array
+	 */
+	private static function main_fields() {
 		return array(
 			'name' => array(
 				'label'       => __( 'Book title', 'wp-seopress-pro' ),
@@ -108,6 +129,56 @@ class Book {
 		);
 	}
 
+	/**
+	 * One row per edition (hardcover, paperback, ebook...), each with its own
+	 * format, ISBN and offer. The rows are output in workExample; a row
+	 * without an ISBN is left out.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return array
+	 */
+	private static function edition_fields() {
+		$fields = array();
+
+		for ( $i = 1; $i <= self::EDITIONS; $i++ ) {
+			$path = 'workExample.' . $i . '.';
+
+			$fields[ 'edition_' . $i . '_format' ] = array(
+				/* translators: %d: edition number, from 1 to 4 */
+				'label'       => sprintf( __( 'Edition %d: format', 'wp-seopress-pro' ), $i ),
+				'property'    => $path . 'bookFormat',
+				'description' => __( 'Hardcover, Paperback, EBook, AudiobookFormat, GraphicNovel or Pamphlet.', 'wp-seopress-pro' ),
+			);
+			$fields[ 'edition_' . $i . '_isbn' ] = array(
+				/* translators: %d: edition number, from 1 to 4 */
+				'label'       => sprintf( __( 'Edition %d: ISBN', 'wp-seopress-pro' ), $i ),
+				'property'    => $path . 'isbn',
+				'description' => __( 'The edition is listed in workExample only when it has an ISBN.', 'wp-seopress-pro' ),
+			);
+			$fields[ 'edition_' . $i . '_price' ] = array(
+				/* translators: %d: edition number, from 1 to 4 */
+				'label'       => sprintf( __( 'Edition %d: price', 'wp-seopress-pro' ), $i ),
+				'property'    => $path . 'offers.price',
+				'description' => __( 'Use 0 for a free book.', 'wp-seopress-pro' ),
+			);
+			$fields[ 'edition_' . $i . '_currency' ] = array(
+				/* translators: %d: edition number, from 1 to 4 */
+				'label'       => sprintf( __( 'Edition %d: currency', 'wp-seopress-pro' ), $i ),
+				'property'    => $path . 'offers.priceCurrency',
+				'description' => __( 'ISO currency code, for example EUR or USD.', 'wp-seopress-pro' ),
+			);
+			$fields[ 'edition_' . $i . '_offer_url' ] = array(
+				/* translators: %d: edition number, from 1 to 4 */
+				'label'       => sprintf( __( 'Edition %d: offer URL', 'wp-seopress-pro' ), $i ),
+				'property'    => $path . 'offers.url',
+				'description' => '',
+			);
+		}
+
+		return $fields;
+	}
+
 	public static function meta_keys() {
 		$keys = array();
 		foreach ( self::fields() as $key => $field ) {
@@ -123,14 +194,89 @@ class Book {
 			if ( ! isset( $values[ $key ] ) || ! is_scalar( $values[ $key ] ) || '' === (string) $values[ $key ] ) {
 				continue;
 			}
-			$path = explode( '.', $field['property'] );
-			if ( 2 === count( $path ) ) {
-				$data[ $path[0] ][ $path[1] ] = (string) $values[ $key ];
-			} else {
-				$data[ $path[0] ] = (string) $values[ $key ];
+			$path   = explode( '.', $field['property'] );
+			$last   = array_pop( $path );
+			$target = &$data;
+			foreach ( $path as $step ) {
+				if ( ! isset( $target[ $step ] ) || ! is_array( $target[ $step ] ) ) {
+					$target[ $step ] = array();
+				}
+				$target = &$target[ $step ];
 			}
+			$target[ $last ] = (string) $values[ $key ];
+			unset( $target );
 		}
 		return $data;
+	}
+
+	/**
+	 * The schema.org URL of a book format, or null when it is not one.
+	 *
+	 * @param mixed $value Raw format, with or without the schema.org prefix.
+	 *
+	 * @return string|null
+	 */
+	private static function format_url( $value ) {
+		$format = preg_replace( '#^https?://schema\.org/#', '', (string) $value );
+
+		return in_array( $format, self::FORMATS, true ) ? 'https://schema.org/' . $format : null;
+	}
+
+	/**
+	 * A valid Offer node, or null when the price or currency is not usable.
+	 *
+	 * @param mixed $offer Raw offer with price, priceCurrency and url.
+	 *
+	 * @return array|null
+	 */
+	private static function offer( $offer ) {
+		if ( ! is_array( $offer ) || ! isset( $offer['price'], $offer['priceCurrency'] ) || ! preg_match( '/^\d+(?:\.\d+)?$/D', $offer['price'] ) || ! preg_match( '/^[A-Z]{3}$/D', $offer['priceCurrency'] ) ) {
+			return null;
+		}
+		$offer = array( '@type' => 'Offer' ) + $offer;
+		if ( isset( $offer['url'] ) ) {
+			$offer['url'] = esc_url_raw( $offer['url'], array( 'http', 'https' ) );
+			if ( '' === $offer['url'] ) {
+				unset( $offer['url'] );
+			}
+		}
+		return $offer;
+	}
+
+	/**
+	 * The editions that have an ISBN, as a list of Book nodes.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param mixed $rows Edition rows keyed by their number.
+	 *
+	 * @return array
+	 */
+	private static function editions( $rows ) {
+		if ( ! is_array( $rows ) ) {
+			return array();
+		}
+		ksort( $rows );
+
+		$editions = array();
+		foreach ( $rows as $row ) {
+			$isbn = is_array( $row ) && isset( $row['isbn'] ) && is_scalar( $row['isbn'] ) ? trim( (string) $row['isbn'] ) : '';
+			if ( '' === $isbn ) {
+				continue;
+			}
+			$edition = array( '@type' => 'Book' );
+			$format  = isset( $row['bookFormat'] ) ? self::format_url( $row['bookFormat'] ) : null;
+			if ( null !== $format ) {
+				$edition['bookFormat'] = $format;
+			}
+			$edition['isbn'] = $isbn;
+			$offer           = isset( $row['offers'] ) ? self::offer( $row['offers'] ) : null;
+			if ( null !== $offer ) {
+				$edition['offers'] = $offer;
+			}
+			$editions[] = $edition;
+		}
+		return $editions;
 	}
 
 	/** Normalize only after custom fields and dynamic tags have been resolved. */
@@ -189,11 +335,11 @@ class Book {
 			}
 		}
 		if ( isset( $data['bookFormat'] ) ) {
-			$format = preg_replace( '#^https?://schema\.org/#', '', $data['bookFormat'] );
-			if ( in_array( $format, array( 'Hardcover', 'Paperback', 'EBook', 'AudiobookFormat', 'GraphicNovel', 'Pamphlet' ), true ) ) {
-				$data['bookFormat'] = 'https://schema.org/' . $format;
-			} else {
+			$format = self::format_url( $data['bookFormat'] );
+			if ( null === $format ) {
 				unset( $data['bookFormat'] );
+			} else {
+				$data['bookFormat'] = $format;
 			}
 		}
 		if ( isset( $data['datePublished'] ) ) {
@@ -211,17 +357,19 @@ class Book {
 			}
 		}
 		if ( isset( $data['offers'] ) ) {
-			$offer = $data['offers'];
-			if ( ! isset( $offer['price'], $offer['priceCurrency'] ) || ! preg_match( '/^\d+(?:\.\d+)?$/D', $offer['price'] ) || ! preg_match( '/^[A-Z]{3}$/D', $offer['priceCurrency'] ) ) {
+			$offer = self::offer( $data['offers'] );
+			if ( null === $offer ) {
 				unset( $data['offers'] );
 			} else {
-				$data['offers']['@type'] = 'Offer';
-				if ( isset( $offer['url'] ) ) {
-					$data['offers']['url'] = esc_url_raw( $offer['url'], array( 'http', 'https' ) );
-					if ( '' === $data['offers']['url'] ) {
-						unset( $data['offers']['url'] );
-					}
-				}
+				$data['offers'] = $offer;
+			}
+		}
+		if ( isset( $data['workExample'] ) ) {
+			$editions = self::editions( $data['workExample'] );
+			if ( empty( $editions ) ) {
+				unset( $data['workExample'] );
+			} else {
+				$data['workExample'] = $editions;
 			}
 		}
 		// Before escaping, not after: esc_url_raw() turns a bare attachment ID

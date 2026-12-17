@@ -56,12 +56,13 @@ class Redirection {
 			AND post_type = %s
 			AND post_status = 'publish'
             AND ( ( mt1.meta_key = '_seopress_redirections_logged_status'
-            AND mt1.meta_value = '$metaValueByLoggedIn' )
+            AND mt1.meta_value = %s )
             OR ( mt1.meta_key = '_seopress_redirections_logged_status'
             AND mt1.meta_value = 'both' ) )
 		",
 			$title,
-			$post_type
+			$post_type,
+			$metaValueByLoggedIn
 		);
 
 		$page = $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $sql is the prepared statement built above.
@@ -91,6 +92,99 @@ class Redirection {
 		}
 
 		return $this->cachePageByTitle[ $title ];
+	}
+
+	/**
+	 * What getPageByTitle() finds for the first of several titles that has a
+	 * redirection, in one or two queries instead of two per title.
+	 *
+	 * On a site with `/index.php/%postname%/` permalinks every request goes
+	 * through `index.php`, and its forms were looked up one by one: nearly
+	 * twenty more queries on each page view that matches no redirection.
+	 * See #1986.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string[] $titles    Titles, in the order getPageByTitle() would try them.
+	 * @param string   $post_type Post type.
+	 *
+	 * @return \WP_Post|false
+	 */
+	public function get_first_page_by_titles( $titles, $post_type = 'seopress_404' ) {
+		$pending = array();
+		foreach ( (array) $titles as $title ) {
+			$title = (string) $title;
+			if ( '' === trim( $title ) || in_array( $title, $pending, true ) ) {
+				continue;
+			}
+
+			// Answered earlier in this request, and no title before it was.
+			if ( empty( $pending ) && isset( $this->cachePageByTitle[ $title ] ) ) {
+				if ( $this->cachePageByTitle[ $title ] ) {
+					return $this->cachePageByTitle[ $title ];
+				}
+				continue;
+			}
+
+			$pending[] = $title;
+		}
+
+		if ( empty( $pending ) ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$placeholders = implode( ',', array_fill( 0, count( $pending ), '%s' ) );
+		$logged_in    = \is_user_logged_in() ? 'only_logged_in' : 'only_not_logged_in';
+
+		// The first query of getPageByTitle(): an enabled redirection for the
+		// visitor. FIELD() gives the position of the title in the list.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $placeholders only holds %s, and the front end has to read the current rows.
+		$enabled = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT p.ID, FIELD( p.post_title, {$placeholders} ) AS position
+				FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} m ON p.ID = m.post_id
+				INNER JOIN {$wpdb->postmeta} mt1 ON p.ID = mt1.post_id
+				WHERE m.meta_key = '_seopress_redirections_enabled'
+				AND m.meta_value = 'yes'
+				AND p.post_title IN ( {$placeholders} )
+				AND p.post_type = %s
+				AND p.post_status = 'publish'
+				AND mt1.meta_key = '_seopress_redirections_logged_status'
+				AND mt1.meta_value IN ( %s, 'both' )
+				ORDER BY position ASC, p.ID ASC
+				LIMIT 1",
+				array_merge( $pending, $pending, array( $post_type, $logged_in ) )
+			)
+		);
+
+		// Its second query, any post with the title, answers for a title only
+		// when the first one found nothing for it, so it only needs to look at
+		// the titles before the one found above.
+		$position = $enabled ? (int) $enabled->position : 0;
+		$before   = $position > 0 ? array_slice( $pending, 0, $position - 1 ) : $pending;
+		$any    = null;
+		if ( ! empty( $before ) ) {
+			$placeholders = implode( ',', array_fill( 0, count( $before ), '%s' ) );
+			$any          = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT ID, FIELD( post_title, {$placeholders} ) AS position
+					FROM {$wpdb->posts}
+					WHERE post_title IN ( {$placeholders} )
+					AND post_type = %s
+					ORDER BY position ASC, ID ASC
+					LIMIT 1",
+					array_merge( $before, $before, array( $post_type ) )
+				)
+			);
+		}
+		// phpcs:enable
+
+		$found = $any ? $any : $enabled;
+
+		return $found ? get_post( (int) $found->ID ) : false;
 	}
 
 	public function update404CounterById( $id ) {
@@ -168,7 +262,6 @@ class Redirection {
 	 * @return array[] Candidates with a query, followed by queryless paths.
 	 */
 	private function get_multilingual_regex_candidates() {
-		global $wp;
 		$urls = array();
 		if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
 			$original_home = static function ( $localized_url, $original_url ) {
@@ -176,13 +269,14 @@ class Redirection {
 			};
 			add_filter( 'wpml_get_home_url', $original_home, 20, 2 );
 			try {
-				$urls[] = add_query_arg( $_SERVER['QUERY_STRING'] ?? '', '', home_url( $wp->request ) );
+				$urls[] = add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ?? '' ), '', home_url( seopress_pro_requested_path() ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
 			} finally {
 				remove_filter( 'wpml_get_home_url', $original_home, 20 );
 			}
 		}
 		if ( function_exists( 'weglot_get_current_full_url' ) ) {
-			$urls[] = weglot_get_current_full_url();
+			// Built from REQUEST_URI, which WordPress slashes.
+			$urls[] = wp_unslash( weglot_get_current_full_url() );
 		}
 
 		$with_query = array();
@@ -208,13 +302,12 @@ class Redirection {
 	 * @return string
 	 */
 	public function getCurrentUrl( $options = array() ) {
-		global $wp;
-		$currentUrl = home_url( $wp->request );
+		$currentUrl = home_url( seopress_pro_requested_path() );
 		if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
 			$currentUrl = untrailingslashit( $currentUrl );
 		}
 
-		$currentUrl = add_query_arg( $_SERVER['QUERY_STRING'] ?? '', '', $currentUrl );
+		$currentUrl = add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ?? '' ), '', $currentUrl ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
 
 		// Parsed before being decoded: parse_url() replaces every C1 byte with
 		// an underscore, so decoding first turned `остров` into `о_ _ ов` and
@@ -251,7 +344,7 @@ class Redirection {
 		}
 
 		if ( isset( $options['with_query_params'] ) && $options['with_query_params'] && isset( $_SERVER['QUERY_STRING'] ) ) {
-			$currentUrl = add_query_arg( $_SERVER['QUERY_STRING'], '', $currentUrl );
+			$currentUrl = add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ), '', $currentUrl ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
 		}
 
 		return apply_filters( 'redirection_get_current_url', $currentUrl );
@@ -386,7 +479,15 @@ class Redirection {
 			$candidate_groups[] = array_unique( $paths );
 		}
 
-		$candidate_groups = array_merge( $candidate_groups, $this->get_multilingual_regex_candidates() );
+		// WP::parse_request() removed `index.php` from the request, so a
+		// pattern written against the URL as visitors type it
+		// (`^/index\.php\?route=`) needs it put back. Last, so that nothing
+		// already matching is diverted. See #1986.
+		$index_php_groups = seopress_pro_request_is_through_index_php()
+			? $this->get_index_php_candidate_groups( $candidate_groups )
+			: array();
+
+		$candidate_groups = array_merge( $candidate_groups, $this->get_multilingual_regex_candidates(), $index_php_groups );
 
 		$result = $this->match_regex_candidates( $candidate_groups, $redirectionsWithRegex );
 		if ( null === $result ) {
@@ -412,10 +513,51 @@ class Redirection {
 	}
 
 	/**
+	 * The same request forms with `index.php` put back in front.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array[] $candidate_groups Ordered groups of request forms.
+	 *
+	 * @return array[] One group per input group, in the same order.
+	 */
+	public function get_index_php_candidate_groups( $candidate_groups ) {
+		$home_path = seopress_pro_home_path_segment();
+
+		$groups = array();
+		foreach ( $candidate_groups as $candidates ) {
+			$forms = array();
+			foreach ( (array) $candidates as $candidate ) {
+				$candidate = (string) $candidate;
+				$separator = strpos( $candidate, '?' );
+				$path      = false === $separator ? $candidate : substr( $candidate, 0, $separator );
+				$query     = false === $separator ? '' : substr( $candidate, $separator );
+				$stripped  = seopress_pro_strip_home_path( $path );
+
+				// `index.php` sits after the install path: `/blog/index.php?a=1`.
+				$forms[] = ( '' !== $home_path && $stripped !== $path )
+					? '/' . $home_path . seopress_pro_add_index_php( '/' . ltrim( $stripped, '/' ) . $query )
+					: seopress_pro_add_index_php( $candidate );
+			}
+			$groups[] = array_values( array_unique( $forms ) );
+		}
+
+		return $groups;
+	}
+
+	/**
 	 * Select a regex rule without redirecting or updating its hit counter.
 	 *
 	 * Candidate groups are tried before rule order: existing query and path
 	 * matches retain priority over the trailing-slash fallback.
+	 *
+	 * Each candidate is tried with its HTML entities decoded first. The query
+	 * reaches here escaped by seopress_pro_parse_url_decoded(), so a pattern
+	 * containing `&` was run against `a=1&amp;b=2` and never matched, while the
+	 * inline tester of the editor, which works on the raw URL, said it did. The
+	 * escaped form is still tried after it, for patterns written against it:
+	 * the `&(amp;)?` workaround, or an origin saved by a user without
+	 * `unfiltered_html`, whose `&` kses stored as `&amp;`. See #1986.
 	 *
 	 * @param array      $candidate_groups Ordered groups of request forms.
 	 * @param \WP_Post[] $redirections     Eligible rules in scan order.
@@ -428,9 +570,16 @@ class Redirection {
 		}
 
 		foreach ( $candidate_groups as $candidates ) {
+			$forms = array();
+			foreach ( $candidates as $candidate ) {
+				$forms[] = htmlspecialchars_decode( (string) $candidate, ENT_QUOTES | ENT_HTML401 );
+				$forms[] = (string) $candidate;
+			}
+			$forms = array_values( array_unique( $forms ) );
+
 			foreach ( $redirections as $redirection ) {
 				$regex = $this->buildRegexPattern( $redirection->post_title );
-				foreach ( $candidates as $candidate ) {
+				foreach ( $forms as $candidate ) {
 					$matches = array();
 					// Invalid user patterns are ignored by both the frontend and tester.
 					if ( 1 === @preg_match( $regex, $candidate, $matches ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
@@ -445,8 +594,29 @@ class Redirection {
 		return null;
 	}
 
+	/**
+	 * The destination of a regex redirection, with its captures resolved.
+	 *
+	 * A destination starting with `$` is left as it is stored.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $destination Stored destination.
+	 * @param array  $matches     Captures of the matched pattern.
+	 *
+	 * @return string
+	 */
+	public function resolve_regex_destination( $destination, $matches ) {
+		if ( 0 === \strpos( (string) $destination, '$' ) ) {
+			return $destination;
+		}
+
+		return $this->replaceRegexPatternMatches( $destination, $matches );
+	}
+
 	protected function replaceRegexPatternMatches( $url, $matches ) {
-		$maxI = count( $matches ) - 1;
+		// A named group is in $matches twice, under its name and its number.
+		$maxI = count( array_filter( array_keys( $matches ), 'is_int' ) ) - 1;
 		for ( $i = 1; $i <= $maxI; $i++ ) {
 			if ( strpos( $url, \sprintf( '$%d', $i ) ) === false ) {
 				continue;
@@ -456,6 +626,107 @@ class Redirection {
 		}
 
 		return $url;
+	}
+
+	/**
+	 * Whether the front end sends a regex redirection to its resolved destination.
+	 *
+	 * A destination starting with `$` is sent as it is stored, like
+	 * resolve_regex_destination() leaves it. Otherwise the captures must not
+	 * move the redirect to another host than the rule's destination.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $destination Stored destination, with its $n placeholders.
+	 * @param string $location    Destination about to be sent.
+	 *
+	 * @return bool
+	 */
+	public function regex_destination_keeps_authority( $destination, $location ) {
+		if ( 0 === \strpos( (string) $destination, '$' ) ) {
+			return true;
+		}
+
+		return $this->regex_location_keeps_authority( $destination, $location );
+	}
+
+	/**
+	 * Whether a regex destination, once the request's capture groups are in,
+	 * still points where its rule does.
+	 *
+	 * Captures come from the decoded request path, so with a rule such as
+	 * ^/blog/(.*)$ -> /$1 a request for /blog//evil.test produced "//evil.test",
+	 * a host of its own. The check runs on the value wp_redirect() will send,
+	 * after wp_sanitize_redirect(), which drops characters such as "^" and '"'
+	 * and can itself leave a leading "//" behind.
+	 *
+	 * @param string $template Destination as stored, with its $n placeholders.
+	 * @param string $location Destination about to be sent.
+	 *
+	 * @return bool
+	 */
+	protected function regex_location_keeps_authority( $template, $location ) {
+		$location = wp_sanitize_redirect( (string) $location );
+		if ( '' === $location ) {
+			return false;
+		}
+
+		$template      = html_entity_decode( (string) $template, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+		$template_host = wp_parse_url( $template, PHP_URL_HOST );
+		$parts         = wp_parse_url( $location );
+
+		if ( false === $parts ) {
+			return false;
+		}
+
+		if ( empty( $template_host ) ) {
+			// A relative destination stays a path on this site.
+			return ! isset( $parts['scheme'] ) && ! isset( $parts['host'] ) && 1 !== preg_match( '#^\s*[/\\\\]{2}#', $location );
+		}
+
+		if ( ! isset( $parts['host'] ) ) {
+			return false;
+		}
+
+		return 1 === preg_match( $this->regex_template_host_pattern( $template_host ), $parts['host'] );
+	}
+
+	/**
+	 * Pattern the host of a regex destination must match once its captures are in.
+	 *
+	 * A placeholder in a subdomain label (https://$1.example.test/$2) stands
+	 * for one DNS label: letters, digits and hyphens, never a dot, so it
+	 * cannot move the redirect under another parent domain.
+	 *
+	 * The last label never takes a capture. A placeholder there is a path
+	 * glued to the host (https://mysite.com$1, rule ^/old(.*)$), and letting it
+	 * add letters turns mysite.com into mysite.company. A host left entirely
+	 * to the captures (https://$1, https://$1.$2) has no label of its own and
+	 * matches nothing, numeric IPv4 forms such as https://3627734734 included.
+	 *
+	 * @param string $template_host Host of the stored destination, with its $n placeholders.
+	 *
+	 * @return string
+	 */
+	protected function regex_template_host_pattern( $template_host ) {
+		$labels     = explode( '.', (string) $template_host );
+		$last_label = (string) preg_replace( '/\$\d+/', '', (string) array_pop( $labels ) );
+
+		if ( '' === $last_label ) {
+			return '/(?!)/';
+		}
+
+		$quote = static function ( $part ) {
+			return preg_quote( $part, '/' );
+		};
+
+		$pattern = array();
+		foreach ( $labels as $label ) {
+			$pattern[] = implode( '[a-z0-9-]*', array_map( $quote, preg_split( '/\$\d+/', $label ) ) );
+		}
+		$pattern[] = preg_quote( $last_label, '/' );
+
+		return '/^' . implode( '\.', $pattern ) . '\z/i';
 	}
 
 	public function handleRedirectionWithId( $id, $options = array() ) {
@@ -491,8 +762,10 @@ class Redirection {
 
 		$redirectionType  = get_post_meta( $id, '_seopress_redirections_type', true );
 		$redirectionValue = get_post_meta( $id, '_seopress_redirections_value', true );
-		if ( \strpos( $redirectionValue, '$' ) !== 0 && isset( $options['matches'] ) && \is_array( $options['matches'] ) ) {
-			$redirectionValue = $this->replaceRegexPatternMatches( $redirectionValue, $options['matches'] );
+		$regex_template   = null;
+		if ( isset( $options['matches'] ) && \is_array( $options['matches'] ) ) {
+			$regex_template   = $redirectionValue;
+			$redirectionValue = $this->resolve_regex_destination( $redirectionValue, $options['matches'] );
 		}
 
 		// 451 / 410 are error responses, not redirects to another URL.
@@ -510,7 +783,13 @@ class Redirection {
 
 			// Query parameters
 			if ( 'with_ignored_param' === $query_param_value_safe && isset( $_SERVER['QUERY_STRING'] ) ) {
-				$seopress_redirections_value = add_query_arg( $_SERVER['QUERY_STRING'], '', $seopress_redirections_value );
+				$seopress_redirections_value = add_query_arg( wp_unslash( $_SERVER['QUERY_STRING'] ), '', $seopress_redirections_value ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_text_field() strips percent-encoded sequences, which would corrupt the query string this URL is rebuilt from and matched against.
+			}
+
+			// Capture groups come from the visitor's URL: they must not move
+			// the redirect to another host than the rule's destination.
+			if ( null !== $regex_template && ! $this->regex_destination_keeps_authority( $regex_template, $seopress_redirections_value ) ) {
+				return;
 			}
 
 			// Update counter
@@ -518,13 +797,13 @@ class Redirection {
 
 			// Do redirect
 			if ( true == $if_exact_match ) {
-				wp_redirect( $seopress_redirections_value, $redirectionType );
+				wp_redirect( $seopress_redirections_value, $redirectionType ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A redirection target is whatever the site owner saved, external hosts included, which is what wp_safe_redirect() would refuse.
 				exit();
 			} elseif ( false == $if_exact_match && 'exact_match' != $query_param ) {
-				wp_redirect( $seopress_redirections_value, $redirectionType );
+				wp_redirect( $seopress_redirections_value, $redirectionType ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A redirection target is whatever the site owner saved, external hosts included, which is what wp_safe_redirect() would refuse.
 				exit();
 			} elseif ( 'regex' === $query_param ) {
-				wp_redirect( $seopress_redirections_value, $redirectionType );
+				wp_redirect( $seopress_redirections_value, $redirectionType ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A redirection target is whatever the site owner saved, external hosts included, which is what wp_safe_redirect() would refuse.
 				exit();
 			}
 		}

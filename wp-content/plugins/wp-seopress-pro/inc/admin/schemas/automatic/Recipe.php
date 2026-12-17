@@ -66,7 +66,7 @@ defined( 'ABSPATH' ) || exit( 'Please don&rsquo;t call the plugin directly. Than
 	<p>
 		<label for="seopress_pro_rich_snippets_recipes_cook_time_meta">
 			<?php esc_html_e( 'Cooking time (in minutes)', 'wp-seopress-pro' ); ?>
-			<code>totalTime</code>
+			<code>cookTime</code>
 		</label>
 		<?php echo seopress_schemas_mapping_array( 'seopress_pro_rich_snippets_recipes_cook_time', 'default' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- seopress_schemas_mapping_array() returns admin markup whose dynamic parts are escaped where the string is assembled. ?>
 		<span class="description"><?php esc_html_e( 'e.g. 45 min', 'wp-seopress-pro' ); ?></span>

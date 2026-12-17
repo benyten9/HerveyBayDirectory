@@ -33,7 +33,7 @@ if ( 2 == apply_filters( 'wpml_setting', false, 'language_negotiation_type' ) ) 
  * @return string XML Sitemap video template.
  */
 function seopress_xml_sitemap_video() {
-	$offset = basename( (string) wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH ), '.xml' );
+	$offset = basename( (string) wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ), '.xml' );
 	$offset = preg_match_all( '/\d+/', $offset, $matches );
 	$offset = end( $matches[0] );
 
@@ -62,8 +62,15 @@ function seopress_xml_sitemap_video() {
 		return htmlspecialchars( esc_url_raw( (string) $url ), ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8' );
 	};
 
-	$seopress_sitemaps  = '<?xml version="1.0" encoding="UTF-8"?>';
-	$seopress_sitemaps .= '<?xml-stylesheet type="text/xsl" href="' . $home_url . 'sitemaps_video_xsl.xsl"?>';
+	$seopress_sitemaps = '<?xml version="1.0" encoding="UTF-8"?>';
+
+	// SEOPress 10.5 declares a CSS stylesheet: browsers are removing XSLT.
+	if ( function_exists( 'seopress_sitemaps_stylesheet_pi' ) ) {
+		$seopress_sitemaps .= seopress_sitemaps_stylesheet_pi( 'video' );
+	} else {
+		$seopress_sitemaps .= '<?xml-stylesheet type="text/xsl" href="' . $home_url . 'sitemaps_video_xsl.xsl"?>';
+	}
+
 	$seopress_sitemaps .= "\n";
 	$seopress_sitemaps .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">';
 
@@ -108,7 +115,10 @@ function seopress_xml_sitemap_video() {
 			}
 		}
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// The posts of a noindex post type are left out, unless set to index.
+		list( $noindex_clause, $noindex_values ) = \SEOPressPro\Helpers\NoIndexPostTypes::get_sql( $cpt );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 		$sql = $wpdb->prepare(
 			"SELECT p.ID FROM {$wpdb->posts} p
 			WHERE p.post_type IN ($cpt_placeholders)
@@ -141,11 +151,12 @@ function seopress_xml_sitemap_video() {
 				AND pm_disabled.meta_value = 'yes'
 			)
 			{$pll_hidden_clause}
+			{$noindex_clause}
 			ORDER BY p.post_modified DESC
 			LIMIT %d OFFSET %d",
-			array_merge( $cpt, array( 1000, $offset ) )
+			array_merge( $cpt, $noindex_values, array( 1000, $offset ) )
 		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
 		$postslist = $wpdb->get_col( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 

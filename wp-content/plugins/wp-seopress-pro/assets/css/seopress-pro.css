@@ -1091,6 +1091,14 @@ ul.list-none li .dashicons {
     font-size: 13px;
 }
 
+/* The home label can hold custom markup, such as an SVG icon in a <div>. A
+   block child would push the separator, and the next crumbs, onto a new line.
+   Same rule as the front end (seopress_breadcrumbs_inline_css()). */
+.seopress-breadcrumbs-preview .seopress-breadcrumb-home :is(div, p, svg) {
+    display: inline-block;
+    margin: 0;
+}
+
 .seopress-breadcrumbs-preview .breadcrumb li::after {
     content: var(--sp-breadcrumb-sep, ' - ');
     margin-left: 5px;
@@ -1265,4 +1273,39 @@ ul.list-none li .dashicons {
    the WP Notice default bottom margin is flattened in this panel. Restore it. */
 .seopress-htaccess-notice {
     margin-bottom: 12px;
+}
+
+/* Posts list, "Google index (saved)" column: an icon per verdict, so excluded
+   and failing posts stand out. The label next to it says the same in words. */
+.seopress-gsc-index {
+    font-weight: 600;
+}
+
+.seopress-gsc-index--none {
+    font-weight: 400;
+    color: #646970;
+}
+
+.seopress-gsc-index .dashicons {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    margin-right: 2px;
+    vertical-align: text-bottom;
+}
+
+.seopress-gsc-index--pass .dashicons {
+    color: var(--colorSuccess, #4ab866);
+}
+
+.seopress-gsc-index--neutral .dashicons {
+    color: var(--colorWarning, #ffba00);
+}
+
+.seopress-gsc-index--fail .dashicons {
+    color: var(--colorAlert, #eb0f00);
+}
+
+.seopress-gsc-index--unknown .dashicons {
+    color: #646970;
 }

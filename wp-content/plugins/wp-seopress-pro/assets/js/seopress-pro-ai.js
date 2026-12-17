@@ -1,3 +1,47 @@
+/**
+ * The content in the editor, saved or not, for the post being edited.
+ *
+ * The AI generators read the stored post_content when nothing is sent, so a
+ * user who replaced the content and clicked the AI button before the autosave
+ * got metadata about the old content (see #2028).
+ *
+ * @param {number|string} postId The post the metabox edits.
+ * @param {Window}        win    The window to read the editors from.
+ * @return {string|null} Null when this screen has no editor we can read.
+ */
+function seopressAiEditorContent(postId, win) {
+    win = win || window;
+
+    // Block editor.
+    try {
+        var editor = win.wp && win.wp.data && typeof win.wp.data.select === "function" ? win.wp.data.select("core/editor") : null;
+        if (editor && typeof editor.getEditedPostContent === "function" && String(editor.getCurrentPostId()) === String(postId)) {
+            return editor.getEditedPostContent();
+        }
+    } catch (e) {
+        // No block editor store on this screen.
+    }
+
+    // Classic Editor: TinyMCE when the Visual tab is shown, the textarea otherwise.
+    var form = win.document.getElementById("post");
+    var postIdField = win.document.getElementById("post_ID");
+    if (!form || !postIdField || String(postIdField.value) !== String(postId)) {
+        return null;
+    }
+
+    var mce = win.tinymce && typeof win.tinymce.get === "function" ? win.tinymce.get("content") : null;
+    if (mce && !mce.isHidden()) {
+        return mce.getContent();
+    }
+
+    var textarea = win.document.getElementById("content");
+    if (textarea && "TEXTAREA" === textarea.tagName) {
+        return textarea.value;
+    }
+
+    return null;
+}
+
 jQuery(document).ready(function ($) {
 
     // AI Provider card selection
@@ -403,6 +447,11 @@ jQuery(document).ready(function ($) {
                 meta: meta,
                 _ajax_nonce: seopressAjaxAIMetaSEO.seopress_nonce,
             };
+
+            var content = seopressAiEditorContent(post_id);
+            if (typeof content === "string") {
+                requestData.content = content;
+            }
         }
 
         $.ajax({

@@ -16,7 +16,7 @@ require_once __DIR__ . '/export/csv.php';
 function seopress_pro_lb_widget() {
 	check_ajax_referer( 'seopress_pro_lb_widget_nonce' );
 	if ( current_user_can( 'edit_theme_options' ) && is_admin() ) {
-		if ( isset( $_POST['order'] ) && $_POST['order'] && isset( $_POST['id'] ) && $_POST['id'] ) {
+		if ( ! empty( $_POST['order'] ) && ! empty( $_POST['id'] ) ) {
 			$widget_option = get_option( 'widget_seopress_pro_lb_widget' );
 
 			$widget_option[ (int) $_POST['id'] ]['order'] = sanitize_text_field( wp_unslash( $_POST['order'] ) );
@@ -432,7 +432,7 @@ function seopress_pro_video_xml_sitemap_regenerate() {
 
 		global $wpdb;
 		$cpt_placeholders  = implode( ',', array_fill( 0, count( $cpt ), '%s' ) );
-		$total_count_posts = (int) $wpdb->get_var( $wpdb->prepare( "SELECT count(*) FROM {$wpdb->posts} WHERE post_status IN ('pending', 'draft', 'publish', 'future') AND post_type IN ( $cpt_placeholders )", $cpt ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Placeholders only.
+		$total_count_posts = (int) $wpdb->get_var( $wpdb->prepare( "SELECT count(*) FROM {$wpdb->posts} WHERE post_status IN ('pending', 'draft', 'publish', 'future') AND post_type IN ( $cpt_placeholders )", $cpt ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $cpt_placeholders holds one %s per post type, built with array_fill.
 
 		$total_count_posts = apply_filters( 'seopress_video_regeneration_total_count_posts', $total_count_posts );
 
@@ -517,6 +517,10 @@ function seopress_ai_generate_seo_meta() {
 	$language = isset( $_POST['lang'] ) ? sanitize_text_field( wp_unslash( $_POST['lang'] ) ) : 'en_US';
 	$meta     = isset( $_POST['meta'] ) ? sanitize_text_field( wp_unslash( $_POST['meta'] ) ) : '';
 
+	// The content in the editor, saved or not (see #2028). The generators
+	// strip its tags and shortcodes like they do for the stored content.
+	$editor_content = isset( $_POST['content'] ) && is_string( $_POST['content'] ) ? wp_unslash( $_POST['content'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only used as AI prompt text, sanitized by the generator.
+
 	if ( 'alt_text' === $meta || 'image_meta' === $meta ) {
 		$fields = null;
 		if ( isset( $_POST['fields'] ) && ! empty( $_POST['fields'] ) ) {
@@ -528,7 +532,7 @@ function seopress_ai_generate_seo_meta() {
 		$platform  = ( strpos( $meta, 'fb_' ) === 0 ) ? 'facebook' : 'twitter';
 		$meta_type = ( strpos( $meta, '_title' ) !== false ) ? 'title' : 'desc';
 
-		$data = seopress_pro_get_service( 'Completions' )->generateSocialMetas( $post_id, $meta_type, $platform, $language );
+		$data = seopress_pro_get_service( 'Completions' )->generateSocialMetas( $post_id, $meta_type, $platform, $language, null, $editor_content );
 
 		// Map the response key to match the expected format for JavaScript
 		// generateSocialMetas returns 'content' key, we need to map it to the specific meta field
@@ -536,7 +540,7 @@ function seopress_ai_generate_seo_meta() {
 			$data[ $meta ] = $data['content'];
 		}
 	} else {
-		$data = seopress_pro_get_service( 'Completions' )->generateTitlesDesc( $post_id, $meta, $language );
+		$data = seopress_pro_get_service( 'Completions' )->generateTitlesDesc( $post_id, $meta, $language, false, null, null, $editor_content );
 	}
 
 	// The service reports the outcome with an explicit flag: `message` alone
@@ -683,7 +687,7 @@ function seopress_ai_credits_balance() {
 		return;
 	}
 
-	$cache_key = 'seopress_ai_credits_balance_' . md5( $api_key );
+	$cache_key = $usage_service->getCreditsBalanceCacheKey( $api_key );
 	$error_key = $cache_key . '_error';
 	$refresh   = isset( $_POST['refresh'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['refresh'] ) );
 
@@ -840,7 +844,7 @@ function seopress_site_audit_run_actions() {
 	}
 
 	// Retrieve data.
-	$data = seopress_pro_get_service( 'SEOIssuesDatabase' )->getData( $issue_post_id, array( 'img_alt' ) );
+	$data = seopress_pro_get_service( 'SEOIssuesDatabase' )->getData( $issue_post_id, 'img_alt' );
 
 	if ( empty( $data ) || empty( $data[0] ) ) {
 		wp_send_json_error( 'No data found.' );

@@ -96,9 +96,11 @@ class Bot {
 			seopress_pro_render_dataviews_unsupported_notice( __( 'Site Audit', 'wp-seopress-pro' ) );
 			return;
 		}
+		seopress_pro_render_admin_header();
 		?>
 		<div class="wrap">
-			<h1 class="screen-reader-text"><?php esc_html_e( 'Site Audit', 'wp-seopress-pro' ); ?></h1>
+			<?php // The screen's title is rendered by the React app, so there is only one h1. ?>
+			<hr class="wp-header-end">
 			<div id="seopress-site-audit-root">
 				<noscript>
 					<p><?php esc_html_e( 'Site Audit requires JavaScript to be enabled.', 'wp-seopress-pro' ); ?></p>

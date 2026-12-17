@@ -65,7 +65,7 @@ class ToolsSettingsPro implements ExecuteHooks {
 		// Clean custom table if it exists.
 		$table_name = $wpdb->prefix . 'seopress_seo_issues';
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name ) ) === $table_name ) {
-			$wpdb->query( "DELETE FROM `{$table_name}`" );
+			$wpdb->query( "DELETE FROM `{$table_name}`" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Table name built from $wpdb->prefix, never from user input.
 		}
 
 		return new \WP_REST_Response(

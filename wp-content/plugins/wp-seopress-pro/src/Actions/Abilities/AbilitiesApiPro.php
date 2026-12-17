@@ -7,8 +7,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SEOPress\Core\Hooks\ExecuteHooks;
+use WP_Error;
 use SEOPressPro\Actions\Api\Redirections;
 use SEOPressPro\Actions\Api\SchemaManual;
+use SEOPressPro\Actions\Api\SiteAudit as SiteAuditApi;
+use SEOPressPro\Actions\Api\Metas\GetSignificantKeywords;
+use SEOPressPro\Helpers\Audit\SEOIssues;
 
 /**
  * Register SEOPress PRO abilities on the WordPress Abilities API (WP 6.9+).
@@ -173,23 +177,28 @@ class AbilitiesApiPro implements ExecuteHooks {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'origin'      => array(
+						'origin'       => array(
 							'type'        => 'string',
 							'minLength'   => 1,
 							'description' => __( 'The origin path or URL to redirect from.', 'wp-seopress-pro' ),
 						),
-						'destination' => array(
+						'destination'  => array(
 							'type'        => 'string',
 							'description' => __( 'The target URL to redirect to.', 'wp-seopress-pro' ),
 						),
-						'type'        => array(
+						'type'         => array(
 							'type'    => 'string',
 							'enum'    => array( '301', '302', '307', '410', '451' ),
 							'default' => '301',
 						),
-						'enabled'     => array(
+						'enabled'      => array(
 							'type'    => 'boolean',
 							'default' => true,
+						),
+						'enabledRegex' => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => __( 'Whether the origin is a regular expression.', 'wp-seopress-pro' ),
 						),
 					),
 					'required'             => array( 'origin' ),
@@ -225,17 +234,21 @@ class AbilitiesApiPro implements ExecuteHooks {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'          => array(
+						'id'           => array(
 							'type'    => 'integer',
 							'minimum' => 1,
 						),
-						'origin'      => array( 'type' => 'string' ),
-						'destination' => array( 'type' => 'string' ),
-						'type'        => array(
+						'origin'       => array( 'type' => 'string' ),
+						'destination'  => array( 'type' => 'string' ),
+						'type'         => array(
 							'type' => 'string',
 							'enum' => array( '301', '302', '307', '410', '451' ),
 						),
-						'enabled'     => array( 'type' => 'boolean' ),
+						'enabled'      => array( 'type' => 'boolean' ),
+						'enabledRegex' => array(
+							'type'        => 'boolean',
+							'description' => __( 'Whether the origin is a regular expression.', 'wp-seopress-pro' ),
+						),
 					),
 					'required'             => array( 'id' ),
 					'additionalProperties' => true,
@@ -440,7 +453,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 			'seopress/generate-alt-text',
 			array(
 				'label'               => __( 'Generate image alt text', 'wp-seopress-pro' ),
-				'description'         => __( 'Generate an AI-optimized alt text and caption for an image attachment. Requires an AI provider that supports image input. The suggestion is returned only and is not saved.', 'wp-seopress-pro' ),
+				'description'         => __( 'Generate an AI-optimized alt text and caption for an image attachment. Requires an AI provider that supports image input. The suggestion is returned only and is not saved: save it with the image alt text update tool.', 'wp-seopress-pro' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => array(
 					'type'       => 'object',
@@ -463,7 +476,17 @@ class AbilitiesApiPro implements ExecuteHooks {
 					// told which input key carries the object, so a refusal
 					// here answers the same WP_Error rather than a bare false
 					// that leaves a client with no reason. See SEC-05.
-					return $this->canGenerateWithAi( $input, 'attachment_id' );
+					$allowed = $this->canGenerateWithAi( $input, 'attachment_id' );
+
+					if ( is_wp_error( $allowed ) ) {
+						return new WP_Error( $allowed->get_error_code(), $allowed->get_error_message(), $allowed->get_error_data() );
+					}
+
+					if ( true !== $allowed ) {
+						return false;
+					}
+
+					return true;
 				},
 				'execute_callback'    => array( $this, 'generateAltText' ),
 				'meta'                => $this->abilityMeta(
@@ -552,7 +575,17 @@ class AbilitiesApiPro implements ExecuteHooks {
 					// upload_files alone does not entitle anyone to.
 					$post_id = is_array( $input ) && isset( $input['post_id'] ) ? (int) $input['post_id'] : 0;
 
-					return 0 === $post_id ? true : $this->canEditPost( $input );
+					$allowed = 0 === $post_id ? true : $this->canEditPost( $input );
+
+					if ( is_wp_error( $allowed ) ) {
+						return new WP_Error( $allowed->get_error_code(), $allowed->get_error_message(), $allowed->get_error_data() );
+					}
+
+					if ( true !== $allowed ) {
+						return false;
+					}
+
+					return true;
 				},
 				'execute_callback'    => array( $this, 'uploadImage' ),
 				'meta'                => $this->abilityMeta(
@@ -616,6 +649,371 @@ class AbilitiesApiPro implements ExecuteHooks {
 				),
 			)
 		);
+
+		// 15. Save the alt text, caption and description of an image.
+		wp_register_ability(
+			'seopress/update-alt-text',
+			array(
+				'label'               => __( 'Update image alt text', 'wp-seopress-pro' ),
+				'description'         => __( 'Save an alt text, caption and/or description on an image attachment, such as the suggestion of the alt text generation tool. A field left out or empty keeps its current value.', 'wp-seopress-pro' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'attachment_id' => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => __( 'The ID of the image attachment.', 'wp-seopress-pro' ),
+						),
+						'alt_text'      => array(
+							'type'        => 'string',
+							'description' => __( 'The alt text to save.', 'wp-seopress-pro' ),
+						),
+						'caption'       => array(
+							'type'        => 'string',
+							'description' => __( 'The caption to save.', 'wp-seopress-pro' ),
+						),
+						'description'   => array(
+							'type'        => 'string',
+							'description' => __( 'The description to save.', 'wp-seopress-pro' ),
+						),
+					),
+					'required'             => array( 'attachment_id' ),
+					'additionalProperties' => false,
+				),
+				'output_schema'       => array(
+					'type'        => 'object',
+					'description' => __( 'The values stored on the image after the update.', 'wp-seopress-pro' ),
+					'properties'  => array(
+						'attachment_id' => array( 'type' => 'integer' ),
+						'alt_text'      => array( 'type' => 'string' ),
+						'caption'       => array( 'type' => 'string' ),
+						'description'   => array( 'type' => 'string' ),
+					),
+				),
+				'permission_callback' => array( $this, 'canUpdateAltText' ),
+				'execute_callback'    => array( $this, 'updateAltText' ),
+				'meta'                => $this->abilityMeta(
+					array(
+						'readonly'    => false,
+						'destructive' => true,
+						'idempotent'  => true,
+					)
+				),
+			)
+		);
+
+		// 16. Internal link suggestions for a post.
+		wp_register_ability(
+			'seopress/suggest-internal-links',
+			array(
+				'label'               => __( 'Suggest internal links', 'wp-seopress-pro' ),
+				'description'         => __( 'Suggest other posts of the site to link to from a post, the same suggestions as the Internal Linking tab of the SEO metabox. Each suggestion gives the keyword the two posts share, which can serve as the anchor text, and the post to link to. Nothing is changed.', 'wp-seopress-pro' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => $this->postIdSchema(),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'post_id'     => array( 'type' => 'integer' ),
+						'suggestions' => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'keyword'     => array( 'type' => 'string' ),
+									'post_id'     => array( 'type' => 'integer' ),
+									'title'       => array( 'type' => 'string' ),
+									'permalink'   => array( 'type' => 'string' ),
+									'post_status' => array( 'type' => 'string' ),
+									'score'       => array( 'type' => 'number' ),
+								),
+							),
+						),
+					),
+				),
+				'permission_callback' => array( $this, 'canEditPost' ),
+				'execute_callback'    => array( $this, 'suggestInternalLinks' ),
+				'meta'                => $this->abilityMeta(
+					array(
+						'readonly'   => true,
+						'idempotent' => true,
+					)
+				),
+			)
+		);
+
+		// 17. Site Audit issues.
+		wp_register_ability(
+			'seopress/list-site-audit-issues',
+			array(
+				'label'               => __( 'List Site Audit issues', 'wp-seopress-pro' ),
+				'description'         => __( 'List the issues found by the last SEOPress Site Audit scan. Without a type, returns every issue type with its number of active and ignored issues, and the other parameters are not used. With a type, returns the issues of that type, one per post, paginated. For example, the "internal_links" type lists the posts no other post links to.', 'wp-seopress-pro' ),
+				'category'            => self::CATEGORY,
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'type'            => array(
+							'type'        => 'string',
+							'enum'        => array_keys( SEOIssues::getData() ),
+							'description' => __( 'The issue type to list. Leave it out to get the list of types with their counts.', 'wp-seopress-pro' ),
+						),
+						'page'            => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+							'default' => 1,
+						),
+						'per_page'        => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+							'maximum' => 100,
+							'default' => 25,
+						),
+						'include_ignored' => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => __( 'Also list the issues a user marked as ignored.', 'wp-seopress-pro' ),
+						),
+						'search'          => array(
+							'type'        => 'string',
+							'description' => __( 'Only the issues whose post title, issue label or target keyword contains this text.', 'wp-seopress-pro' ),
+						),
+						'priority'        => array(
+							'type'        => 'array',
+							'items'       => array(
+								'type' => 'string',
+								'enum' => array( 'high', 'medium', 'low', 'good' ),
+							),
+							'description' => __( 'Only the issues of these priorities.', 'wp-seopress-pro' ),
+						),
+						'issue_name'      => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'string' ),
+							'description' => __( 'Only the issues of these names, such as "internal_links_missing".', 'wp-seopress-pro' ),
+						),
+					),
+					'additionalProperties' => false,
+					// Every property is optional, so a caller may send no input,
+					// as a plain GET on the REST run route does. Core only fills
+					// a missing input from this top-level default.
+					'default'              => array(),
+				),
+				'output_schema'       => $this->siteAuditIssuesOutputSchema(),
+				'permission_callback' => function () {
+					return ( new SiteAuditApi() )->permissionCallback();
+				},
+				'execute_callback'    => array( $this, 'listSiteAuditIssues' ),
+				'meta'                => $this->abilityMeta(
+					array(
+						'readonly'   => true,
+						'idempotent' => true,
+					)
+				),
+			)
+		);
+	}
+
+	/**
+	 * Output schema of seopress/list-site-audit-issues.
+	 *
+	 * The ability answers one of two objects: the issue types with their
+	 * counts when no type is given, or one page of issues of a type. The rows
+	 * of a page are the ones of the Site Audit REST route, with its camelCase
+	 * keys.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return array
+	 */
+	protected function siteAuditIssuesOutputSchema() {
+		$types = array(
+			'type'        => 'object',
+			'title'       => 'types',
+			'description' => __( 'Without a type in the input: every issue type with its number of active and ignored issues.', 'wp-seopress-pro' ),
+			'required'    => array( 'types' ),
+			'properties'  => array(
+				'types' => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'type'    => array( 'type' => 'string' ),
+							'title'   => array( 'type' => 'string' ),
+							'active'  => array( 'type' => 'integer' ),
+							'ignored' => array( 'type' => 'integer' ),
+							'total'   => array( 'type' => 'integer' ),
+						),
+					),
+				),
+			),
+		);
+
+		$issues = array(
+			'type'        => 'object',
+			'title'       => 'issues',
+			'description' => __( 'With a type in the input: one page of the issues of that type, one row per post. The keys of the rows are in camelCase, as in the Site Audit REST route.', 'wp-seopress-pro' ),
+			'required'    => array( 'data', 'total', 'totalPages' ),
+			'properties'  => array(
+				'data'       => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'id'             => array( 'type' => 'integer' ),
+							'postId'         => array( 'type' => 'integer' ),
+							'postTitle'      => array( 'type' => 'string' ),
+							'postType'       => array( 'type' => 'string' ),
+							'permalink'      => array( 'type' => 'string' ),
+							'editLink'       => array( 'type' => 'string' ),
+							'issueName'      => array( 'type' => 'string' ),
+							'issueNameLabel' => array( 'type' => 'string' ),
+							'description'    => array(
+								'type'        => 'string',
+								'description' => __( 'HTML description of the issue.', 'wp-seopress-pro' ),
+							),
+							'priority'       => array( 'type' => 'string' ),
+							'ignored'        => array( 'type' => 'boolean' ),
+							'targetKeyword'  => array( 'type' => 'string' ),
+							'gscClicks'      => array( 'type' => 'integer' ),
+							'gscImpressions' => array( 'type' => 'integer' ),
+							'gscPosition'    => array( 'type' => 'number' ),
+						),
+					),
+				),
+				'total'      => array( 'type' => 'integer' ),
+				'totalPages' => array( 'type' => 'integer' ),
+				'gscEnabled' => array( 'type' => 'boolean' ),
+				'issueNames' => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'value' => array( 'type' => 'string' ),
+							'label' => array( 'type' => 'string' ),
+						),
+					),
+				),
+			),
+		);
+
+		return array(
+			'type'        => 'object',
+			'description' => __( 'The issue types with their counts, or one page of issues of a type.', 'wp-seopress-pro' ),
+			'oneOf'       => array( $types, $issues ),
+		);
+	}
+
+	/**
+	 * Internal link suggestions for a post.
+	 *
+	 * Runs the controller behind the Internal Linking tab. The index it reads
+	 * also holds drafts and pending posts, so a suggestion is only answered
+	 * when the caller may read its post: an author must not learn the title of
+	 * someone else's draft through it.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $input The ability input.
+	 *
+	 * @return array|\WP_Error
+	 */
+	public function suggestInternalLinks( $input ) {
+		$post_id = isset( $input['post_id'] ) ? (int) $input['post_id'] : 0;
+
+		$result = $this->runController( new GetSignificantKeywords(), 'processGet', 'GET', array( 'id' => $post_id ) );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$suggestions = array();
+
+		foreach ( isset( $result['suggestions'] ) ? (array) $result['suggestions'] : array() as $item ) {
+			$target_id = isset( $item['post_id'] ) ? (int) $item['post_id'] : 0;
+
+			if ( $target_id < 1 || ! current_user_can( 'read_post', $target_id ) ) {
+				continue;
+			}
+
+			$suggestions[] = array(
+				'keyword'     => (string) $item['word'],
+				'post_id'     => $target_id,
+				'title'       => wp_strip_all_tags( (string) get_the_title( $target_id ) ),
+				'permalink'   => (string) get_permalink( $target_id ),
+				'post_status' => (string) get_post_status( $target_id ),
+				'score'       => isset( $item['score'] ) ? (float) $item['score'] : 0.0,
+			);
+		}
+
+		return array(
+			'post_id'     => $post_id,
+			'suggestions' => $suggestions,
+		);
+	}
+
+	/**
+	 * List the Site Audit issue types, or the issues of one type.
+	 *
+	 * The issues of a type come from the controller of the Site Audit screen, so
+	 * the rows are the ones the screen shows. The REST route applies its
+	 * defaults through its argument definitions, which a direct call skips:
+	 * every parameter the controller reads is set here.
+	 *
+	 * The types are counted here rather than by the /site-audit/issues route,
+	 * whose "active" count includes the ignored issues.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $input The ability input.
+	 *
+	 * @return array|\WP_Error
+	 */
+	public function listSiteAuditIssues( $input = array() ) {
+		$input      = is_array( $input ) ? $input : array();
+		$controller = new SiteAuditApi();
+
+		if ( empty( $input['type'] ) ) {
+			$counts = seopress_pro_get_service( 'SiteAudit' )->countIssuesByType();
+			$types  = array();
+
+			foreach ( SEOIssues::getData() as $type => $meta ) {
+				$active  = isset( $counts[ $type ] ) ? $counts[ $type ]['active'] : 0;
+				$ignored = isset( $counts[ $type ] ) ? $counts[ $type ]['ignored'] : 0;
+
+				$types[] = array(
+					'type'    => $type,
+					'title'   => isset( $meta['title'] ) ? wp_strip_all_tags( $meta['title'] ) : $type,
+					'active'  => $active,
+					'ignored' => $ignored,
+					'total'   => $active + $ignored,
+				);
+			}
+
+			return array( 'types' => $types );
+		}
+
+		// The type is checked by the "enum" of the input schema. A read-only
+		// ability runs over GET, where every value of the query string is a
+		// string. The REST run route coerces the input to the schema types
+		// from WordPress 7.1, and execute() does it for every caller from 7.2.
+		// Over REST on 6.9 and 7.0, or through a direct execute() before 7.2,
+		// "false" still arrives as a string, which is not empty: the boolean
+		// is read with rest_sanitize_boolean().
+		return $this->runController(
+			$controller,
+			'processGetIssueDetails',
+			'GET',
+			array(
+				'type'       => sanitize_key( (string) $input['type'] ),
+				'page'       => isset( $input['page'] ) ? max( 1, (int) $input['page'] ) : 1,
+				'per_page'   => isset( $input['per_page'] ) ? min( 100, max( 1, (int) $input['per_page'] ) ) : 25,
+				'ignored'    => isset( $input['include_ignored'] ) && rest_sanitize_boolean( $input['include_ignored'] ) ? 1 : 0,
+				'search'     => isset( $input['search'] ) ? sanitize_text_field( (string) $input['search'] ) : '',
+				'orderby'    => 'priority',
+				'order'      => 'asc',
+				'issue_name' => isset( $input['issue_name'] ) ? $controller->sanitizeSlugList( $input['issue_name'] ) : array(),
+				'priority'   => isset( $input['priority'] ) ? $controller->sanitizeSlugList( $input['priority'] ) : array(),
+			)
+		);
 	}
 
 	/**
@@ -631,14 +1029,14 @@ class AbilitiesApiPro implements ExecuteHooks {
 		$post_id = isset( $input[ $key ] ) ? (int) $input[ $key ] : 0;
 
 		if ( $post_id < 1 || ! get_post( $post_id ) ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_invalid_post',
 				__( 'The provided post does not exist.', 'wp-seopress-pro' )
 			);
 		}
 
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_forbidden',
 				__( 'You are not allowed to edit this post.', 'wp-seopress-pro' )
 			);
@@ -680,10 +1078,40 @@ class AbilitiesApiPro implements ExecuteHooks {
 			return true;
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_ai_forbidden',
 			__( 'Your role is not allowed to use AI generation features.', 'wp-seopress-pro' )
 		);
+	}
+
+	/**
+	 * Whether the caller may save generated text on the given image.
+	 *
+	 * The checks of the generation, as the ability applies its output, plus the
+	 * object itself: the fields map onto post_excerpt and post_content, so on an
+	 * ordinary post they would overwrite the article.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $input The ability input.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public function canUpdateAltText( $input ) {
+		$allowed = $this->canGenerateWithAi( $input, 'attachment_id' );
+
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+
+		if ( ! wp_attachment_is_image( (int) $input['attachment_id'] ) ) {
+			return new WP_Error(
+				'seopress_ability_invalid_attachment',
+				__( 'The provided attachment is not an image.', 'wp-seopress-pro' )
+			);
+		}
+
+		return true;
 	}
 
 	/**
@@ -705,14 +1133,14 @@ class AbilitiesApiPro implements ExecuteHooks {
 		$term    = $term_id > 0 ? get_term( $term_id ) : null;
 
 		if ( ! $term instanceof \WP_Term ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_invalid_term',
 				__( 'The provided term does not exist.', 'wp-seopress-pro' )
 			);
 		}
 
 		if ( ! current_user_can( 'edit_term', $term->term_id ) ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_forbidden',
 				__( 'You are not allowed to edit this term.', 'wp-seopress-pro' )
 			);
@@ -726,14 +1154,14 @@ class AbilitiesApiPro implements ExecuteHooks {
 			: is_taxonomy_viewable( $term->taxonomy );
 
 		if ( ! $supported ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_unsupported_taxonomy',
 				__( 'The SEO metadata of this taxonomy cannot be edited: it is not public, or its SEO metabox is disabled.', 'wp-seopress-pro' )
 			);
 		}
 
 		if ( function_exists( 'seopress_ai_generation_check' ) && ! seopress_ai_generation_check( $term->term_id, 'edit_term', 'ability' ) ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_ai_forbidden',
 				__( 'Your role is not allowed to use AI generation features.', 'wp-seopress-pro' )
 			);
@@ -758,7 +1186,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 			return array( 'title' => $result['title'] );
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_generation_failed',
 			! empty( $result['message'] ) ? $result['message'] : __( 'The title could not be generated.', 'wp-seopress-pro' )
 		);
@@ -780,7 +1208,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 			return array( 'description' => $result['desc'] );
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_generation_failed',
 			! empty( $result['message'] ) ? $result['message'] : __( 'The meta description could not be generated.', 'wp-seopress-pro' )
 		);
@@ -827,7 +1255,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 			return array( 'title' => $result['title'] );
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_generation_failed',
 			! empty( $result['message'] ) ? $result['message'] : __( 'The title could not be generated.', 'wp-seopress-pro' )
 		);
@@ -852,7 +1280,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 			return array( 'description' => $result['desc'] );
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_generation_failed',
 			! empty( $result['message'] ) ? $result['message'] : __( 'The meta description could not be generated.', 'wp-seopress-pro' )
 		);
@@ -898,9 +1326,46 @@ class AbilitiesApiPro implements ExecuteHooks {
 			);
 		}
 
-		return new \WP_Error(
+		return new WP_Error(
 			'seopress_ability_generation_failed',
 			! empty( $result['message'] ) ? $result['message'] : __( 'The alt text could not be generated.', 'wp-seopress-pro' )
+		);
+	}
+
+	/**
+	 * Save the alt text, caption and description of an image.
+	 *
+	 * Goes through the method the bulk review saves with, so the sanitizing and
+	 * the seopress_update_alt, _caption and _description filters apply here too.
+	 * That method also decides what counts as empty, so a value that sanitizes to
+	 * nothing keeps the stored one and is answered like a value left out.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $input The ability input.
+	 *
+	 * @return array|\WP_Error
+	 */
+	public function updateAltText( $input ) {
+		$attachment_id = isset( $input['attachment_id'] ) ? (int) $input['attachment_id'] : 0;
+		$values        = array_intersect_key( $input, array_flip( array( 'alt_text', 'caption', 'description' ) ) );
+
+		$saved = seopress_pro_get_service( 'Completions' )->saveImageMeta( $attachment_id, $values );
+
+		if ( empty( $saved ) ) {
+			return new WP_Error(
+				'seopress_ability_nothing_to_save',
+				__( 'Provide an alt text, a caption or a description to save.', 'wp-seopress-pro' )
+			);
+		}
+
+		$attachment = get_post( $attachment_id );
+
+		return array(
+			'attachment_id' => $attachment_id,
+			'alt_text'      => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
+			'caption'       => $attachment->post_excerpt,
+			'description'   => $attachment->post_content,
 		);
 	}
 
@@ -939,7 +1404,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 		$desc      = isset( $input['description'] ) ? sanitize_textarea_field( $input['description'] ) : '';
 
 		if ( empty( $image_url ) || 0 !== strpos( $image_url, 'http' ) ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_invalid_url',
 				__( 'A valid HTTP/HTTPS image URL is required.', 'wp-seopress-pro' )
 			);
@@ -1043,7 +1508,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 		try {
 			$response = $controller->$method( $request );
 		} catch ( \Throwable $e ) {
-			return new \WP_Error(
+			return new WP_Error(
 				'seopress_ability_execution_failed',
 				__( 'The SEOPress action could not be completed.', 'wp-seopress-pro' )
 			);
@@ -1056,7 +1521,7 @@ class AbilitiesApiPro implements ExecuteHooks {
 		if ( $response instanceof \WP_REST_Response ) {
 			$status = $response->get_status();
 			if ( $status >= 400 ) {
-				return new \WP_Error(
+				return new WP_Error(
 					'seopress_ability_execution_failed',
 					__( 'The SEOPress action returned an error.', 'wp-seopress-pro' ),
 					array( 'status' => $status )

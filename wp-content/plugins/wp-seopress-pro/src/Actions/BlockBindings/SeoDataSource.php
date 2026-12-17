@@ -101,6 +101,11 @@ class SeoDataSource implements ExecuteHooks {
 
 		$value = get_post_meta( $post_id, $meta_map[ $key ], true );
 
+		// The meta also holds `index`, for a post indexed although its post type is noindex.
+		if ( 'noindex' === $key && 'yes' !== $value ) {
+			return null;
+		}
+
 		return ! empty( $value ) ? $value : null;
 	}
 }

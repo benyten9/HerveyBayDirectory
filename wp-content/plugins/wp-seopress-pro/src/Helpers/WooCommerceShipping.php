@@ -4,8 +4,198 @@ defined( 'ABSPATH' ) || exit;
 
 /** Shared shipping semantics for automatic and manually assigned Product schemas. */
 class WooCommerceShipping {
+	/**
+	 * Key carrying a free shipping threshold on a computed offer.
+	 *
+	 * The offers are computed and cached per shipping class, while whether a
+	 * product reaches a threshold depends on its price. The threshold rides
+	 * along with the cached offer and reachable_offers() resolves it for each
+	 * product, then removes the key: it is never published.
+	 *
+	 * @since 10.5.0
+	 */
+	const MIN_AMOUNT_KEY = 'seopress_min_amount';
+
+	/**
+	 * Whether a method can be published as a delivery offer.
+	 *
+	 * @since 10.5.0 A free shipping method that needs a coupon is left out.
+	 *
+	 * @param mixed $method The shipping method.
+	 *
+	 * @return bool
+	 */
 	public static function is_delivery_method( $method ) {
-		return 'local_pickup' !== $method->id && ( ! method_exists( $method, 'is_enabled' ) || $method->is_enabled() );
+		return 'local_pickup' !== $method->id
+			&& ( ! method_exists( $method, 'is_enabled' ) || $method->is_enabled() )
+			&& null !== self::get_min_amount( $method );
+	}
+
+	/**
+	 * The order amount a method needs before WooCommerce offers it.
+	 *
+	 * Only the Free Shipping method has one. It mirrors
+	 * `WC_Shipping_Free_Shipping::is_available()`: with `min_amount` the
+	 * method applies from that amount, with `either` from that amount or with
+	 * a coupon, with `coupon` or `both` never without a coupon. A product page
+	 * has no coupon, so those two are never published, and `either` is
+	 * resolved on the amount alone.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param mixed $method The shipping method.
+	 *
+	 * @return float|null The threshold, 0 when there is none, null when the
+	 *                    method never applies without a coupon.
+	 */
+	public static function get_min_amount( $method ) {
+		if ( ! isset( $method->id ) || 'free_shipping' !== $method->id ) {
+			return 0.0;
+		}
+
+		$instance = isset( $method->instance_settings ) && is_array( $method->instance_settings ) ? $method->instance_settings : array();
+		$requires = isset( $instance['requires'] ) ? (string) $instance['requires'] : '';
+
+		if ( in_array( $requires, array( 'coupon', 'both' ), true ) ) {
+			return null;
+		}
+
+		if ( ! in_array( $requires, array( 'min_amount', 'either' ), true ) ) {
+			return 0.0;
+		}
+
+		$min_amount = isset( $instance['min_amount'] ) && is_numeric( $instance['min_amount'] ) ? (float) $instance['min_amount'] : 0.0;
+
+		return max( 0.0, $min_amount );
+	}
+
+	/**
+	 * Attach the method's free shipping threshold to an offer.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $offer  One OfferShippingDetails.
+	 * @param mixed $method The method it was computed for.
+	 *
+	 * @return array
+	 */
+	public static function with_min_amount( $offer, $method ) {
+		$min_amount = self::get_min_amount( $method );
+
+		if ( null !== $min_amount && $min_amount > 0 ) {
+			$offer[ self::MIN_AMOUNT_KEY ] = $min_amount;
+		}
+
+		return $offer;
+	}
+
+	/**
+	 * The offers a product reaches on its own, ready to publish.
+	 *
+	 * A free shipping method with a minimum order amount was published as
+	 * unconditional free delivery, so a product below the threshold showed
+	 * free delivery next to the paid rate the customer is charged. Google
+	 * reads no threshold on an offer's shipping details, only the rate, so
+	 * the free entry is left out for a product below it. Carts holding
+	 * several products are out of reach of a per product schema.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $offers  The computed offers, thresholds included.
+	 * @param mixed $product The product.
+	 *
+	 * @return array
+	 */
+	public static function reachable_offers( $offers, $product ) {
+		if ( ! is_array( $offers ) ) {
+			return $offers;
+		}
+
+		$amount    = null;
+		$reachable = array();
+
+		foreach ( $offers as $offer ) {
+			if ( is_array( $offer ) && array_key_exists( self::MIN_AMOUNT_KEY, $offer ) ) {
+				if ( null === $amount ) {
+					$amount = self::order_amount( $product );
+				}
+
+				if ( $amount < (float) $offer[ self::MIN_AMOUNT_KEY ] ) {
+					continue;
+				}
+
+				unset( $offer[ self::MIN_AMOUNT_KEY ] );
+			}
+
+			$reachable[] = $offer;
+		}
+
+		return $reachable;
+	}
+
+	/**
+	 * The amount a cart holding only this product is compared to a threshold.
+	 *
+	 * WooCommerce compares the displayed cart subtotal, which carries tax when
+	 * the cart displays prices including tax (`woocommerce_tax_display_cart`),
+	 * whatever the shop displays elsewhere. Discounts come from coupons, and a
+	 * product page has none, so `ignore_discounts` changes nothing here.
+	 *
+	 * The tax is the one of the shop's base address, as for a visitor with no
+	 * address yet, so whoever loads the page first does not decide the result.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param mixed $product The product.
+	 *
+	 * @return float
+	 */
+	public static function order_amount( $product ) {
+		$price = ( null !== $product && method_exists( $product, 'get_price' ) ) ? $product->get_price() : '';
+
+		if ( ! is_numeric( $price ) ) {
+			return 0.0;
+		}
+
+		$price    = (float) $price;
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+
+		if ( $price <= 0 || ! self::product_price_taxed( $product ) ) {
+			return round( $price, $decimals );
+		}
+
+		$entered_with_tax   = function_exists( 'wc_prices_include_tax' ) && wc_prices_include_tax();
+		$displayed_with_tax = 'incl' === get_option( 'woocommerce_tax_display_cart' );
+
+		if ( $entered_with_tax === $displayed_with_tax
+			|| ! class_exists( '\\WC_Tax' )
+			|| ! method_exists( '\\WC_Tax', 'get_base_tax_rates' )
+			|| ! method_exists( '\\WC_Tax', 'calc_tax' ) ) {
+			return round( $price, $decimals );
+		}
+
+		$tax_class = method_exists( $product, 'get_tax_class' ) ? (string) $product->get_tax_class() : '';
+		$taxes     = \WC_Tax::calc_tax( $price, \WC_Tax::get_base_tax_rates( $tax_class ), $entered_with_tax );
+		$tax       = is_array( $taxes ) ? array_sum( $taxes ) : 0;
+
+		return round( $entered_with_tax ? $price - $tax : $price + $tax, $decimals );
+	}
+
+	/**
+	 * Whether WooCommerce taxes the price of this product, as `is_taxable()`.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param mixed $product The product.
+	 *
+	 * @return bool
+	 */
+	protected static function product_price_taxed( $product ) {
+		if ( ! function_exists( 'wc_tax_enabled' ) || ! wc_tax_enabled() ) {
+			return false;
+		}
+
+		return method_exists( $product, 'get_tax_status' ) && 'taxable' === $product->get_tax_status();
 	}
 
 	/**

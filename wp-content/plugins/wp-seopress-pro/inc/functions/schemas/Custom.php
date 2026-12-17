@@ -133,6 +133,18 @@ function seopress_automatic_rich_snippets_custom_option( $schema_datas ) {
 	 */
 	$context = seopress_get_service( 'ContextPage' )->getContext();
 
+	// On the shop page and the posts page the context describes the list: its
+	// post is the first item, and the post variables resolve to nothing or to
+	// that item. The schema describes the page, so resolve them as on the page.
+	if ( ! is_singular() ) {
+		$seopress_schema_target = \SEOPressPro\Helpers\Schemas\SchemaTarget::getPost();
+
+		if ( null !== $seopress_schema_target ) {
+			$context['post']      = $seopress_schema_target;
+			$context['is_single'] = true;
+		}
+	}
+
 	// Fill in only what the engine cannot resolve, so a site extending
 	// `seopress_dyn_variables_fn` keeps working without taking names back from
 	// the engine.

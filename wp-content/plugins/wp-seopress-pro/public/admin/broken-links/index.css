@@ -200,7 +200,10 @@
 	}
 }
 
-/* ── Dirty badge (modified state) ── */
+/* ── Dirty badge (modified state) ──
+ * Free 10.5 styles the same pill in its admin stylesheet, with the same
+ * values, for its settings save bar. Free 10.4 and older have no rule for it,
+ * so this one stays until PRO requires a free version that ships it. */
 
 .seopress-ui-dirty-badge {
 	display: inline-block;
@@ -310,6 +313,51 @@
 	left: 0;
 	width: auto;
 	margin: 16px 20px;
+}
+
+/* ── Page title ── */
+
+/* The title itself is styled by the free plugin's header stylesheet, which
+   these screens load (header.css, .seopress-section-title): same size and
+   weight as the settings screens. What differs is what follows it. The
+   settings screens leave 1.5rem before a card; a tab row carries its own
+   48px of height around its labels, so the same gap reads as twice as much.
+   Two classes, so the rule wins whichever stylesheet the browser read last.
+   The row itself is declared here too, with the values header.css gives it:
+   that file is not loaded with the admin header white-labelled off, and a
+   free plugin without wp-seopress#2435 does not have the row in it. The
+   line about the screen's state (below) needs the row to sit at its end. */
+.seopress-section-header.seopress-dataviews-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 16px;
+}
+
+/* A tab row is 48px tall around a 15px label, so it already carries the
+   whitespace the title would otherwise leave: measured on Redirections, the
+   label sat 31px under the title against 30px for the first line of a
+   settings screen, with another 44px of empty row below it before the card.
+   The title gives its own gap back here, and the row moves up with it. */
+.seopress-section-header.seopress-dataviews-title:has(+ .seopress-ui-tabs) {
+	margin-bottom: 0;
+}
+
+.seopress-section-header.seopress-dataviews-title:has(+ .seopress-ui-tabs) .seopress-section-title {
+	margin-bottom: 0;
+}
+
+/* What the screen has to say about its own state (when it last ran), at the
+   end of the title row rather than on a line of its own under it. #646970 on
+   the admin background: 5.7:1, same grey as the settings screens use for the
+   text beside their Save button. It wraps under the title on a narrow screen,
+   where the row has no room left for it. */
+.seopress-dataviews-title__meta {
+	margin: 0;
+	margin-inline-start: auto;
+	color: #646970;
+	font-size: 13px;
 }
 
 /* ── Page Header (sticky) ── */
@@ -479,10 +527,20 @@ body:not(.admin-bar) .seopress-dataviews-page-header {
 	cursor: pointer !important;
 }
 
+/* ── Unsaved changes question, where the free plugin publishes no modal ── */
+
+.seopress-unsaved-changes-modal__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
 /* ── Layout ── */
 
 .seopress-broken-links-dataview-wrapper {
-	margin: 20px 20px 20px 0;
+	/* No top margin: the shared admin header above sets the gap. */
+	margin: 0 20px 20px 0;
 }
 
 /* ── Scan Progress wrapper ── */
@@ -509,11 +567,4 @@ body:not(.admin-bar) .seopress-dataviews-page-header {
 	background-color: var(--wp-admin-theme-color);
 }
 
-/* ── Last scan info ── */
-
-.seopress-broken-links-last-scan {
-	margin: 0 0 12px;
-	font-size: 13px;
-	color: var(--color, #757575);
-}
 

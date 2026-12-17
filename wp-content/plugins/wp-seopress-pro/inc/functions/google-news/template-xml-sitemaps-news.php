@@ -81,8 +81,15 @@ function seopress_xml_sitemap_news() {
 
 	$home_url = apply_filters( 'seopress_sitemaps_home_url', $home_url );
 
-	$seopress_sitemaps        = '<?xml version="1.0" encoding="UTF-8"?>';
-	$seopress_sitemaps       .= '<?xml-stylesheet type="text/xsl" href="' . $home_url . 'sitemaps_xsl.xsl"?>';
+	$seopress_sitemaps = '<?xml version="1.0" encoding="UTF-8"?>';
+
+	// SEOPress 10.5 declares a CSS stylesheet: browsers are removing XSLT.
+	if ( function_exists( 'seopress_sitemaps_stylesheet_pi' ) ) {
+		$seopress_sitemaps .= seopress_sitemaps_stylesheet_pi( 'news' );
+	} else {
+		$seopress_sitemaps .= '<?xml-stylesheet type="text/xsl" href="' . $home_url . 'sitemaps_xsl.xsl"?>';
+	}
+
 	$seopress_sitemaps       .= "\n";
 	$seopress_sitemaps_urlset = apply_filters( 'seopress_sitemaps_urlset', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9 http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd http://www.google.com/schemas/sitemap-news/0.9 http://www.google.com/schemas/sitemap-news/0.9/sitemap-news.xsd" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' );
 	$seopress_sitemaps       .= $seopress_sitemaps_urlset;
@@ -128,29 +135,42 @@ function seopress_xml_sitemap_news() {
 
 	$args = apply_filters( 'seopress_sitemaps_single_gnews_query', $args );
 
-	$postslist = get_posts( $args );
+	// The posts of a noindex post type are left out, unless set to index.
+	$postslist = \SEOPressPro\Helpers\NoIndexPostTypes::get_posts( $args );
 	foreach ( $postslist as $post ) {
 		setup_postdata( $post );
+
+		// WPML language of the post, empty without WPML or with a free plugin
+		// older than 10.3 that does not provide the helper.
+		$wpml_language = function_exists( 'seopress_wpml_get_element_language' )
+			? seopress_wpml_get_element_language( $post->ID, $post->post_type )
+			: '';
 
 		// WPML: skip entries the site no longer serves, whether their language
 		// was hidden or removed without its content being deleted. The query
 		// above spans every language on purpose, so nothing else filters them.
 		if ( function_exists( 'seopress_wpml_is_language_excluded' )
-			&& seopress_wpml_is_language_excluded( seopress_wpml_get_element_language( $post->ID, $post->post_type ) ) ) {
+			&& seopress_wpml_is_language_excluded( $wpml_language ) ) {
 			continue;
 		}
 
 		if ( 'yes' != get_post_meta( $post->ID, '_seopress_news_disabled', true ) ) {
-			// Extract language. Use each post's own language when Polylang is
-			// active, otherwise fall back to the site locale.
+			// Extract language. Use each post's own language when Polylang or
+			// WPML is active, otherwise fall back to the site locale. The
+			// locale of the request is not the post's: under WPML every
+			// language's news.xml lists every post.
 			$news_locale = get_locale();
 			if ( function_exists( 'pll_get_post_language' ) ) {
 				$post_locale = pll_get_post_language( $post->ID, 'locale' );
 				if ( ! empty( $post_locale ) ) {
 					$news_locale = $post_locale;
 				}
+			} elseif ( '' !== $wpml_language ) {
+				$news_locale = $wpml_language;
 			}
-			$lang = explode( '_', $news_locale );
+			// Google News wants an ISO 639 code: keep what precedes the region,
+			// whether it comes as a locale (pt_BR) or a WPML code (pt-br).
+			$lang = preg_split( '/[_-]/', $news_locale );
 			$lang = $lang[0];
 
 			// Extract modified date.

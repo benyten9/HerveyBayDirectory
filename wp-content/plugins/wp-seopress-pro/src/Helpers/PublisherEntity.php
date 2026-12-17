@@ -56,4 +56,35 @@ class PublisherEntity {
 
 		return empty( $reference['@id'] ) ? '' : (string) $reference['@id'];
 	}
+
+	/**
+	 * Schema.org type of the automatic publisher.
+	 *
+	 * The Knowledge Graph type when it is one of the Organization types the
+	 * setting offers (NewsMediaOrganization, Corporation...), so the publisher
+	 * and the node it shares its `@id` with declare the same type. Otherwise
+	 * Organization, as before: with no Knowledge Graph type, or a Person, the
+	 * publisher is still the organization named in the Knowledge Graph fields.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string
+	 */
+	public static function get_type() {
+		$type = (string) seopress_get_service( 'SocialOption' )->getSocialKnowledgeType();
+
+		$organization_types = array(
+			'Organization',
+			'Corporation',
+			'LocalBusiness',
+			'OnlineBusiness',
+			'OnlineStore',
+			'EducationalOrganization',
+			'GovernmentOrganization',
+			'NGO',
+			'NewsMediaOrganization',
+		);
+
+		return in_array( $type, $organization_types, true ) ? $type : 'Organization';
+	}
 }

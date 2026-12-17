@@ -9,9 +9,17 @@
 defined( 'ABSPATH' ) || exit( 'Please don&rsquo;t call the plugin directly. Thanks :)' );
 
 if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) { // Is Rich Snippets enabled.
-	if ( is_single() || is_singular() ) {
+	// The requested post, or the shop page / posts page WordPress renders as a
+	// list. Other archives have no post for the rules to match.
+	$seopress_schema_target = \SEOPressPro\Helpers\Schemas\SchemaTarget::getPost();
+
+	if ( null !== $seopress_schema_target ) {
 		// If Disable all automatic schemas doesn't exist, then continue.
-		if ( ! get_post_meta( seopress_pro_get_the_id(), '_seopress_pro_rich_snippets_disable_all', true ) ) {
+		if ( ! get_post_meta( $seopress_schema_target->ID, '_seopress_pro_rich_snippets_disable_all', true ) ) {
+			// On the shop page and the posts page the globals hold the first
+			// item of the list; the generators below read them.
+			$seopress_schema_globals = \SEOPressPro\Helpers\Schemas\SchemaTarget::enter( $seopress_schema_target );
+
 			/**
 			 * Automatic rich snippets manual option.
 			 *
@@ -142,6 +150,8 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 			require_once __DIR__ . '/schemas/Product.php';
 			require_once __DIR__ . '/schemas/SoftwareApp.php';
 			require_once __DIR__ . '/schemas/Book.php';
+			require_once __DIR__ . '/schemas/Carousel.php';
+			require_once __DIR__ . '/schemas/Movie.php';
 			require_once __DIR__ . '/schemas/Service.php';
 			require_once __DIR__ . '/schemas/Review.php';
 			require_once __DIR__ . '/schemas/Custom.php';
@@ -150,12 +160,19 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 			// wp_head, after page builders have rendered their query loops, and a
 			// builder that does not restore the global leaves us with the last
 			// post of the loop. See seopress_pro_get_the_post().
-			$post = seopress_pro_get_the_post();
+			$post = $seopress_schema_target;
 			global $product;
 
 			// Excerpt length.
 			$seopress_excerpt_length = 50;
 			$seopress_excerpt_length = apply_filters( 'seopress_excerpt_length', $seopress_excerpt_length );
+
+			// Post content, without the blocks hidden on the front end
+			// (WordPress 6.9 "Hide block"). The helper ships with SEOPress 10.5.
+			$seopress_post_content = is_object( $post ) && isset( $post->ID ) ? (string) get_post_field( 'post_content', $post->ID ) : '';
+			if ( '' !== $seopress_post_content && class_exists( '\SEOPress\Helpers\BlockVisibility' ) ) {
+				$seopress_post_content = \SEOPress\Helpers\BlockVisibility::removeHiddenBlocks( $seopress_post_content, $post );
+			}
 
 			// Excerpt.
 			$seopress_excerpt = '';
@@ -167,8 +184,8 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 			if ( '' != $seopress_excerpt ) {
 				$seopress_get_the_excerpt = wp_trim_words( esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( $seopress_excerpt ), true ) ) ) ), $seopress_excerpt_length );
 			} elseif ( '' != $post ) {
-				if ( '' != get_post_field( 'post_content', $post->ID ) ) {
-					$seopress_get_the_excerpt = wp_trim_words( esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( get_post_field( 'post_content', $post->ID ), true ) ) ) ) ), $seopress_excerpt_length );
+				if ( '' !== $seopress_post_content ) {
+					$seopress_get_the_excerpt = wp_trim_words( esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( $seopress_post_content, true ) ) ) ) ), $seopress_excerpt_length );
 				} else {
 					$seopress_get_the_excerpt = null;
 				}
@@ -177,8 +194,8 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 			}
 
 			if ( '' != $post ) {
-				if ( '' != get_post_field( 'post_content', $post->ID ) ) {
-					$seopress_get_the_content = wp_trim_words( esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( get_post_field( 'post_content', $post->ID ), true ) ) ) ) ), $seopress_excerpt_length );
+				if ( '' !== $seopress_post_content ) {
+					$seopress_get_the_content = wp_trim_words( esc_attr( stripslashes_deep( wp_filter_nohtml_kses( wp_strip_all_tags( strip_shortcodes( $seopress_post_content, true ) ) ) ) ), $seopress_excerpt_length );
 				} else {
 					$seopress_get_the_content = null;
 				}
@@ -223,17 +240,12 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 				$get_regular_price = $product->get_regular_price();
 			}
 
-			// Sale price.
-			$get_sale_price = '';
-			if ( isset( $product ) && is_object( $product ) && method_exists( $product, 'get_sale_price' ) ) {
-				$get_sale_price = $product->get_sale_price();
-			}
+			// Sale price, only while the sale runs. Left empty otherwise, so the
+			// Product schema falls back to the price WooCommerce charges.
+			$get_sale_price = \SEOPressPro\Helpers\WooCommercePrice::active_sale_price( isset( $product ) ? $product : null );
 
-			// Sale price with tax (regular price as fallback if not available).
-			$get_sale_price_with_tax = '';
-			if ( isset( $product ) && is_object( $product ) && method_exists( $product, 'get_price' ) && function_exists( 'wc_get_price_including_tax' ) ) {
-				$get_sale_price_with_tax = wc_get_price_including_tax( $product, array( 'price' => $get_sale_price ) );
-			}
+			// Price charged today, tax included.
+			$get_sale_price_with_tax = \SEOPressPro\Helpers\WooCommercePrice::price_including_tax( isset( $product ) ? $product : null );
 
 			// SKU.
 			$get_sku = '';
@@ -356,16 +368,20 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 			$current_post     = $post;
 			$sp_schemas_ids   = array();
 
-			if ( $sp_schemas_query->have_posts() ) {
-				while ( $sp_schemas_query->have_posts() ) {
-					$sp_schemas_query->the_post();
-					if ( get_post_meta( get_the_ID(), '_seopress_pro_rich_snippets_rules', true ) &&
-						seopress_is_content_valid_for_schemas( $current_post->ID ) ) {
-						$sp_schemas_ids[] = get_the_ID();
-					}
+			// Without the_post(): its wp_reset_postdata() would put the first
+			// item of the list back into the globals enter() just set.
+			foreach ( $sp_schemas_query->posts as $sp_schema ) {
+				if ( get_post_meta( $sp_schema->ID, '_seopress_pro_rich_snippets_rules', true ) &&
+					seopress_is_content_valid_for_schemas( $current_post->ID, $sp_schema->ID, null !== $seopress_schema_globals ) ) {
+					$sp_schemas_ids[] = $sp_schema->ID;
 				}
 			}
-			wp_reset_postdata();
+
+			// On a singular request, keep leaving the requested post in the
+			// globals, as the loop above used to.
+			if ( null === $seopress_schema_globals ) {
+				wp_reset_postdata();
+			}
 
 			// YouTube video data is only resolved when a schema printed on this post
 			// uses it: the auto-filled Video schema, or a field mapped to a
@@ -697,6 +713,18 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 						seopress_automatic_rich_snippets_book_option( $schema_datas );
 					}
 
+					// Carousel.
+					if ( 'carousel' === $seopress_pro_rich_snippets_type ) {
+						$schema_datas = seopress_automatic_rich_snippets_manual_option( $id, 'carousel', \SEOPressPro\Helpers\Schemas\Carousel::meta_keys(), $seopress_pro_schemas, $sp_schemas_dyn_variables, $sp_schemas_dyn_variables_replace );
+						seopress_automatic_rich_snippets_carousel_option( $schema_datas );
+					}
+
+					// Movie.
+					if ( 'movie' === $seopress_pro_rich_snippets_type ) {
+						$schema_datas = seopress_automatic_rich_snippets_manual_option( $id, 'movie', \SEOPressPro\Helpers\Schemas\Movie::meta_keys(), $seopress_pro_schemas, $sp_schemas_dyn_variables, $sp_schemas_dyn_variables_replace );
+						seopress_automatic_rich_snippets_movie_option( $schema_datas );
+					}
+
 					// Software Application.
 					if ( 'softwareapp' == $seopress_pro_rich_snippets_type ) {
 						// Schema type.
@@ -802,7 +830,22 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
 					}
 				}
 			}
+
+			\SEOPressPro\Helpers\Schemas\SchemaTarget::leave( $seopress_schema_globals );
 		}
+	}
+
+	// Archives: the schemas whose rules ask for the archive view. Only the
+	// Course list (the courses listed) and the Collection page (a term
+	// archive and its items) have something to describe there.
+	$seopress_schema_archive = \SEOPressPro\Helpers\Schemas\SchemaView::currentArchive();
+
+	if ( null !== $seopress_schema_archive ) {
+		require_once __DIR__ . '/schemas/CourseList.php';
+		$seopress_schema_course_list = seopress_automatic_rich_snippets_course_list_option( $seopress_schema_archive );
+
+		require_once __DIR__ . '/schemas/CollectionPage.php';
+		seopress_automatic_rich_snippets_collection_page_option( $seopress_schema_archive, $seopress_schema_course_list );
 	}
 }
 
@@ -813,11 +856,16 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getRichSnippetEnable() ) {
  *
  * @author Julio Potier
  *
- * @param int $post_id The post ID.
+ * @since 10.5.0 Takes the schema ID, the current post of the loop by default,
+ *               and can require the matching rule group to name the post.
+ *
+ * @param int  $post_id    The post ID.
+ * @param int  $schema_id  The schema whose rules are checked.
+ * @param bool $named_only Only count the rule groups with "Post ID equals" this post.
  *
  * @return bool
  **/
-function seopress_is_content_valid_for_schemas( $post_id ) {
+function seopress_is_content_valid_for_schemas( $post_id, $schema_id = 0, $named_only = false ) {
 	$_post  = get_post( $post_id );
 	$_cpt   = get_post_type( $_post );
 	$_taxos = get_post_taxonomies( $_post );
@@ -828,7 +876,7 @@ function seopress_is_content_valid_for_schemas( $post_id ) {
 		$_terms = array_flip( wp_list_pluck( wp_get_post_terms( $post_id, array_keys( $service_wp_data->getTaxonomies() ) ), 'term_id' ) );
 	}
 
-	$rules = get_post_meta( get_the_ID(), '_seopress_pro_rich_snippets_rules', true );
+	$rules = get_post_meta( $schema_id ? (int) $schema_id : get_the_ID(), '_seopress_pro_rich_snippets_rules', true );
 	if ( ! is_array( $rules ) ) {
 		$rules = seopress_get_default_schemas_rules( $rules );
 	}
@@ -836,6 +884,10 @@ function seopress_is_content_valid_for_schemas( $post_id ) {
 	$filters    = seopress_get_schemas_filters();
 	$html       = '';
 	foreach ( $rules as $or => $values ) {
+		if ( $named_only && ! \SEOPressPro\Helpers\Schemas\SchemaTarget::rulesNamePost( $values, $post_id ) ) {
+			continue;
+		}
+
 		$flag = 0;
 		foreach ( $values as $and => $value ) {
 			$filter = $filters[ $value['filter'] ];
@@ -854,6 +906,12 @@ function seopress_is_content_valid_for_schemas( $post_id ) {
 				'postId' === $value['filter'] &&
 				( ( (int) $value['postId'] === (int) $post_id && 'equal' === $value['cond'] ) || ( (int) $value['postId'] !== (int) $post_id && 'not_equal' === $value['cond'] ) )
 			) {
+				++$flag;
+			}
+			if ( \SEOPressPro\Helpers\Schemas\SchemaView::FILTER === $value['filter'] && \SEOPressPro\Helpers\Schemas\SchemaView::matchesSingle( $value ) ) {
+				++$flag;
+			}
+			if ( \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::FILTER === $value['filter'] && \SEOPressPro\Helpers\Schemas\SchemaTaxonomyRule::matchesPost( $value, $post_id ) ) {
 				++$flag;
 			}
 

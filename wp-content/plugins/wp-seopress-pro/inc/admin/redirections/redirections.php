@@ -97,6 +97,8 @@ add_filter( 'pre_get_posts', 'seopress_404_sort_columns_by' );
 add_action( 'quick_edit_custom_box', 'seopress_bulk_quick_edit_301_custom_box', 10, 2 );
 add_action( 'save_post', 'seopress_bulk_quick_edit_301_save_post', 10, 2 );
 add_filter( 'wp_insert_post_data', 'seopress_filter_post_title', '99', 2 );
+// After seopress_filter_post_title(), which leaves a pattern as kses made it.
+add_filter( 'wp_insert_post_data', 'seopress_keep_regex_origin', 100, 3 );
 
 /**
  * Register SEOPress Redirections Custom Post Type
@@ -294,25 +296,34 @@ function seopress_404_btn_cpt() {
 </script>
 		<?php
 	} else {
+		// A role allowed to manage the redirections may not open these pages.
+		$screens = \SEOPressPro\Actions\Admin\RedirectionsAccess::screens();
+		$tools   = admin_url( 'admin.php?page=seopress-import-export#tab=tab_seopress_tool_redirects' );
+		$links   = array();
+
+		if ( $screens['tools'] ) {
+			$links['seopress-import-redirects'] = array( $tools, __( 'Import / Export redirects', 'wp-seopress-pro' ) );
+		}
+		if ( $screens['settings'] ) {
+			$links['seopress-redirections-settings'] = array( admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_404' ), __( 'Settings', 'wp-seopress-pro' ) );
+		}
+		if ( $screens['tools'] ) {
+			$links['seopress-clean-404']       = array( $tools, __( 'Clean your 404', 'wp-seopress-pro' ) );
+			$links['seopress-clean-redirects'] = array( $tools, __( 'Clean all entries', 'wp-seopress-pro' ) );
+		}
+
+		if ( empty( $links ) ) {
+			return;
+		}
+
+		$html = '';
+		foreach ( $links as $id => $link ) {
+			$html .= sprintf( '<a href="%s" id="%s" class="page-title-action">%s</a>', esc_url( $link[0] ), esc_attr( $id ), esc_html( $link[1] ) );
+		}
 		?>
 <script>
 jQuery(function() {
-
-jQuery("body.post-type-seopress_404 .wrap h1 ~ a").after(
-	'<a href="<?php echo esc_url( admin_url( 'admin.php?page=seopress-import-export#tab=tab_seopress_tool_redirects' ) ); ?>" id="seopress-import-redirects" class="page-title-action"><?php esc_html_e( 'Import / Export redirects', 'wp-seopress-pro' ); ?></a>'
-);
-
-jQuery("body.post-type-seopress_404 .wrap h1 ~ #seopress-import-redirects").after(
-	'<a href="<?php echo esc_url( admin_url( 'admin.php?page=seopress-pro-page#tab=tab_seopress_404' ) ); ?>" id="seopress-redirections-settings" class="page-title-action"><?php esc_html_e( 'Settings', 'wp-seopress-pro' ); ?></a>'
-);
-
-jQuery("body.post-type-seopress_404 .wrap h1 ~ #seopress-redirections-settings").after(
-	'<a href="<?php echo esc_url( admin_url( 'admin.php?page=seopress-import-export#tab=tab_seopress_tool_redirects' ) ); ?>" id="seopress-clean-404" class="page-title-action"><?php esc_html_e( 'Clean your 404', 'wp-seopress-pro' ); ?></a>'
-);
-
-jQuery("body.post-type-seopress_404 .wrap h1 ~ #seopress-clean-404").after(
-	'<a href="<?php echo esc_url( admin_url( 'admin.php?page=seopress-import-export#tab=tab_seopress_tool_redirects' ) ); ?>" id="seopress-clean-redirects" class="page-title-action"><?php esc_html_e( 'Clean all entries', 'wp-seopress-pro' ); ?></a>'
-);
+	jQuery("body.post-type-seopress_404 .wrap h1 ~ a").first().after(<?php echo wp_json_encode( $html ); ?>);
 });
 </script>
 		<?php
@@ -337,8 +348,10 @@ function seopress_404_render_blank_state() {
 
 <a class="seopress-BlankState-cta btn btnPrimary"
 	href="<?php echo esc_url( admin_url( 'post-new.php?post_type=seopress_404' ) ); ?>"><?php esc_html_e( 'Create a redirect', 'wp-seopress-pro' ); ?></a>
+	<?php if ( \SEOPressPro\Actions\Admin\RedirectionsAccess::screens()['tools'] ) { ?>
 <a class="seopress-BlankState-cta btn btnTertiary"
 	href="<?php echo esc_url( admin_url( 'admin.php?page=seopress-import-export#tab=tab_seopress_tool_redirects' ) ); ?>"><?php esc_html_e( 'Start Import', 'wp-seopress-pro' ); ?></a>
+	<?php } ?>
 
 </div>
 
@@ -568,7 +581,7 @@ function seopress_404_filters_action( $query ) {
 	}
 
 	// Only run when we're specifically on the seopress_404 post type.
-	$current_page = isset( $_GET['post_type'] ) ? $_GET['post_type'] : '';
+	$current_page = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : '';
 	if ( 'seopress_404' !== $current_page ) {
 		return;
 	}
@@ -626,8 +639,8 @@ function seopress_404_filters_action( $query ) {
 	if ( ( isset( $_GET['bulk_cat_id'] ) && //phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		absint( $_GET['bulk_cat_id'] ) > 0 && isset( $_GET['redirection-type'] ) && //phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		'' != $_GET['redirection-type'] && isset( $_GET['redirection-enabled'] ) && '' != $_GET['redirection-enabled'] ) ) { //phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$redirection_type    = $_GET['redirection-type'];
-		$redirection_enabled = $_GET['redirection-enabled'];
+		$redirection_type    = sanitize_text_field( wp_unslash( $_GET['redirection-type'] ) );
+		$redirection_enabled = sanitize_text_field( wp_unslash( $_GET['redirection-enabled'] ) );
 
 		$query->query_vars['meta_relation'] = 'AND';
 		if ( 'no' == $_GET['redirection-enabled'] ) {
@@ -651,7 +664,7 @@ function seopress_404_filters_action( $query ) {
 	}
 
 	if ( isset( $_GET['redirection-type'] ) && '' != $_GET['redirection-type'] ) {
-		$redirection_type = $_GET['redirection-type'];
+		$redirection_type = sanitize_text_field( wp_unslash( $_GET['redirection-type'] ) );
 
 		$query->query_vars['meta_query'] = array(
 			'relation' => 'AND',
@@ -673,7 +686,7 @@ function seopress_404_filters_action( $query ) {
 		}
 	}
 	if ( isset( $_GET['redirection-enabled'] ) && '' != $_GET['redirection-enabled'] ) {
-		$redirection_enabled             = $_GET['redirection-enabled'];
+		$redirection_enabled             = sanitize_text_field( wp_unslash( $_GET['redirection-enabled'] ) );
 		$query->query_vars['meta_key']   = '_seopress_redirections_enabled';
 		$query->query_vars['meta_value'] = $redirection_enabled;
 		if ( 'no' == $redirection_enabled ) {
@@ -724,7 +737,7 @@ function seopress_bulk_action_enable_handler( $redirect_to, $doaction, $post_ids
  */
 function seopress_bulk_action_enable_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_enable_posts'] ) ) {
-		$enable_count = $_REQUEST['bulk_enable_posts'];
+		$enable_count = absint( wp_unslash( $_REQUEST['bulk_enable_posts'] ) );
 		/* translators: %s number of redirections enabled */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s redirection enabled.', '%s redirections enabled.', $enable_count, 'wp-seopress-pro' ) . '</p></div>', intval( $enable_count ) ) );
 	}
@@ -770,7 +783,7 @@ function seopress_bulk_action_disable_handler( $redirect_to, $doaction, $post_id
  */
 function seopress_bulk_action_disable_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_disable_posts'] ) ) {
-		$disable_count = $_REQUEST['bulk_disable_posts'];
+		$disable_count = absint( wp_unslash( $_REQUEST['bulk_disable_posts'] ) );
 		/* translators: %s number of redirections disabled */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s redirection disabled.', '%s redirections disabled.', $disable_count, 'wp-seopress-pro' ) . '</p></div>', intval( $disable_count ) ) );
 	}
@@ -816,7 +829,7 @@ function seopress_bulk_action_enable_regex_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_enable_regex_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_enable_regex_posts'] ) ) {
-		$enable_regex_count = $_REQUEST['bulk_enable_regex_posts'];
+		$enable_regex_count = absint( wp_unslash( $_REQUEST['bulk_enable_regex_posts'] ) );
 		/* translators: %s number of redirections with regex enabled */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s redirection with regex enabled.', '%s redirections with regex enabled.', $enable_regex_count, 'wp-seopress-pro' ) . '</p></div>', intval( $enable_regex_count ) ) );
 	}
@@ -862,7 +875,7 @@ function seopress_bulk_action_disable_regex_handler( $redirect_to, $doaction, $p
  */
 function seopress_bulk_action_disable_regex_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_disable_regex_posts'] ) ) {
-		$disable_count = $_REQUEST['bulk_disable_regex_posts'];
+		$disable_count = absint( wp_unslash( $_REQUEST['bulk_disable_regex_posts'] ) );
 		/* translators: %s number of redirections with regex disabled */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s redirection with regex disabled.', '%s redirections with regex disabled.', $disable_count, 'wp-seopress-pro' ) . '</p></div>', intval( $disable_count ) ) );
 	}
@@ -908,7 +921,7 @@ function seopress_bulk_action_redirect_301_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_redirect_301_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_301_redirects_posts'] ) ) {
-		$count_301 = $_REQUEST['bulk_301_redirects_posts'];
+		$count_301 = absint( wp_unslash( $_REQUEST['bulk_301_redirects_posts'] ) );
 		/* translators: %s number of redirections marked as 301 */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s marked as 301 redirect.', '%s marked as 301 redirect.', $count_301, 'wp-seopress-pro' ) . '</p></div>', intval( $count_301 ) ) );
 	}
@@ -954,7 +967,7 @@ function seopress_bulk_action_redirect_302_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_redirect_302_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_302_redirects_posts'] ) ) {
-		$count_302 = $_REQUEST['bulk_302_redirects_posts'];
+		$count_302 = absint( wp_unslash( $_REQUEST['bulk_302_redirects_posts'] ) );
 		/* translators: %s number of redirections marked as 302 */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s marked as 302 redirect.', '%s marked as 302 redirect.', $count_302, 'wp-seopress-pro' ) . '</p></div>', intval( $count_302 ) ) );
 	}
@@ -1000,7 +1013,7 @@ function seopress_bulk_action_redirect_307_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_redirect_307_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_307_redirects_posts'] ) ) {
-		$count_307 = $_REQUEST['bulk_307_redirects_posts'];
+		$count_307 = absint( wp_unslash( $_REQUEST['bulk_307_redirects_posts'] ) );
 		/* translators: %s number of redirections marked as 307 */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s marked as 307 redirect.', '%s marked as 307 redirect.', $count_307, 'wp-seopress-pro' ) . '</p></div>', intval( $count_307 ) ) );
 	}
@@ -1046,7 +1059,7 @@ function seopress_bulk_action_redirect_410_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_redirect_410_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_410_redirects_posts'] ) ) {
-		$count_410 = $_REQUEST['bulk_410_redirects_posts'];
+		$count_410 = absint( wp_unslash( $_REQUEST['bulk_410_redirects_posts'] ) );
 		/* translators: %s number of redirections marked as 410 */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s marked as 410 redirect.', '%s marked as 410 redirect.', $count_410, 'wp-seopress-pro' ) . '</p></div>', intval( $count_410 ) ) );
 	}
@@ -1092,7 +1105,7 @@ function seopress_bulk_action_redirect_451_handler( $redirect_to, $doaction, $po
  */
 function seopress_bulk_action_redirect_451_admin_notice() {
 	if ( ! empty( $_REQUEST['bulk_451_redirects_posts'] ) ) {
-		$count_451 = $_REQUEST['bulk_451_redirects_posts'];
+		$count_451 = absint( wp_unslash( $_REQUEST['bulk_451_redirects_posts'] ) );
 		/* translators: %s number of redirections marked as 451 */
 		echo wp_kses_post( sprintf( '<div id="message" class="updated fade"><p>' . _n( '%s marked as 451 redirect.', '%s marked as 451 redirect.', $count_451, 'wp-seopress-pro' ) . '</p></div>', intval( $count_451 ) ) );
 	}
@@ -1136,7 +1149,7 @@ function seopress_404_optimized_bulk_delete() {
 		return; // Let WordPress handle small batches normally.
 	}
 
-	if ( ! current_user_can( seopress_capability( 'manage_options', 'redirections' ) ) ) {
+	if ( ! current_user_can( seopress_capability( 'delete_others_redirections', 'redirections' ) ) ) {
 		wp_die( esc_html__( 'You are not allowed to do this.', 'wp-seopress-pro' ) );
 	}
 
@@ -1153,13 +1166,14 @@ function seopress_404_optimized_bulk_delete() {
 		$placeholders = implode( ',', array_fill( 0, count( $batch ), '%d' ) );
 
 		// Verify all posts are seopress_404 type before deleting.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds one %d per ID, built with array_fill.
 		$valid_ids = $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE ID IN ($placeholders) AND post_type = 'seopress_404'",
 				$batch
 			)
 		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
 		if ( empty( $valid_ids ) ) {
 			continue;
@@ -1167,13 +1181,14 @@ function seopress_404_optimized_bulk_delete() {
 
 		$valid_placeholders = implode( ',', array_fill( 0, count( $valid_ids ), '%d' ) );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $valid_placeholders holds one %d per ID, built with array_fill.
 		$wpdb->query(
 			$wpdb->prepare(
 				"DELETE FROM {$wpdb->postmeta} WHERE post_id IN ($valid_placeholders)",
 				$valid_ids
 			)
 		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
 		// Collect affected term_taxonomy_ids before removing relationships so counts can be updated after.
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
@@ -1380,7 +1395,7 @@ add_action( 'admin_enqueue_scripts', 'seopress_redirections_enqueue_validation' 
 function seopress_check_redirection() {
 	check_ajax_referer( 'seopress_check_redirection_nonce' );
 
-	if ( ! current_user_can( seopress_capability( 'manage_options', 'redirections' ) ) ) {
+	if ( ! current_user_can( seopress_capability( 'edit_redirections', 'redirections' ) ) ) {
 		wp_send_json_error( 'not_authorized' );
 	}
 
@@ -1931,7 +1946,7 @@ function seopress_bulk_quick_edit_301_save_post( $post_id ) {
 
 	$_REQUEST += array( 'seopress_301_edit_nonce' => '' );
 
-	if ( ! wp_verify_nonce( $_REQUEST['seopress_301_edit_nonce'], plugin_basename( __FILE__ ) ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_REQUEST['seopress_301_edit_nonce'] ) ), plugin_basename( __FILE__ ) ) ) {
 		return;
 	}
 	if ( isset( $_REQUEST['seopress_redirections_value'] ) ) {
@@ -1978,9 +1993,12 @@ function seopress_redirection_origin_is_regex( $postarr ) {
 
 	if ( isset( $_REQUEST['seopress_301_edit_nonce'] ) ) {
 		$nonce = sanitize_text_field( wp_unslash( $_REQUEST['seopress_301_edit_nonce'] ) );
-		if ( wp_verify_nonce( $nonce, plugin_basename( __FILE__ ) ) ) {
-			return isset( $_REQUEST['seopress_redirections_enabled_regex'] );
+
+		if ( ! wp_verify_nonce( $nonce, plugin_basename( __FILE__ ) ) ) {
+			return 'yes' === get_post_meta( $postarr['ID'], '_seopress_redirections_enabled_regex', true );
 		}
+
+		return isset( $_REQUEST['seopress_redirections_enabled_regex'] );
 	}
 
 	return 'yes' === get_post_meta( $postarr['ID'], '_seopress_redirections_enabled_regex', true );
@@ -2023,6 +2041,47 @@ function seopress_filter_post_title( $data, $postarr ) {
 				}
 			}
 		}
+	}
+
+	return $data;
+}
+
+/**
+ * Keep the pattern of a regex redirection when kses filters its title.
+ *
+ * For a user without `unfiltered_html` (the administrators of a multisite
+ * network, or everyone with DISALLOW_UNFILTERED_HTML), core runs kses on the
+ * title of every post they save, and it removes `(?<year>` as it would a tag.
+ * Any update writes the title again, so restoring a redirection from the trash
+ * also broke its pattern. The pattern goes through
+ * seopress_pro_sanitize_regex_origin() instead, as the REST API and the
+ * importer do, so no HTML is stored.
+ *
+ * Only for a pattern holding a `<`. Any other title is left to kses here.
+ *
+ * @since 10.5.0
+ *
+ * @param array $data                Slashed, sanitized post data.
+ * @param array $postarr             Slashed, sanitized post array.
+ * @param array $unsanitized_postarr Slashed post array as given to wp_insert_post().
+ * @return array Data.
+ */
+function seopress_keep_regex_origin( $data, $postarr, $unsanitized_postarr = array() ) {
+	if ( ! isset( $data['post_type'], $unsanitized_postarr['post_title'] ) || 'seopress_404' !== $data['post_type'] ) {
+		return $data;
+	}
+
+	if ( false === strpos( $unsanitized_postarr['post_title'], '<' ) || false === has_filter( 'title_save_pre', 'wp_filter_kses' ) ) {
+		return $data;
+	}
+
+	// A new post has no meta to tell whether it is a regex.
+	if ( empty( $postarr['ID'] ) && ! isset( $postarr['seopress_enabled_regex'] ) ) {
+		return $data;
+	}
+
+	if ( seopress_redirection_origin_is_regex( $postarr ) ) {
+		$data['post_title'] = wp_slash( trim( seopress_pro_sanitize_regex_origin( wp_unslash( $unsanitized_postarr['post_title'] ) ) ) );
 	}
 
 	return $data;

@@ -56,12 +56,7 @@ class Directorist_Single_Listing {
     }
 
     public function get_directory_type_id() {
-        $directory_type = directorist_get_object_terms( $this->id, ATBDP_TYPE, 'term_id' );
-        if ( empty( $directory_type ) ) {
-            return 0;
-        }
-
-        return $directory_type[0];
+        return directorist_resolve_listing_directory( $this->id );
     }
 
     public function prepare_data() {

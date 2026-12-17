@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SEOPress\Core\Hooks\ExecuteHooksFrontend;
+use SEOPressPro\Helpers\AuthorAvatar;
 use SEOPressPro\Helpers\Schemas\PersonId;
 use SEOPressPro\Helpers\SocialProfiles;
 
@@ -72,7 +73,7 @@ class PrintProfilePage implements ExecuteHooksFrontend {
 	protected function buildSchema( \WP_User $author ) {
 		$author_url  = esc_url( get_author_posts_url( $author->ID ) );
 		$post_count  = count_user_posts( $author->ID, 'post', true );
-		$avatar_url  = esc_url( get_avatar_url( $author->ID, array( 'size' => 512 ) ) );
+		$avatar_url  = esc_url( AuthorAvatar::getUrl( $author->ID ) );
 		$description = esc_html( get_the_author_meta( 'description', $author->ID ) );
 
 		// Get date created (user registration date).
@@ -95,7 +96,9 @@ class PrintProfilePage implements ExecuteHooksFrontend {
 		// Build profile data for the filter.
 		$profile_data = array(
 			'name'          => esc_html( $author->display_name ),
-			'alternateName' => esc_html( $author->user_login ),
+			// Empty unless a callback sets it: the login is a credential, and can
+			// be an email address.
+			'alternateName' => '',
 			'identifier'    => (string) $author->ID,
 			'description'   => $description,
 			'image'         => $avatar_url,
@@ -118,16 +121,19 @@ class PrintProfilePage implements ExecuteHooksFrontend {
 
 		// Rebuild schema from filtered data.
 		$main_entity = array(
-			'@type'         => 'Person',
+			'@type'      => 'Person',
 			// Rebuilt from the filtered URL, so an integrator emptying it
 			// through seopress_pro_schema_profilepage_data cannot turn the
 			// identifier into the relative "/#person".
-			'@id'           => PersonId::getFromUrl( $profile_data['url'], $author->ID ),
-			'name'          => esc_html( $profile_data['name'] ),
-			'alternateName' => esc_html( $profile_data['alternateName'] ),
-			'identifier'    => esc_html( $profile_data['identifier'] ),
-			'url'           => esc_url( $profile_data['url'] ),
+			'@id'        => PersonId::getFromUrl( $profile_data['url'], $author->ID ),
+			'name'       => esc_html( $profile_data['name'] ),
+			'identifier' => esc_html( $profile_data['identifier'] ),
+			'url'        => esc_url( $profile_data['url'] ),
 		);
+
+		if ( ! empty( $profile_data['alternateName'] ) ) {
+			$main_entity['alternateName'] = esc_html( $profile_data['alternateName'] );
+		}
 
 		if ( ! empty( $profile_data['description'] ) ) {
 			$main_entity['description'] = esc_html( $profile_data['description'] );

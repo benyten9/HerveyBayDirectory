@@ -3,9 +3,9 @@ Contributors: wpwax
 Donate link: https://directorist.com/extensions/
 Tags: business directory, listings, classifieds, directory plugin, directory
 Requires at least: 4.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 8.13
+Stable tag: 8.13.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -37,7 +37,7 @@ Directorist is built for people who want control, freedom, and real income from 
 Powered by AI, Directorist is the ultimate directory plugin that helps you create, manage, and monetize listings with ease. Built-in SEO optimization ensures your directories rank higher and attract organic traffic, while seamless payment integrations let you monetize effortlessly through paid listings, subscriptions, and premium features.
 
 
-With over 590+ five-star reviews and 20,000+ active directory owners. Plus, our outstanding support team and extensive documentation are always ready to guide you through every step.
+With over 600+ five-star reviews and 20,000+ active directory owners. Plus, our outstanding support team and extensive documentation are always ready to guide you through every step.
 
 You're not just building a directory—you're creating a thriving community, connecting businesses with customers, and unlocking a sustainable income stream. Choose your niche, and let Directorist help your directory succeed!
 
@@ -299,6 +299,21 @@ Directorist is developer-friendly with plenty of hooks and filters. You can exte
 Directorist comes with an AI-powered directory builder. Use the Create with AI option, provide directory name, location and AI will build the directory for you.
 
 == Changelog ==
+
+= 8.13.1 - Dec 15, 2026 =
+
+**Improved**
+
+- Added the dMedList theme and Directorist Zapier Integration to the Themes & Extensions catalog.
+- Added responsive thumbnails to listing cards and image carousels so browsers can load images that fit the layout.
+
+**Fixed**
+
+- Google Places autocomplete not loading in All Listings location filters or after instant search refreshes.
+- Location filters using outdated coordinates after a location was edited or cleared.
+- OpenStreetMap hover animations appearing off-center on custom-sized markers.
+- Single listing pages and owner edit forms failing to use the saved directory when its WordPress term relationship was missing.
+- Extension updates incorrectly showing “License not found” when the plugin folder name differed from the product slug.
 
 = 8.13 - Dec 8, 2026 =
 

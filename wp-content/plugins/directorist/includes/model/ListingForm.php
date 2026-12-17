@@ -39,6 +39,8 @@ class Directorist_Listing_Form {
             $this->add_listing_id = $id;
         }
 
+        $this->current_listing_type = null;
+
         return $this->add_listing_id;
     }
 
@@ -544,12 +546,11 @@ class Directorist_Listing_Form {
     }
 
     public function type_hidden_field() {
-        $value                  = get_post_meta( $this->get_add_listing_id(), '_directory_type', true );
-        $current_directory_type = $this->get_current_listing_type();
-        $default_directory      = default_directory_type();
-        $directory_type         = ! empty( $current_directory_type ) ? $current_directory_type : $default_directory;
-        $current_type           = ! empty( $value ) ? $value : $directory_type;
-        printf( '<input type="hidden" name="directory_type" value="%s">', esc_attr( $current_type ) );
+        $directory_type = $this->get_current_listing_type();
+        if ( ! $directory_type && ! $this->get_add_listing_id() ) {
+            $directory_type = default_directory_type();
+        }
+        printf( '<input type="hidden" name="directory_type" value="%s">', esc_attr( $directory_type ) );
     }
 
     public function field_label_template( $data, $label_id = '' ) {
@@ -982,13 +983,14 @@ class Directorist_Listing_Form {
     }
 
     protected function set_directory() {
-        $listing_types             = $this->get_listing_types();
-        $current_listing_directory = directorist_get_listing_directory( $this->add_listing_id );
+        if ( $this->add_listing_id ) {
+            $this->current_listing_type = directorist_resolve_listing_directory( $this->add_listing_id );
+            return $this->current_listing_type;
+        }
 
+        $listing_types = $this->get_listing_types();
         if ( count( $listing_types ) === 1 ) {
             $maybe_directory_id = array_key_first( $listing_types );
-        } elseif ( $current_listing_directory ) {
-            $maybe_directory_id = $current_listing_directory;
         } else {
             $maybe_directory_id = isset( $_REQUEST['directory_type'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['directory_type'] ) ) : '';
         }
@@ -1105,8 +1107,7 @@ class Directorist_Listing_Form {
 
         // Edit Mode
         if ( $p_id ) {
-            $terms                  = get_the_terms( $p_id, ATBDP_TYPE );
-            $type                   = ! empty( $terms ) ? $terms[0]->term_id : '';
+            $type                   = $this->get_current_listing_type();
             $args['form_data']      = $this->build_form_data( $type );
             $args['enable_sidebar'] = (bool) get_directorist_type_option( $type, 'enable_sidebar', 1 );
             $args['is_edit_mode']   = true;

@@ -74,4 +74,10 @@ switch ( $image_size ) {
 $link_start = '<a href="' . esc_url( apply_filters( 'directorist_archive_single_listing_url', $listings->loop['permalink'], $listings->loop['id'], 'thumbnail' ) ) . '">';
 $link_end   = '</a>';
 
-echo wp_kses_post( $the_html );
+$allowed_html = wp_kses_allowed_html( 'post' );
+if ( isset( $allowed_html['img'] ) ) {
+    $allowed_html['img']['srcset'] = true;
+    $allowed_html['img']['sizes']  = true;
+}
+
+echo wp_kses( $the_html, $allowed_html );

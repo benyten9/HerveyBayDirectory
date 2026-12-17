@@ -43,6 +43,11 @@ class HTMLSitemapTemplate {
 		if ( is_post_type_hierarchical( $cpt_key ) ) {
 			$postslist = get_posts( $args );
 
+			// get_pages() lists every page when `include` is empty.
+			if ( empty( $postslist ) ) {
+				return $html;
+			}
+
 			$args2 = array(
 				'post_type' => $cpt_key,
 				'include'   => $postslist,
@@ -127,10 +132,11 @@ class HTMLSitemapTemplate {
 				}
 			}
 
-			$post_title = apply_filters( 'seopress_sitemaps_html_post_title', get_the_title( $post ) );
+			// Filtered before the hook: callbacks may return any markup, an inline SVG for instance.
+			$post_title = apply_filters( 'seopress_sitemaps_html_post_title', wp_kses_post( get_the_title( $post ) ) );
 
 			$html .= '<li>';
-			$html .= '<a href="' . get_permalink( $post ) . '">' . $post_title . '</a>';
+			$html .= '<a href="' . esc_url( get_permalink( $post ) ) . '">' . $post_title . '</a>';
 
 			if ( '1' !== $this->sitemap_option->getHtmlDate() ) {
 				$date = apply_filters( 'seopress_sitemaps_html_post_date', true, $cpt_key );

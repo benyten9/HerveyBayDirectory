@@ -1,1 +1,1 @@
-<?php return array('dependencies' => array('react', 'seopress-pro-chartjs', 'seopress-pro-dataviews-commons', 'wp-api-fetch', 'wp-components', 'wp-data', 'wp-element', 'wp-i18n', 'wp-notices', 'wp-primitives'), 'version' => 'e1e33b0f347be7939a4f');
+<?php return array('dependencies' => array('react', 'seopress-pro-chartjs', 'seopress-pro-dataviews-commons', 'wp-api-fetch', 'wp-components', 'wp-data', 'wp-element', 'wp-i18n', 'wp-notices', 'wp-primitives'), 'version' => '467fd6bcd22a9d6381b0');

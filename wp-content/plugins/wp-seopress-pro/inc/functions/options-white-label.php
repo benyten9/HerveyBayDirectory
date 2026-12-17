@@ -126,37 +126,7 @@ if ( is_multisite() ) {
 					remove_submenu_page( 'seopress-option', $key );
 
 					// Remove feature from Dashboard.
-					$map = array(
-						'seopress-titles'                 => 'titles',
-						'seopress-xml-sitemap'            => 'xml_sitemap',
-						'seopress-social'                 => 'social',
-						'seopress-google-analytics'       => 'google_analytics',
-						'seopress-advanced'               => 'advanced',
-						'seopress-import-export'          => 'tools',
-						'seopress-pro-page'               => array(
-							'woocommerce',
-							'edd',
-							'local_business',
-							'dublin_core',
-							'breadcrumbs',
-							'schemas',
-							'page_speed',
-							'robots',
-							'news',
-							'rewrite',
-							'htaccess',
-							'rss',
-							'redirects',
-						),
-						'edit.php?post_type=seopress_404' => 'redirects',
-						'edit.php?post_type=seopress_schemas' => 'schemas',
-						'seopress-broken-links'           => 'bot',
-						'seopress-redirections'           => 'redirects',
-						'edit.php?post_type=seopress_bot' => 'bot',
-						'seopress-schemas'                => 'schemas',
-						'seopress-bot-batch'              => 'bot',
-						'seopress-license'                => 'license',
-					);
+					$map = \SEOPressPro\Helpers\WhiteLabelFeatures::MENU_PAGES;
 
 					if ( array_key_exists( $key, $map ) ) {
 						add_filter( 'seopress_remove_feature_' . $map[ $key ], '__return_false' );

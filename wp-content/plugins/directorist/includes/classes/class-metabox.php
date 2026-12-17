@@ -641,7 +641,7 @@ class ATBDP_Metabox {
             }
 
             if ( 'pricing' === $key ) {
-                $price_type = isset( $_POST['atbd_listing_pricing'] ) ? Price_Ranges::clean( wp_unslash( $_POST['atbd_listing_pricing'] ) ) : '';
+                $price_type = Price_Ranges::clean( $posted_data['atbd_listing_pricing'] ?? '' );
                 $range      = isset( $_POST['price_range'] ) ? wp_unslash( $_POST['price_range'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated below.
                 $price      = isset( $_POST['price'] ) ? directorist_clean( wp_unslash( $_POST['price'] ) ) : '';
 
@@ -681,7 +681,10 @@ class ATBDP_Metabox {
         $should_update_directory = apply_filters( 'directorist_should_update_directory_type', (bool) $meta_data['_directory_type'] );
 
         if ( $should_update_directory ) {
-            wp_set_object_terms( $post_id, $directory_id, ATBDP_TYPE );
+            $assigned = directorist_assign_listing_directory_term( $post_id, $directory_id );
+            if ( is_wp_error( $assigned ) ) {
+                unset( $meta_data['_directory_type'] );
+            }
         }
 
         $admin_plan = isset( $_POST['admin_plan'] ) ? directorist_clean( wp_unslash( $_POST['admin_plan'] ) ) : '';

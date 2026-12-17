@@ -14,7 +14,8 @@ function seopress_get_schema_metaboxe_review( $seopress_pro_rich_snippets_data, 
 	$seopress_pro_rich_snippets_review_img        = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_img'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_img'] : '';
 	$seopress_pro_rich_snippets_review_rating     = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_rating'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_rating'] : '';
 	$seopress_pro_rich_snippets_review_max_rating = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_max_rating'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_max_rating'] : '';
-	$seopress_pro_rich_snippets_review_body       = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_body'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_body'] : ''; ?>
+	$seopress_pro_rich_snippets_review_body       = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_body'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_body'] : '';
+	$seopress_pro_rich_snippets_review_author     = isset( $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_author'] ) ? $seopress_pro_rich_snippets_data['_seopress_pro_rich_snippets_review_author'] : ''; ?>
 <div class="wrap-rich-snippets-item wrap-rich-snippets-review">
 	<div class="seopress-notice">
 		<p>
@@ -106,6 +107,17 @@ function seopress_get_schema_metaboxe_review( $seopress_pro_rich_snippets_data, 
 			name="seopress_pro_rich_snippets_data[<?php echo esc_attr( $key_schema ); ?>][seopress_pro_rich_snippets_review_body]"
 			placeholder="<?php esc_html_e( 'Enter your review body', 'wp-seopress-pro' ); ?>"
 			aria-label="<?php esc_html_e( 'Review body', 'wp-seopress-pro' ); ?>"><?php echo wp_kses_post( $seopress_pro_rich_snippets_review_body ); ?></textarea>
+	</p>
+	<p>
+		<label for="seopress_pro_rich_snippets_review_author_meta">
+			<?php esc_html_e( 'Review author', 'wp-seopress-pro' ); ?>
+		</label>
+		<input type="text" id="seopress_pro_rich_snippets_review_author_meta"
+			name="seopress_pro_rich_snippets_data[<?php echo esc_attr( $key_schema ); ?>][seopress_pro_rich_snippets_review_author]"
+			placeholder="<?php esc_attr_e( 'e.g. Jane Doe', 'wp-seopress-pro' ); ?>"
+			aria-label="<?php esc_attr_e( 'Review author', 'wp-seopress-pro' ); ?>"
+			value="<?php echo esc_attr( $seopress_pro_rich_snippets_review_author ); ?>" />
+		<span class="description"><?php esc_html_e( 'The name of the person who wrote this review. Leave empty to use the post author.', 'wp-seopress-pro' ); ?></span>
 	</p>
 </div>
 	<?php

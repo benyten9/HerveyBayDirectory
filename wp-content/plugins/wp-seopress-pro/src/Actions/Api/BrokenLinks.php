@@ -371,11 +371,19 @@ class BrokenLinks implements ExecuteHooks {
 	/**
 	 * Get scan status.
 	 *
+	 * While the scan runs, the screen polls this endpoint every 2 seconds. Each
+	 * poll starts WP-Cron when the next batch or the watchdog is due, so the
+	 * scan keeps going on a site where DISABLE_WP_CRON is set.
+	 *
 	 * @since 9.8.0
 	 *
 	 * @return \WP_REST_Response
 	 */
 	public function processScanStatus() {
+		if ( 1 === (int) get_option( 'seopress_pro_broken_links_running', 0 ) && function_exists( 'seopress_pro_spawn_cron_for_due_hooks' ) ) {
+			seopress_pro_spawn_cron_for_due_hooks( array( 'seopress_broken_links_run_task_cron', 'seopress_broken_links_watchdog_cron' ) );
+		}
+
 		return new \WP_REST_Response(
 			array(
 				'running'   => (int) get_option( 'seopress_pro_broken_links_running', 0 ),
@@ -386,7 +394,8 @@ class BrokenLinks implements ExecuteHooks {
 				// both a URL whose %XX octets must survive and a title whose
 				// entities have to be decoded before React renders it as text.
 				'log'       => seopress_pro_plain_text( get_option( 'seopress_pro_broken_links_log', '' ) ),
-				'lastScan'  => sanitize_text_field( get_option( 'seopress_bot_log', '' ) ),
+				// Spelled the way Settings > General asks for, not as stored.
+				'lastScan'  => seopress_pro_local_datetime( get_option( 'seopress_bot_log', '' ) ),
 				'duration'  => (int) get_option( 'seopress_pro_broken_links_scan_duration', 0 ),
 			)
 		);
@@ -421,6 +430,12 @@ class BrokenLinks implements ExecuteHooks {
 		if ( $new ) {
 			delete_option( 'seopress_pro_broken_links_last_error' );
 			delete_option( 'seopress_pro_broken_links_heartbeat' );
+		}
+
+		// The batch offsets start again from the requested one, which can be
+		// lower than the last offset claimed by the previous scan.
+		if ( function_exists( 'seopress_pro_reset_scan_batch_claim' ) ) {
+			seopress_pro_reset_scan_batch_claim( 'broken_links' );
 		}
 
 		// Start the self-heal watchdog before the (synchronous) first batch runs,
@@ -473,7 +488,7 @@ class BrokenLinks implements ExecuteHooks {
 			$rows[] = array_map(
 				'seopress_pro_escape_csv_value',
 				array(
-					$post->post_title,
+					$this->decodeStoredUrl( $post->post_title ),
 					get_post_meta( $post->ID, 'seopress_bot_status', true ),
 					get_post_meta( $post->ID, 'seopress_bot_count', true ),
 					get_post_meta( $post->ID, 'seopress_bot_type', true ),
@@ -505,6 +520,25 @@ class BrokenLinks implements ExecuteHooks {
 	 */
 	protected function getViewPrefsAllowedKeys() {
 		return array( 'perPage', 'fields', 'filters', 'sort', 'type' );
+	}
+
+	/**
+	 * A URL as it should read, whatever KSES did to it on the way in.
+	 *
+	 * Rows recorded before the scan stopped handing URLs to KSES carry entities
+	 * in what is supposed to be a URL, `&amp;` where the page had `&`. Decoding
+	 * on the way out keeps those rows usable without a migration; rows written
+	 * since are unaffected, since decoding a URL without entities returns it
+	 * unchanged.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $url The stored title.
+	 *
+	 * @return string
+	 */
+	private function decodeStoredUrl( $url ) {
+		return html_entity_decode( (string) $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**
@@ -554,8 +588,8 @@ class BrokenLinks implements ExecuteHooks {
 			// esc_url_raw() would blank a scheme it does not know (whatsapp:,
 			// skype:) or turn "contact.html" into "http://contact.html". The
 			// clickable version goes in `href`, empty when there is none.
-			'url'         => (string) $post->post_title,
-			'href'        => $this->getFollowableUrl( $post->post_title ),
+			'url'         => $this->decodeStoredUrl( $post->post_title ),
+			'href'        => $this->getFollowableUrl( $this->decodeStoredUrl( $post->post_title ) ),
 			'status'      => sanitize_text_field( get_post_meta( $post->ID, 'seopress_bot_status', true ) ),
 			'type'        => sanitize_text_field( get_post_meta( $post->ID, 'seopress_bot_type', true ) ),
 			'count'       => absint( get_post_meta( $post->ID, 'seopress_bot_count', true ) ),

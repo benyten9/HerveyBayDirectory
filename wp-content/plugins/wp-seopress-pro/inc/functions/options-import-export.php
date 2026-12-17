@@ -141,7 +141,7 @@ function seopress_export_redirections_settings() {
 		return;
 	}
 
-	if ( ! wp_verify_nonce( $_POST['seopress_export_redirections_nonce'], 'seopress_export_redirections_nonce' ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['seopress_export_redirections_nonce'] ) ), 'seopress_export_redirections_nonce' ) ) {
 		return;
 	}
 
@@ -185,38 +185,15 @@ function seopress_export_redirections_settings() {
 		'User Agent',
 		'Full Origin',
 	);
-	fputcsv( $output, $headers, ',', '"', '\\' );
+	seopress_pro_put_redirections_csv_row( $output, $headers );
 
 	if ( $seopress_redirects_query->have_posts() ) {
 		while ( $seopress_redirects_query->have_posts() ) {
 			$seopress_redirects_query->the_post();
 
-			$redirect_categories = get_the_terms( get_the_ID(), 'seopress_404_cat' );
-			if ( ! empty( $redirect_categories ) ) {
-				$redirect_categories = join( ', ', wp_list_pluck( $redirect_categories, 'term_id' ) );
-			} else {
-				$redirect_categories = '';
-			}
-
-			// Collect row data.
-			$row = array(
-				html_entity_decode( urldecode( esc_attr( wp_filter_nohtml_kses( get_the_title() ) ) ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ),
-				html_entity_decode( urldecode( esc_attr( get_post_meta( get_the_ID(), '_seopress_redirections_value', true ) ) ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ),
-				get_post_meta( get_the_ID(), '_seopress_redirections_type', true ),
-				get_post_meta( get_the_ID(), '_seopress_redirections_enabled', true ),
-				get_post_meta( get_the_ID(), '_seopress_redirections_param', true ),
-				get_post_meta( get_the_ID(), 'seopress_404_count', true ),
-				$redirect_categories,
-				get_post_meta( get_the_ID(), '_seopress_redirections_enabled_regex', true ),
-				get_post_meta( get_the_ID(), '_seopress_redirections_logged_status', true ),
-				get_post_meta( get_the_ID(), '_seopress_404_redirect_date_request', true ),
-				get_post_meta( get_the_ID(), 'seopress_redirections_ua', true ),
-				get_post_meta( get_the_ID(), 'seopress_redirections_referer', true ),
-			);
-
-			// Write row to CSV. The title and the referer come from visitor
-			// requests, so a cell must never be evaluated as a formula.
-			fputcsv( $output, array_map( 'seopress_pro_escape_csv_value', $row ), ',', '"', '\\' );
+			// The title and the referer come from visitor requests, so a cell
+			// must never be evaluated as a formula: the helper escapes them.
+			seopress_pro_put_redirections_csv_row( $output, seopress_pro_redirection_export_row( get_the_ID() ) );
 		}
 		wp_reset_postdata();
 	}
@@ -242,7 +219,7 @@ function seopress_export_slug_changes() {
 	if ( empty( $_POST['seopress_action'] ) || 'export_slug_changes' != $_POST['seopress_action'] ) {
 		return;
 	}
-	if ( ! wp_verify_nonce( $_POST['seopress_export_slug_changes_nonce'], 'seopress_export_slug_changes_nonce' ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['seopress_export_slug_changes_nonce'] ) ), 'seopress_export_slug_changes_nonce' ) ) {
 		return;
 	}
 	if ( ! current_user_can( seopress_capability( 'manage_options', 'export_settings' ) ) ) {
@@ -292,7 +269,7 @@ function seopress_export_redirections_htaccess_settings() {
 	if ( empty( $_POST['seopress_action'] ) || 'export_redirections_htaccess' != $_POST['seopress_action'] ) {
 		return;
 	}
-	if ( ! wp_verify_nonce( $_POST['seopress_export_redirections_htaccess_nonce'], 'seopress_export_redirections_htaccess_nonce' ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['seopress_export_redirections_htaccess_nonce'] ) ), 'seopress_export_redirections_htaccess_nonce' ) ) {
 		return;
 	}
 	if ( ! current_user_can( seopress_capability( 'manage_options', 'export_settings' ) ) ) {
@@ -300,11 +277,10 @@ function seopress_export_redirections_htaccess_settings() {
 	}
 
 	// Initialize.
-	$redirects_html = '';
-
 	$args                     = array(
 		'post_type'      => 'seopress_404',
 		'posts_per_page' => '-1',
+		'fields'         => 'ids',
 		'meta_query'     => array(
 			array(
 				'key'     => '_seopress_redirections_type',
@@ -319,34 +295,7 @@ function seopress_export_redirections_htaccess_settings() {
 	);
 	$seopress_redirects_query = new WP_Query( $args );
 
-	if ( $seopress_redirects_query->have_posts() ) {
-		while ( $seopress_redirects_query->have_posts() ) {
-			$seopress_redirects_query->the_post();
-
-			switch ( get_post_meta( get_the_ID(), '_seopress_redirections_type', true ) ) {
-				case '301':
-					$type = 'redirect 301 ';
-					break;
-				case '302':
-					$type = 'redirect 302 ';
-					break;
-				case '307':
-					$type = 'redirect 307 ';
-					break;
-				case '410':
-					$type = 'redirect 410 ';
-					break;
-				case '451':
-					$type = 'redirect 451 ';
-					break;
-			}
-
-			$redirects_html .= $type . ' /' . untrailingslashit( urldecode( urlencode( esc_attr( wp_filter_nohtml_kses( get_the_title() ) ) ) ) ) . ' ';
-			$redirects_html .= urldecode( urlencode( esc_attr( wp_filter_nohtml_kses( get_post_meta( get_the_ID(), '_seopress_redirections_value', true ) ) ) ) );
-			$redirects_html .= "\n";
-		}
-		wp_reset_postdata();
-	}
+	$redirects_html = seopress_pro_redirections_htaccess_file( $seopress_redirects_query->posts );
 
 	ignore_user_abort( true );
 	echo $redirects_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV / htaccess export payload, printed verbatim as a download body.
@@ -427,7 +376,7 @@ function seopress_export_404_settings() {
 	if ( empty( $_POST['seopress_action'] ) || 'export_404' != $_POST['seopress_action'] ) {
 		return;
 	}
-	if ( ! wp_verify_nonce( $_POST['seopress_export_404_nonce'], 'seopress_export_404_nonce' ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['seopress_export_404_nonce'] ) ), 'seopress_export_404_nonce' ) ) {
 		return;
 	}
 	if ( ! current_user_can( seopress_capability( 'manage_options', 'export_settings' ) ) ) {
@@ -852,7 +801,7 @@ function seopress_download_batch_export() {
 	if ( empty( $_GET['seopress_action'] ) || 'seopress_download_batch_export' != $_GET['seopress_action'] ) {
 		return;
 	}
-	if ( ! wp_verify_nonce( $_GET['nonce'], 'seopress_csv_batch_export_nonce' ) ) {
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'seopress_csv_batch_export_nonce' ) ) {
 		return;
 	}
 	if ( ! current_user_can( seopress_capability( 'manage_options', 'export_settings' ) ) ) {
@@ -1162,10 +1111,12 @@ function seopress_handle_exposed_files_action() {
 	// plain page reload and the same notice still on it.
 	if ( ! wp_verify_nonce( $nonce, 'seopress_exposed_files_nonce' ) ) {
 		seopress_exposed_files_redirect( array( 'outcome' => 'expired' ) );
+		return;
 	}
 
 	if ( ! current_user_can( seopress_capability( 'manage_options', 'export_settings' ) ) ) {
 		seopress_exposed_files_redirect( array( 'outcome' => 'denied' ) );
+		return;
 	}
 
 	$files = seopress_find_exposed_files();

@@ -358,6 +358,33 @@ class SiteAudit implements ExecuteHooks {
 						'sanitize_callback' => 'sanitize_key',
 						'default'           => 'start',
 					),
+					// What a start covers: every post (the full audit), the
+					// posts with open issues, or the posts listed in post_ids.
+					'scope'      => array(
+						'validate_callback' => function ( $param ) {
+							return in_array( $param, array( 'all', 'with_issues', 'posts' ), true );
+						},
+						'sanitize_callback' => 'sanitize_key',
+						'default'           => 'all',
+					),
+					'post_ids'   => array(
+						'validate_callback' => function ( $param ) {
+							return is_array( $param );
+						},
+						'sanitize_callback' => function ( $param ) {
+							return array_values( array_unique( array_filter( array_map( 'absint', (array) $param ) ) ) );
+						},
+						'default'           => array(),
+					),
+					// With scope=with_issues: only the posts with an open
+					// issue of this type.
+					'issue_type' => array(
+						'validate_callback' => function ( $param ) {
+							return '' === $param || $this->validateIssueType( $param );
+						},
+						'sanitize_callback' => 'sanitize_key',
+						'default'           => '',
+					),
 				),
 			)
 		);
@@ -547,29 +574,57 @@ class SiteAudit implements ExecuteHooks {
 	 * had, both while the audit history sat right below it listing real scans.
 	 *
 	 * `scan_date` is stored with `current_time( 'mysql' )`, so it already is in
-	 * the site's timezone. It is trimmed to the minute rather than run through
-	 * a date function, so the header cannot end up an hour away from the same
-	 * scan listed in the history below it.
+	 * the site's timezone. It is read back in that timezone and spelled with
+	 * the format the site chose under Settings > General, so the header cannot
+	 * end up an hour away from the same scan listed in the history below it.
 	 *
-	 * @return string Date as `Y-m-d H:i`, or an empty string when no audit has
-	 *                completed yet.
+	 * A re-scan of some posts (10.5.1) is not an audit of the site and does
+	 * not move this date: it is in the history as a partial scan.
+	 *
+	 * @return string The date in the site's format, or an empty string when no
+	 *                audit has completed yet.
 	 */
 	private function getLastScanDate() { // phpcs:ignore -- camelCase matches the surrounding methods.
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'seopress_site_audit_history';
 
+		// Without the scan_scope column, the table holds full audits only: a
+		// re-scan cannot write its row there.
+		$where = $this->historyHasScanScope() ? "WHERE scan_scope = 'all'" : '';
+
 		// Direct query, uncached: this backs an admin screen that has to show a
 		// freshly finished audit straight away.
 		$scan_date = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			"SELECT scan_date FROM {$table} ORDER BY scan_date DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			"SELECT scan_date FROM {$table} {$where} ORDER BY scan_date DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		);
 
 		if ( empty( $scan_date ) ) {
 			return '';
 		}
 
-		return sanitize_text_field( substr( (string) $scan_date, 0, 16 ) );
+		return seopress_pro_local_datetime( (string) $scan_date );
+	}
+
+	/**
+	 * Whether the history table has the scan_scope column (10.5.1).
+	 *
+	 * The column is added by QueryCreateTable::addMissingColumns() when a
+	 * SEOPress screen loads. Where the database user may not ALTER tables, it
+	 * is never added, and a query that names it fails.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @return bool
+	 */
+	private function historyHasScanScope() { // phpcs:ignore -- camelCase matches the surrounding methods.
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'seopress_site_audit_history';
+
+		return null !== $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", 'scan_scope' ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		);
 	}
 
 	/**
@@ -579,6 +634,9 @@ class SiteAudit implements ExecuteHooks {
 	 * seopress_site_audit_completed_scan_totals()), which the history endpoint
 	 * already reads as "no score". The Overview reads the same row so its
 	 * score cannot disagree with the history below it.
+	 *
+	 * A partial re-scan counts too: it is only historized when it analysed a
+	 * page, and the issues table is then up to date for the posts it covered.
 	 *
 	 * @return bool False when no audit has completed yet.
 	 */
@@ -746,9 +804,13 @@ class SiteAudit implements ExecuteHooks {
 		$types   = SEOIssues::getData();
 		$rows    = array();
 
+		// Not countTotalIssues(): its $ignore = 0 is never applied, so the
+		// ignored issues would be counted as active too, and twice in the total.
+		$counts = $service ? $service->countIssuesByType() : array();
+
 		foreach ( $types as $type => $meta ) {
-			$active  = (int) ( $service ? $service->countTotalIssues( $type, '', 0 ) : 0 );
-			$ignored = (int) ( $service ? $service->countTotalIssues( $type, '', 1 ) : 0 );
+			$active  = isset( $counts[ $type ] ) ? (int) $counts[ $type ]['active'] : 0;
+			$ignored = isset( $counts[ $type ] ) ? (int) $counts[ $type ]['ignored'] : 0;
 
 			$rows[] = array(
 				'type'    => $type,
@@ -1153,14 +1215,19 @@ class SiteAudit implements ExecuteHooks {
 
 		$dom_result = $request_preview->getDomById( $post_id, null );
 		if ( ! is_array( $dom_result ) || empty( $dom_result['success'] ) ) {
-			$code = is_array( $dom_result ) && isset( $dom_result['code'] ) ? (string) $dom_result['code'] : '';
+			$code    = is_array( $dom_result ) && isset( $dom_result['code'] ) ? (string) $dom_result['code'] : '';
+			$details = function_exists( 'seopress_site_audit_fetch_failure_detail' )
+				? $this->getFetchFailureDetails( seopress_site_audit_fetch_failure_detail( $dom_result ) )
+				: array();
 
 			return new \WP_Error(
 				'seopress_audit_fetch_failed',
-				sprintf(
-					/* translators: %s: reason why the page could not be fetched */
-					__( 'Could not fetch the page content. %s', 'wp-seopress-pro' ),
-					$this->getFetchFailureReason( $code )
+				trim(
+					sprintf(
+						/* translators: %s: reason why the page could not be fetched */
+						__( 'Could not fetch the page content. %s', 'wp-seopress-pro' ),
+						$this->getFetchFailureReason( $code )
+					) . ' ' . implode( ' ', $details )
 				),
 				array(
 					'status'     => 500,
@@ -1425,9 +1492,12 @@ class SiteAudit implements ExecuteHooks {
 		$days  = (int) $request->get_param( 'days' );
 		$table = $wpdb->prefix . 'seopress_site_audit_history';
 
+		// Without the scan_scope column, every row is a full audit.
+		$scan_scope = $this->historyHasScanScope() ? 'scan_scope' : "'all' AS scan_scope";
+
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				"SELECT id, scan_date, duration_seconds, total_crawled, total_issues, total_ignored, priority_high, priority_medium, priority_low, priority_good, health_score FROM {$table} WHERE scan_date >= ( NOW() - INTERVAL %d DAY ) ORDER BY scan_date ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT id, scan_date, duration_seconds, total_crawled, total_issues, total_ignored, priority_high, priority_medium, priority_low, priority_good, health_score, {$scan_scope} FROM {$table} WHERE scan_date >= ( NOW() - INTERVAL %d DAY ) ORDER BY scan_date ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$days
 			)
 		);
@@ -1452,6 +1522,8 @@ class SiteAudit implements ExecuteHooks {
 				// A scan that crawled no URL has no score. Rows written
 				// before 10.4.0 stored 100 for such a scan.
 				'healthScore'     => (int) $row->total_crawled > 0 ? (int) $row->health_score : null,
+				// A re-scan of some posts, not an audit of the whole site.
+				'partial'         => 'partial' === (string) $row->scan_scope,
 			);
 		}
 
@@ -1613,9 +1685,37 @@ class SiteAudit implements ExecuteHooks {
 			delete_transient( 'seopress_site_audit_last_run' );
 			delete_option( 'seopress_pro_site_audit_current_step' );
 			delete_option( 'seopress_pro_site_audit_total_steps' );
+			delete_option( 'seopress_pro_site_audit_scope' );
 
 			return new \WP_REST_Response( array( 'status' => 'canceled' ) );
 		}
+
+		// One scan at a time, full or partial: a start resets the counters and
+		// the list of a re-scan, which would leave the running one walking the
+		// wrong posts from the wrong offset.
+		if ( 1 === (int) get_option( 'seopress_pro_site_audit_running', 0 ) ) {
+			return new \WP_Error(
+				'seopress_audit_already_running',
+				__( 'An audit is already running. Wait for it to finish, or cancel it, before starting another one.', 'wp-seopress-pro' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		$scope    = (string) $request->get_param( 'scope' );
+		$post_ids = null;
+
+		if ( 'all' !== $scope && '' !== $scope ) {
+			$post_ids = $this->resolvePartialScope( $scope, (array) $request->get_param( 'post_ids' ), (string) $request->get_param( 'issue_type' ) );
+
+			if ( is_wp_error( $post_ids ) ) {
+				return $post_ids;
+			}
+		}
+
+		// A new identifier first: a batch still running for a scan cancelled
+		// just before stops as soon as it sees it, before it can write into
+		// the counters reset below.
+		$run_id = function_exists( 'seopress_site_audit_new_run' ) ? seopress_site_audit_new_run() : '';
 
 		// Prime the scanner state exactly like run_task_fn() does when $new === true,
 		// so we can hand off control asynchronously with $new === false.
@@ -1636,11 +1736,33 @@ class SiteAudit implements ExecuteHooks {
 		delete_option( 'seopress_pro_site_audit_stuck_count' );
 		delete_option( 'seopress_pro_site_audit_current_post' );
 
-		update_option( 'seopress_pro_site_audit_last_scan', time(), false );
+		// The batch offsets start again from 0.
+		if ( function_exists( 'seopress_pro_reset_scan_batch_claim' ) ) {
+			seopress_pro_reset_scan_batch_claim( 'site_audit' );
+		}
+
+		if ( null === $post_ids ) {
+			// A full audit. Its start time is also the date of the last scan.
+			delete_option( 'seopress_pro_site_audit_scope' );
+			update_option( 'seopress_pro_site_audit_last_scan', time(), false );
+		} else {
+			// A re-scan of some posts: the date of the last audit stays as it
+			// is, the worker walks this list and the end of the scan writes a
+			// partial row in the history.
+			update_option(
+				'seopress_pro_site_audit_scope',
+				array(
+					'post_ids' => $post_ids,
+					'started'  => time(),
+				),
+				false
+			);
+			update_option( 'seopress_pro_site_audit_count_posts', count( $post_ids ), false );
+		}
 
 		// Queue the first batch. The cron hook re-enters run_task_fn() and
 		// schedules every subsequent batch via wp_schedule_single_event().
-		$scheduled = wp_schedule_single_event( time(), 'seopress_site_audit_run_task_cron', array( 0 ), true );
+		$scheduled = wp_schedule_single_event( time(), 'seopress_site_audit_run_task_cron', array( 0, $run_id ), true );
 		if ( is_wp_error( $scheduled ) || false === $scheduled ) {
 			update_option( 'seopress_pro_site_audit_running', 0, false );
 			return new \WP_Error(
@@ -1662,16 +1784,143 @@ class SiteAudit implements ExecuteHooks {
 			spawn_cron();
 		}
 
-		return new \WP_REST_Response( array( 'status' => 'started' ) );
+		return new \WP_REST_Response(
+			array(
+				'status' => 'started',
+				'scope'  => null === $post_ids ? 'all' : 'partial',
+				'total'  => null === $post_ids ? null : count( $post_ids ),
+			)
+		);
+	}
+
+	/**
+	 * The posts a re-scan covers, checked before it starts.
+	 *
+	 * - `with_issues`: the posts with at least one open issue, optionally of
+	 *   one type, among the published posts of the audited post types.
+	 * - `posts`: the posts listed, kept when they are published and of an
+	 *   audited post type, as a full audit would. The list is capped, see the
+	 *   `seopress_site_audit_rescan_max_posts` filter.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @param string $scope      'with_issues' or 'posts'.
+	 * @param int[]  $post_ids   The posts listed, for 'posts'.
+	 * @param string $issue_type Optional issue type, for 'with_issues'.
+	 *
+	 * @return int[]|\WP_Error The post IDs, or an error when there is none or too many.
+	 */
+	private function resolvePartialScope( $scope, array $post_ids, $issue_type ) { // phpcs:ignore -- camelCase matches the surrounding methods.
+		if ( 'posts' === $scope ) {
+			/**
+			 * Highest number of posts a re-scan of selected posts may cover.
+			 *
+			 * @since 10.5.1
+			 *
+			 * @param int $max Number of posts.
+			 */
+			$max = (int) apply_filters( 'seopress_site_audit_rescan_max_posts', 500 );
+
+			if ( count( $post_ids ) > $max ) {
+				return new \WP_Error(
+					'seopress_audit_too_many_posts',
+					sprintf(
+						/* translators: %d: highest number of posts a re-scan may cover */
+						__( 'A re-scan can cover up to %d posts at a time.', 'wp-seopress-pro' ),
+						$max
+					),
+					array( 'status' => 400 )
+				);
+			}
+
+			$post_types = seopress_site_audit_post_types();
+			$ids        = empty( $post_ids ) || empty( $post_types ) ? array() : get_posts(
+				array(
+					'post__in'       => $post_ids,
+					'orderby'        => 'post__in',
+					'post_type'      => $post_types,
+					'post_status'    => 'publish',
+					'posts_per_page' => count( $post_ids ),
+					'fields'         => 'ids',
+				)
+			);
+		} else {
+			$ids = seopress_site_audit_posts_with_issues( $issue_type );
+		}
+
+		$ids = array_values( array_map( 'intval', (array) $ids ) );
+
+		if ( empty( $ids ) ) {
+			return new \WP_Error(
+				'seopress_audit_nothing_to_rescan',
+				'posts' === $scope ? $this->whyNoSelectedPostToRescan( $post_ids ) : __( 'No published post has an open issue to re-scan.', 'wp-seopress-pro' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		// The end of the re-scan writes a partial row in the history, in a
+		// column a site updated since its last visit to a SEOPress screen may
+		// not have yet.
+		seopress_pro_get_service( 'TableManager' )->create( seopress_pro_get_service( 'TableList' )->getTableSiteAuditHistory() );
+
+		return $ids;
+	}
+
+	/**
+	 * Why none of the selected posts can be re-scanned with the audit.
+	 *
+	 * The re-scan of one row works on any post, the background re-scan only
+	 * on the posts a full audit visits. A post type removed from the audit
+	 * settings since the last audit is the case the user cannot guess.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @param int[] $post_ids The posts selected.
+	 *
+	 * @return string The message.
+	 */
+	private function whyNoSelectedPostToRescan( array $post_ids ) { // phpcs:ignore -- camelCase matches the surrounding methods.
+		$post_ids = array_filter( array_map( 'intval', $post_ids ) );
+
+		_prime_post_caches( $post_ids, false, false );
+
+		foreach ( $post_ids as $post_id ) {
+			if ( 'publish' === get_post_status( $post_id ) ) {
+				return __( 'Site Audit does not cover the post type of the selected posts. Add it in the Site Audit settings, or re-scan the posts one at a time.', 'wp-seopress-pro' );
+			}
+		}
+
+		return __( 'The selected posts are not published, or no longer exist.', 'wp-seopress-pro' );
 	}
 
 	/**
 	 * Read the Site Audit scan status (progress, log, duration, running flag).
 	 *
+	 * While the audit runs, the screen polls this endpoint every 2 seconds. Each
+	 * poll starts WP-Cron when the next batch or the watchdog is due, so the
+	 * audit keeps going on a site where DISABLE_WP_CRON is set.
+	 *
+	 * Once the audit is over, the response also has the date of the last scan,
+	 * so the title row can show the scan that just finished on any tab, not
+	 * only on Overview. While the audit runs, the date has not changed, and the
+	 * history is not queried on each poll.
+	 *
 	 * @return \WP_REST_Response
 	 */
 	public function processScanStatus() {
-		return new \WP_REST_Response( $this->getScanStatus() );
+		$running = 1 === (int) get_option( 'seopress_pro_site_audit_running', 0 );
+
+		if ( $running && function_exists( 'seopress_pro_spawn_cron_for_due_hooks' ) ) {
+			seopress_pro_spawn_cron_for_due_hooks( array( 'seopress_site_audit_run_task_cron', 'seopress_site_audit_watchdog_cron' ) );
+		}
+
+		$status = $this->getScanStatus();
+
+		if ( ! $running ) {
+			$status['lastScan'] = $this->getLastScanDate();
+		}
+
+		return new \WP_REST_Response( $status );
 	}
 
 	/**
@@ -1700,13 +1949,14 @@ class SiteAudit implements ExecuteHooks {
 		if ( $failed > 0 && isset( $failures['last'] ) && is_array( $failures['last'] ) ) {
 			$code         = isset( $failures['last']['code'] ) ? (string) $failures['last']['code'] : '';
 			$last_failure = array(
-				'url'    => isset( $failures['last']['url'] ) ? esc_url_raw( $failures['last']['url'] ) : '',
-				'code'   => sanitize_key( $code ),
-				'reason' => $this->getFetchFailureReason( $code ),
+				'url'     => isset( $failures['last']['url'] ) ? esc_url_raw( $failures['last']['url'] ) : '',
+				'code'    => sanitize_key( $code ),
+				'reason'  => $this->getFetchFailureReason( $code ),
+				'details' => $this->getFetchFailureDetails( $failures['last'] ),
 			);
 		}
 
-		return array(
+		$status = array(
 			'running'     => 1 === $running,
 			'processed'   => $processed,
 			'total'       => $total,
@@ -1715,7 +1965,18 @@ class SiteAudit implements ExecuteHooks {
 			'duration'    => $duration,
 			'failed'      => $failed,
 			'lastFailure' => $last_failure,
+			// 'partial' while a re-scan of some posts runs.
+			'scope'       => function_exists( 'seopress_site_audit_partial_scope' ) && null !== seopress_site_audit_partial_scope() ? 'partial' : 'all',
 		);
+
+		// What "Re-scan posts with issues" would cover. Not counted on every
+		// poll of a running scan: the number changes as the scan goes, and the
+		// button is hidden then.
+		if ( 1 !== $running && function_exists( 'seopress_site_audit_posts_with_issues' ) ) {
+			$status['postsWithIssues'] = (int) seopress_site_audit_posts_with_issues( '', true );
+		}
+
+		return $status;
 	}
 
 	/**
@@ -1744,6 +2005,94 @@ class SiteAudit implements ExecuteHooks {
 			default:
 				return __( 'The page could not be fetched.', 'wp-seopress-pro' );
 		}
+	}
+
+	/**
+	 * Say what failed when a page could not be fetched: the transport error
+	 * and each retry through the local server.
+	 *
+	 * Reads the detail stored by seopress_site_audit_fetch_failure_detail().
+	 * A failure recorded with an older SEOPress Free has none, and gets an
+	 * empty list.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param array $failure The stored failure.
+	 *
+	 * @return string[]
+	 */
+	private function getFetchFailureDetails( $failure ) {
+		$details = array();
+
+		if ( ! is_array( $failure ) ) {
+			return $details;
+		}
+
+		if ( ! empty( $failure['error'] ) && is_string( $failure['error'] ) ) {
+			$error_code = isset( $failure['error_code'] ) && is_string( $failure['error_code'] ) ? $failure['error_code'] : '';
+
+			$details[] = '' !== $error_code
+				? sprintf(
+					/* translators: 1: error message returned by the HTTP request, such as "cURL error 28: Operation timed out", 2: error code, such as http_request_failed */
+					__( 'Error: %1$s (%2$s).', 'wp-seopress-pro' ),
+					rtrim( $failure['error'], '. ' ),
+					$error_code
+				)
+				: sprintf(
+					/* translators: %s: error message returned by the HTTP request, such as "cURL error 28: Operation timed out" */
+					__( 'Error: %s.', 'wp-seopress-pro' ),
+					rtrim( $failure['error'], '. ' )
+				);
+		}
+
+		if ( empty( $failure['loopback'] ) || ! is_array( $failure['loopback'] ) ) {
+			return $details;
+		}
+
+		if ( ! empty( $failure['loopback']['skipped'] ) ) {
+			$details[] = __( 'No retry through your own server was made: none of its local addresses served the page a few minutes earlier.', 'wp-seopress-pro' );
+		}
+
+		$attempts = isset( $failure['loopback']['attempts'] ) && is_array( $failure['loopback']['attempts'] ) ? $failure['loopback']['attempts'] : array();
+
+		foreach ( $attempts as $attempt ) {
+			if ( ! is_array( $attempt ) ) {
+				continue;
+			}
+
+			$ip     = isset( $attempt['ip'] ) ? (string) $attempt['ip'] : '';
+			$status = isset( $attempt['status'] ) ? (int) $attempt['status'] : 0;
+			$reason = isset( $attempt['reason'] ) ? (string) $attempt['reason'] : '';
+
+			switch ( $reason ) {
+				case 'error':
+					$details[] = sprintf(
+						/* translators: 1: local IP address, such as 127.0.0.1, 2: error message, such as "cURL error 7: Failed to connect" */
+						__( 'Retry through %1$s failed: %2$s.', 'wp-seopress-pro' ),
+						$ip,
+						isset( $attempt['error'] ) ? rtrim( (string) $attempt['error'], '. ' ) : ''
+					);
+					break;
+				case 'blocked':
+					$details[] = sprintf(
+						/* translators: 1: local IP address, such as 127.0.0.1, 2: HTTP status code, such as 403 */
+						__( 'Retry through %1$s was blocked (HTTP %2$d).', 'wp-seopress-pro' ),
+						$ip,
+						$status
+					);
+					break;
+				case 'mismatch':
+					$details[] = sprintf(
+						/* translators: 1: local IP address, such as 127.0.0.1, 2: HTTP status code, such as 200 */
+						__( 'Retry through %1$s answered with HTTP %2$d, but the page returned was not this post (another site on the server, or an error page).', 'wp-seopress-pro' ),
+						$ip,
+						$status
+					);
+					break;
+			}
+		}
+
+		return $details;
 	}
 
 	/**

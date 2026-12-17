@@ -27,6 +27,17 @@ require_once __DIR__ . '/schemas/Canonical.php';
 /**
  * Display post parent items.
  *
+ * The walk stops at the first ancestor that no longer exists. `post_parent`
+ * can point to a deleted post after a direct SQL delete, an import, or a
+ * plugin that stores its own IDs there. Without the check, `get_post()`
+ * returned null, each read on it raised a PHP warning, and `get_the_title()`
+ * and `get_permalink()` fell back to the global post, so the current item
+ * appeared twice in the trail.
+ *
+ * It also stops when an ancestor comes back a second time. WordPress refuses
+ * a loop in the hierarchy on save, but a direct SQL update can still write
+ * one, and the walk then never ended.
+ *
  * @param object $post The post object.
  * @param array  $crumbs The breadcrumbs array.
  *
@@ -34,10 +45,18 @@ require_once __DIR__ . '/schemas/Canonical.php';
  */
 function seopress_breadcrumbs_post_parent( $post, $crumbs ) {
 	if ( $post->post_parent ) { // If post has parent pages.
-		$parent_id = $post->post_parent;
-		while ( $parent_id ) {
-			$page      = get_post( $parent_id );
-			$parent_id = $page->post_parent;
+		$parent_crumbs = array();
+		$visited       = array( (int) $post->ID => true );
+		$parent_id     = (int) $post->post_parent;
+		while ( $parent_id && ! isset( $visited[ $parent_id ] ) ) {
+			$visited[ $parent_id ] = true;
+
+			$page = get_post( $parent_id );
+			if ( ! $page instanceof WP_Post ) {
+				break;
+			}
+
+			$parent_id = (int) $page->post_parent;
 			if ( '' != get_post_meta( $page->ID, '_seopress_robots_breadcrumbs', true ) ) {
 				$parent_crumbs[] = array( wp_strip_all_tags( get_post_meta( $page->ID, '_seopress_robots_breadcrumbs', true ) ), get_permalink( $page->ID ), $page->ID );
 			} else {
@@ -169,7 +188,7 @@ function seopress_breadcrumbs_legacy_primary_term( $post, $taxonomy ) {
  */
 function seopress_breadcrumbs_term_link( $post, $crumbs, $options ) {
 	$cpt      = get_post_type( $post );
-	$taxonomy = isset( $options['seopress_breadcrumbs_tax'][ $cpt ]['tax'] ) ? $options['seopress_breadcrumbs_tax'][ $cpt ]['tax'] : null;
+	$taxonomy = isset( $options['seopress_breadcrumbs_tax'][ $cpt ]['tax'] ) ? sanitize_key( $options['seopress_breadcrumbs_tax'][ $cpt ]['tax'] ) : null;
 
 	$terms_crumbs = array();
 
@@ -254,7 +273,40 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 	 */
 	function seopress_breadcrumbs_inline_css( $empty = '', $echo = true ) {
 		$seopress_display_breadcrumbs_separator = seopress_get_breadcrumbs_separator();
-		$inline_css                             = "<style>.breadcrumb {list-style:none;margin:0;padding-inline-start:0;}.breadcrumb li {margin:0;display:inline-block;position:relative;}.breadcrumb li::after{content:'" . $seopress_display_breadcrumbs_separator . "';margin-left:5px;margin-right:5px;}.breadcrumb li:last-child::after{display:none}</style>";
+
+		// The separator lands inside a CSS content:'' value, inside a <style>
+		// element. HTML escaping is the wrong tool here: a payload made only of
+		// CSS carries no tag for an escaper to strip and would still close the
+		// declaration and add rules of its own.
+		//
+		// A backslash followed by hex digits is a CSS escape such as \00BB,
+		// a normal thing to type in this field, so it is kept. Any other
+		// backslash is doubled and displays as typed, which also stops a
+		// trailing one from escaping the closing quote. Quotes, angle brackets
+		// and the characters that end a CSS string (\r, \n, \f) become hex
+		// escapes: the string and the <style> stay closed, and a ">" or "'"
+		// separator still displays.
+		$seopress_display_breadcrumbs_separator = preg_replace_callback(
+			'/\\\\([0-9a-fA-F]{1,6} ?)|\\\\|[\'"<>\r\n\f]/',
+			function ( $matches ) {
+				if ( isset( $matches[1] ) && '' !== $matches[1] ) {
+					return '\\' . $matches[1];
+				}
+				if ( '\\' === $matches[0] ) {
+					return '\\\\';
+				}
+				return '\\' . strtoupper( dechex( ord( $matches[0] ) ) ) . ' ';
+			},
+			(string) $seopress_display_breadcrumbs_separator
+		);
+
+		// The Home label can hold markup such as an icon in a <div>. A block
+		// child would push the separator, and the next crumbs, onto a new line.
+		// The rule only targets the Home label: this stylesheet is printed on
+		// every page, and a theme's own .breadcrumb list keeps its icons as they
+		// are. No vertical-align either, so an inline SVG already in a Home
+		// label stays on the baseline.
+		$inline_css = "<style>.breadcrumb {list-style:none;margin:0;padding-inline-start:0;}.breadcrumb li {margin:0;display:inline-block;position:relative;}.seopress-breadcrumb-home div,.seopress-breadcrumb-home p,.seopress-breadcrumb-home svg{display:inline-block;margin:0;}.breadcrumb li::after{content:'" . $seopress_display_breadcrumbs_separator . "';margin-left:5px;margin-right:5px;}.breadcrumb li:last-child::after{display:none}</style>";
 		$inline_css                             = apply_filters( 'seopress_pro_breadcrumbs_css', $inline_css );
 		if ( $echo ) {
 			echo $inline_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Inline stylesheet assembled above.
@@ -277,6 +329,130 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 	}
 
 	/**
+	 * Print a breadcrumb trail.
+	 *
+	 * The escaping lives here, away from the builder, so the only thing this
+	 * function can print is a trail that went through the allow list.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $html The assembled trail.
+	 * @return void
+	 */
+	function seopress_pro_breadcrumbs_print( $html ) {
+		echo wp_kses( $html, seopress_pro_breadcrumbs_allowed_html() );
+	}
+
+	/**
+	 * The markup a breadcrumb trail is allowed to carry.
+	 *
+	 * wp_kses_post() is the wrong list here: it drops itemscope, itemtype and
+	 * itemprop, which would take the BreadcrumbList schema out of the page
+	 * along with the XSS. This starts from the post list, adds the microdata
+	 * attributes to every tag, adds <meta>, which the trail uses to carry each
+	 * item's position, and adds the SVG shapes the Home and "You are here"
+	 * labels are written with when they hold an icon.
+	 *
+	 * The SVG list has no <script>, <style>, <foreignObject>, <image>, <animate>
+	 * or <set>, and no event handler. It has no xlink:href either: wp_kses()
+	 * checks the protocol of href, not of xlink:href.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return array Tag to attribute map for wp_kses().
+	 */
+	function seopress_pro_breadcrumbs_allowed_html() {
+		$microdata = array(
+			'itemscope' => true,
+			'itemtype'  => true,
+			'itemprop'  => true,
+			'itemid'    => true,
+			'itemref'   => true,
+		);
+
+		$allowed = wp_kses_allowed_html( 'post' );
+
+		foreach ( $allowed as $tag => $attributes ) {
+			$allowed[ $tag ] = array_merge( (array) $attributes, $microdata );
+		}
+
+		$common = array(
+			'class'        => true,
+			'id'           => true,
+			'style'        => true,
+			'aria-label'   => true,
+			'aria-current' => true,
+		);
+
+		$allowed['nav']  = array_merge( isset( $allowed['nav'] ) ? (array) $allowed['nav'] : array(), $microdata, $common );
+		$allowed['ol']   = array_merge( isset( $allowed['ol'] ) ? (array) $allowed['ol'] : array(), $microdata, $common );
+		$allowed['ul']   = array_merge( isset( $allowed['ul'] ) ? (array) $allowed['ul'] : array(), $microdata, $common );
+		$allowed['li']   = array_merge( isset( $allowed['li'] ) ? (array) $allowed['li'] : array(), $microdata, $common );
+		$allowed['span'] = array_merge( isset( $allowed['span'] ) ? (array) $allowed['span'] : array(), $microdata, $common );
+		$allowed['a']    = array_merge( isset( $allowed['a'] ) ? (array) $allowed['a'] : array(), $microdata, $common, array( 'href' => true, 'rel' => true, 'target' => true, 'title' => true ) );
+		$allowed['meta'] = array_merge( $microdata, array( 'content' => true, 'name' => true, 'property' => true ) );
+
+		$svg_shape = array(
+			'class'            => true,
+			'id'               => true,
+			'style'            => true,
+			'aria-hidden'      => true,
+			'fill'             => true,
+			'fill-opacity'     => true,
+			'fill-rule'        => true,
+			'clip-rule'        => true,
+			'opacity'          => true,
+			'stroke'           => true,
+			'stroke-dasharray' => true,
+			'stroke-linecap'   => true,
+			'stroke-linejoin'  => true,
+			'stroke-opacity'   => true,
+			'stroke-width'     => true,
+			'transform'        => true,
+		);
+
+		$allowed['svg']      = array_merge(
+			$svg_shape,
+			array(
+				'xmlns'               => true,
+				'viewbox'             => true,
+				'width'               => true,
+				'height'              => true,
+				'x'                   => true,
+				'y'                   => true,
+				'preserveaspectratio' => true,
+				'version'             => true,
+				'focusable'           => true,
+				'role'                => true,
+				'aria-label'          => true,
+				'aria-labelledby'     => true,
+			)
+		);
+		$allowed['g']        = $svg_shape;
+		$allowed['path']     = array_merge( $svg_shape, array( 'd' => true ) );
+		$allowed['circle']   = array_merge( $svg_shape, array( 'cx' => true, 'cy' => true, 'r' => true ) );
+		$allowed['ellipse']  = array_merge( $svg_shape, array( 'cx' => true, 'cy' => true, 'rx' => true, 'ry' => true ) );
+		$allowed['rect']     = array_merge( $svg_shape, array( 'x' => true, 'y' => true, 'width' => true, 'height' => true, 'rx' => true, 'ry' => true ) );
+		$allowed['line']     = array_merge( $svg_shape, array( 'x1' => true, 'y1' => true, 'x2' => true, 'y2' => true ) );
+		$allowed['polyline'] = array_merge( $svg_shape, array( 'points' => true ) );
+		$allowed['polygon']  = array_merge( $svg_shape, array( 'points' => true ) );
+		$allowed['use']      = array_merge( $svg_shape, array( 'href' => true, 'x' => true, 'y' => true, 'width' => true, 'height' => true ) );
+
+		/**
+		 * Filters the markup a breadcrumb trail may carry.
+		 *
+		 * Applies to the stored labels and to the assembled trail. A third party
+		 * adding its own tags through seopress_pro_breadcrumbs_html has to
+		 * declare them here too, or they are removed on the way out.
+		 *
+		 * @since 10.5.0
+		 *
+		 * @param array $allowed Tag to attribute map for wp_kses().
+		 */
+		return apply_filters( 'seopress_pro_breadcrumbs_allowed_html', $allowed );
+	}
+
+	/**
 	 * Display breadcrumbs.
 	 *
 	 * @param bool $echo The echo.
@@ -284,50 +460,61 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 	 * @return string $breadcrumbs
 	 */
 	function seopress_display_breadcrumbs( $echo = true ) {
-		$page_id = get_option( 'page_for_posts' );
+		$page_id = absint( get_option( 'page_for_posts' ) );
 		/**
 		 * Internationalization.
+		 *
+		 * Every label below is a stored option printed into the breadcrumb
+		 * markup on the front end. SEOPress can hand its settings screens to a
+		 * role that is not an administrator, so whoever edits them is not
+		 * necessarily entitled to run JavaScript on the whole site. Formatting
+		 * and SVG icons are kept, scripts and event handlers are not.
+		 *
+		 * This is the list the assembled trail goes through on the way out, so
+		 * a tag declared through seopress_pro_breadcrumbs_allowed_html reaches
+		 * the page from a label too.
 		 */
+		$allowed_html = seopress_pro_breadcrumbs_allowed_html();
 		// Home.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHome() ) ) {
-			$i18n_home = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHome();
+			$i18n_home = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHome(), $allowed_html );
 		} else {
 			$i18n_home = __( 'Home', 'wp-seopress-pro' );
 		}
 		// Author.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAuthor() ) ) {
-			$i18n_author = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAuthor();
+			$i18n_author = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAuthor(), $allowed_html );
 		} else {
 			$i18n_author = __( 'Author: ', 'wp-seopress-pro' );
 		}
 		// 404 error.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18n404() ) ) {
-			$i18n_404 = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18n404();
+			$i18n_404 = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18n404(), $allowed_html );
 		} else {
 			$i18n_404 = __( '404 error', 'wp-seopress-pro' );
 		}
 		// Search results for.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nSearch() ) ) {
-			$i18n_search_results = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nSearch() . ' ';
+			$i18n_search_results = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nSearch(), $allowed_html ) . ' ';
 		} else {
 			$i18n_search_results = __( 'Search results for: ', 'wp-seopress-pro' );
 		}
 		// No results.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nNoResults() ) ) {
-			$i18n_no_results = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nNoResults();
+			$i18n_no_results = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nNoResults(), $allowed_html );
 		} else {
 			$i18n_no_results = __( 'No results', 'wp-seopress-pro' );
 		}
 
 		// Attachments.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAttachments() ) ) {
-			$i18n_attachments = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAttachments();
+			$i18n_attachments = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nAttachments(), $allowed_html );
 		} else {
 			$i18n_attachments = __( 'Attachments', 'wp-seopress-pro' );
 		}
 		// Paged.
 		if ( ! empty( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nPaged() ) ) {
-			$i18n_paged = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nPaged();
+			$i18n_paged = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nPaged(), $allowed_html );
 		} else {
 			$i18n_paged = __( 'Page ', 'wp-seopress-pro' );
 		}
@@ -396,18 +583,18 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 				$queried_object = get_queried_object();
 				$post_type      = get_post_type_object( 'job_listing' );
 
-				if ( ! empty( get_option( 'job_manager_jobs_page_id' ) ) ) {
-					if ( '' != get_post_meta( get_option( 'job_manager_jobs_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+				if ( ! empty( absint( get_option( 'job_manager_jobs_page_id' ) ) ) ) {
+					if ( '' != get_post_meta( absint( get_option( 'job_manager_jobs_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_post_meta( get_option( 'job_manager_jobs_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-							1 => get_the_permalink( get_option( 'job_manager_jobs_page_id' ) ),
-							2 => get_option( 'job_manager_jobs_page_id' ),
+							0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'job_manager_jobs_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+							1 => get_the_permalink( absint( get_option( 'job_manager_jobs_page_id' ) ) ),
+							2 => absint( get_option( 'job_manager_jobs_page_id' ) ),
 						);
 					} else {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_the_title( get_option( 'job_manager_jobs_page_id' ) ) ),
-							1 => get_page_link( get_option( 'job_manager_jobs_page_id' ) ),
-							2 => get_option( 'job_manager_jobs_page_id' ),
+							0 => wp_strip_all_tags( get_the_title( absint( get_option( 'job_manager_jobs_page_id' ) ) ) ),
+							1 => get_page_link( absint( get_option( 'job_manager_jobs_page_id' ) ) ),
+							2 => absint( get_option( 'job_manager_jobs_page_id' ) ),
 						);
 					}
 				}
@@ -429,18 +616,18 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 				$queried_object = get_queried_object();
 				$post_type      = get_post_type_object( 'resume' );
 
-				if ( ! empty( get_option( 'resume_manager_resumes_page_id' ) ) ) {
-					if ( '' != get_post_meta( get_option( 'resume_manager_resumes_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+				if ( ! empty( absint( get_option( 'resume_manager_resumes_page_id' ) ) ) ) {
+					if ( '' != get_post_meta( absint( get_option( 'resume_manager_resumes_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_post_meta( get_option( 'resume_manager_resumes_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-							1 => get_the_permalink( get_option( 'resume_manager_resumes_page_id' ) ),
-							2 => get_option( 'resume_manager_resumes_page_id' ),
+							0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'resume_manager_resumes_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+							1 => get_the_permalink( absint( get_option( 'resume_manager_resumes_page_id' ) ) ),
+							2 => absint( get_option( 'resume_manager_resumes_page_id' ) ),
 						);
 					} else {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_the_title( get_option( 'resume_manager_resumes_page_id' ) ) ),
-							1 => get_page_link( get_option( 'resume_manager_resumes_page_id' ) ),
-							2 => get_option( 'resume_manager_resumes_page_id' ),
+							0 => wp_strip_all_tags( get_the_title( absint( get_option( 'resume_manager_resumes_page_id' ) ) ) ),
+							1 => get_page_link( absint( get_option( 'resume_manager_resumes_page_id' ) ) ),
+							2 => absint( get_option( 'resume_manager_resumes_page_id' ) ),
 						);
 					}
 				}
@@ -462,20 +649,20 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 				$post_type = get_post_type_object( get_post_type( $post ) );
 				if ( '1' == $post_type->has_archive || true == $post_type->has_archive ) { // CPT
 					// Product CPT.
-					if ( function_exists( 'is_shop' ) && 'product' == get_post_type( $post ) && get_option( 'woocommerce_shop_page_id' ) ) {
+					if ( function_exists( 'is_shop' ) && 'product' == get_post_type( $post ) && absint( get_option( 'woocommerce_shop_page_id' ) ) ) {
 						// Shop base.
 						if ( '1' !== seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsRemoveShopPage() ) {
-							if ( '' != get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+							if ( '' != get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-									1 => get_the_permalink( get_option( 'woocommerce_shop_page_id' ) ),
-									2 => get_option( 'woocommerce_shop_page_id' ),
+									0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+									1 => get_the_permalink( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+									2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 								);
 							} else {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_the_title( get_option( 'woocommerce_shop_page_id' ) ) ),
-									1 => get_page_link( get_option( 'woocommerce_shop_page_id' ) ),
-									2 => get_option( 'woocommerce_shop_page_id' ),
+									0 => wp_strip_all_tags( get_the_title( absint( get_option( 'woocommerce_shop_page_id' ) ) ) ),
+									1 => get_page_link( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+									2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 								);
 							}
 						}
@@ -639,19 +826,19 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 
 			if ( isset( $post_type ) && 'product' == $post_type->name ) {
 				// Product CPT.
-				if ( function_exists( 'is_shop' ) && get_option( 'woocommerce_shop_page_id' ) ) {
+				if ( function_exists( 'is_shop' ) && absint( get_option( 'woocommerce_shop_page_id' ) ) ) {
 					// Shop base.
-					if ( '' != get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+					if ( '' != get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-							1 => get_the_permalink( get_option( 'woocommerce_shop_page_id' ) ),
-							2 => get_option( 'woocommerce_shop_page_id' ),
+							0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+							1 => get_the_permalink( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+							2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 						);
 					} else {
 						$crumbs[] = array(
-							0 => wp_strip_all_tags( get_the_title( get_option( 'woocommerce_shop_page_id' ) ) ),
-							1 => get_page_link( get_option( 'woocommerce_shop_page_id' ) ),
-							2 => get_option( 'woocommerce_shop_page_id' ),
+							0 => wp_strip_all_tags( get_the_title( absint( get_option( 'woocommerce_shop_page_id' ) ) ) ),
+							1 => get_page_link( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+							2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 						);
 					}
 				}
@@ -731,7 +918,7 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 			if ( isset( $current_term ) ) {
 				$taxonomy = get_taxonomy( $current_term->taxonomy );
 
-				$cpt = isset( $options['seopress_breadcrumbs_cpt'][ $taxonomy->name ]['cpt'] ) ? $options['seopress_breadcrumbs_cpt'][ $taxonomy->name ]['cpt'] : null;
+				$cpt = isset( $options['seopress_breadcrumbs_cpt'][ $taxonomy->name ]['cpt'] ) ? sanitize_key( $options['seopress_breadcrumbs_cpt'][ $taxonomy->name ]['cpt'] ) : null;
 				$cpt = get_post_type_object( $cpt );
 
 				if ( 'none' != $cpt && null != $cpt ) {
@@ -740,18 +927,18 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 						$queried_object = get_queried_object();
 						$post_type      = get_post_type_object( 'job_listing' );
 
-						if ( ! empty( get_option( 'job_manager_jobs_page_id' ) ) ) {
-							if ( '' != get_post_meta( get_option( 'job_manager_jobs_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+						if ( ! empty( absint( get_option( 'job_manager_jobs_page_id' ) ) ) ) {
+							if ( '' != get_post_meta( absint( get_option( 'job_manager_jobs_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_post_meta( get_option( 'job_manager_jobs_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-									1 => get_the_permalink( get_option( 'job_manager_jobs_page_id' ) ),
-									2 => get_option( 'job_manager_jobs_page_id' ),
+									0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'job_manager_jobs_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+									1 => get_the_permalink( absint( get_option( 'job_manager_jobs_page_id' ) ) ),
+									2 => absint( get_option( 'job_manager_jobs_page_id' ) ),
 								);
 							} else {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_the_title( get_option( 'job_manager_jobs_page_id' ) ) ),
-									1 => get_page_link( get_option( 'job_manager_jobs_page_id' ) ),
-									2 => get_option( 'job_manager_jobs_page_id' ),
+									0 => wp_strip_all_tags( get_the_title( absint( get_option( 'job_manager_jobs_page_id' ) ) ) ),
+									1 => get_page_link( absint( get_option( 'job_manager_jobs_page_id' ) ) ),
+									2 => absint( get_option( 'job_manager_jobs_page_id' ) ),
 								);
 							}
 						}
@@ -771,20 +958,20 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 								);
 							}
 						}
-					} elseif ( function_exists( 'is_shop' ) && get_option( 'woocommerce_shop_page_id' ) && 'product' == $cpt->name ) { // Shop page.
+					} elseif ( function_exists( 'is_shop' ) && absint( get_option( 'woocommerce_shop_page_id' ) ) && 'product' == $cpt->name ) { // Shop page.
 						// Shop base.
 						if ( '1' !== seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsRemoveShopPage() ) {
-							if ( '' != get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ) {
+							if ( '' != get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ) {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_post_meta( get_option( 'woocommerce_shop_page_id' ), '_seopress_robots_breadcrumbs', true ) ),
-									1 => get_the_permalink( get_option( 'woocommerce_shop_page_id' ) ),
-									2 => get_option( 'woocommerce_shop_page_id' ),
+									0 => wp_strip_all_tags( get_post_meta( absint( get_option( 'woocommerce_shop_page_id' ) ), '_seopress_robots_breadcrumbs', true ) ),
+									1 => get_the_permalink( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+									2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 								);
 							} else {
 								$crumbs[] = array(
-									0 => wp_strip_all_tags( get_the_title( get_option( 'woocommerce_shop_page_id' ) ) ),
-									1 => get_page_link( get_option( 'woocommerce_shop_page_id' ) ),
-									2 => get_option( 'woocommerce_shop_page_id' ),
+									0 => wp_strip_all_tags( get_the_title( absint( get_option( 'woocommerce_shop_page_id' ) ) ) ),
+									1 => get_page_link( absint( get_option( 'woocommerce_shop_page_id' ) ) ),
+									2 => absint( get_option( 'woocommerce_shop_page_id' ) ),
 								);
 							}
 						}
@@ -848,8 +1035,11 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 
 		// Pagination.
 		if ( is_paged() ) {
-			global $wp;
-			$current_url = home_url( add_query_arg( array(), $wp->request ) );
+			// The URL the schemas give the current page: with the site's
+			// trailing slash, and the term URL plus `paged` with plain
+			// permalinks, where the request path is empty and the crumb used
+			// to point at the home page.
+			$current_url = seopress_schema_current_url();
 
 			$current_page = ( get_query_var( 'paged' ) ) ? get_query_var( 'paged' ) : 1;
 
@@ -922,17 +1112,22 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 				}
 
 				// The home label (first crumb) comes from the "Translation for homepage"
-				// option, which is admin-only (manage_options) and intentionally left
-				// unsanitized to allow custom HTML such as SVG icons or <span> wrappers
-				// (see seopress_pro_sanitize_options_fields()). It is rendered as-is.
+				// option, which is left unsanitized on save to allow custom HTML such as
+				// SVG icons or <span> wrappers (see seopress_pro_sanitize_options_fields()).
+				// It went through wp_kses() with the trail's allow list when it was read.
 				// Every other label is dynamic (post titles, term names, author name,
 				// custom breadcrumb meta) and stays escaped to prevent stored XSS.
 				$crumb_label = ( 0 === $sep ) ? $crumb[0] : esc_html( $crumb[0] );
 
+				// The home label is the only one that can hold markup. Its class
+				// lets the inline stylesheet lay that markup out without touching
+				// anything else in a .breadcrumb list.
+				$label_class = ( 0 === $sep ) ? ' class="seopress-breadcrumb-home"' : '';
+
 				if ( true === $display_markup ) {
-					$sp_breadcrumbs_html .= '<span itemprop="name">' . $crumb_label . '</span>';
+					$sp_breadcrumbs_html .= '<span itemprop="name"' . $label_class . '>' . $crumb_label . '</span>';
 				} else {
-					$sp_breadcrumbs_html .= '<span>' . $crumb_label . '</span>';
+					$sp_breadcrumbs_html .= '<span' . $label_class . '>' . $crumb_label . '</span>';
 				}
 
 				if ( $last_key != $sep || true === $linkable ) {
@@ -950,7 +1145,11 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 
 			$here = '';
 			if ( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHere() ) {
-				$here = seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHere();
+				// A stored option printed into the page on every front end
+				// request. Formatting and SVG icons are fine, a script is not, and
+				// SEOPress can hand its settings screens to a role that has no
+				// business running JavaScript on the whole site.
+				$here = wp_kses( seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsI18nHere(), $allowed_html );
 			}
 
 			$nav_class = '';
@@ -1109,10 +1308,10 @@ if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() || 
 			if ( '1' === seopress_pro_get_service( 'OptionPro' )->getBreadcrumbsEnable() ) {
 				if ( true === $echo ) {
 					do_action( 'seopress_breadcrumbs_before_html' );
-					echo $sp_breadcrumbs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Breadcrumb markup assembled by the plugin, filterable by third parties.
+					seopress_pro_breadcrumbs_print( $sp_breadcrumbs );
 					do_action( 'seopress_breadcrumbs_after_html' );
 				} elseif ( false === $echo ) {
-					return do_action( 'seopress_breadcrumbs_before_html' ) . $sp_breadcrumbs . do_action( 'seopress_breadcrumbs_after_html' );
+					return do_action( 'seopress_breadcrumbs_before_html' ) . wp_kses( $sp_breadcrumbs, seopress_pro_breadcrumbs_allowed_html() ) . do_action( 'seopress_breadcrumbs_after_html' );
 				}
 			}
 

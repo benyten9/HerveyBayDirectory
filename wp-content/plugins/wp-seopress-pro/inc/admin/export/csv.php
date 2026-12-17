@@ -57,17 +57,17 @@ if ( '{VERSION}' === SEOPRESS_VERSION || version_compare( SEOPRESS_VERSION, '7.9
 
 		$post_export = '';
 		if ( isset( $_POST['post_export'] ) ) {
-			$post_export = esc_attr( $_POST['post_export'] );
+			$post_export = sanitize_text_field( wp_unslash( $_POST['post_export'] ) );
 		}
 
 		$term_export = '';
 		if ( isset( $_POST['term_export'] ) ) {
-			$term_export = esc_attr( $_POST['term_export'] );
+			$term_export = sanitize_text_field( wp_unslash( $_POST['term_export'] ) );
 		}
 
 		$cpt_export = array();
 		if ( isset( $_POST['cptData'] ) && is_array( $_POST['cptData'] ) ) {
-			foreach ( wp_unslash( $_POST['cptData'] ) as $formData ) {
+			foreach ( map_deep( wp_unslash( $_POST['cptData'] ), 'sanitize_text_field' ) as $formData ) {
 				if ( isset( $formData['name'], $formData['value'] ) && 'post_types[]' === $formData['name'] ) {
 					$post_type = sanitize_text_field( $formData['value'] );
 					// Only keep registered post types so the value can never reach the count query below with injectable characters.
@@ -80,7 +80,7 @@ if ( '{VERSION}' === SEOPRESS_VERSION || version_compare( SEOPRESS_VERSION, '7.9
 
 		$tax_export = array();
 		if ( isset( $_POST['taxData'] ) && is_array( $_POST['taxData'] ) ) {
-			foreach ( wp_unslash( $_POST['taxData'] ) as $formData ) {
+			foreach ( map_deep( wp_unslash( $_POST['taxData'] ), 'sanitize_text_field' ) as $formData ) {
 				if ( isset( $formData['name'], $formData['value'] ) && 'taxonomies[]' === $formData['name'] ) {
 					$taxonomy = sanitize_text_field( $formData['value'] );
 					// Only keep registered taxonomies.

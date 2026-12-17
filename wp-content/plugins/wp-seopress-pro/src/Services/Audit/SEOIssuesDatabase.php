@@ -47,8 +47,15 @@ class SEOIssuesDatabase {
 		seopress_pro_get_service( 'SEOIssuesRepository' )->insertSEOIssue( $items );
 	}
 
-	public function getData( $postId, $columns = array( '*' ) ) {
-		$data = seopress_pro_get_service( 'SEOIssuesRepository' )->getSEOIssue( $postId, $columns );
+	/**
+	 * Read the issues of one type on a post.
+	 *
+	 * @param int             $postId     Post ID.
+	 * @param string|string[] $issue_type The issue type, such as 'img_alt'.
+	 * @return array|null The rows, or null when there are none.
+	 */
+	public function getData( $postId, $issue_type = '' ) {
+		$data = seopress_pro_get_service( 'SEOIssuesRepository' )->getSEOIssue( $postId, $issue_type );
 		return $data;
 	}
 }

@@ -189,6 +189,9 @@ class seopress_pro_options {
 		if ( '1' == seopress_get_toggle_option( 'bot' ) ) {
 			add_submenu_page( 'seopress-option', __( 'Broken links', 'wp-seopress-pro' ), __( 'Broken links', 'wp-seopress-pro' ), seopress_capability( 'edit_broken_links', 'menu' ), 'seopress-broken-links', 'seopress_broken_links_page_render' );
 		}
+		if ( \SEOPressPro\Helpers\LinksGraph\Module::enabled() ) {
+			add_submenu_page( 'seopress-option', __( 'Links graph', 'wp-seopress-pro' ), __( 'Links graph', 'wp-seopress-pro' ), seopress_capability( 'manage_options', 'links_graph' ), 'seopress-links-graph', 'seopress_links_graph_page_render' );
+		}
 		add_submenu_page( 'seopress-option', __( 'License', 'wp-seopress-pro' ), __( 'License', 'wp-seopress-pro' ), seopress_capability( 'manage_options', 'menu' ), 'seopress-license', array( $this, 'seopress_license_page' ) );
 	}
 
@@ -233,6 +236,7 @@ class seopress_pro_options {
 		}
 		require_once __DIR__ . '/wizard/wizard.php';
 		require_once __DIR__ . '/admin-pages/Tools.php';
+		require_once __DIR__ . '/admin-pages/Social.php';
 	}
 
 	/**

@@ -30,3 +30,14 @@
 	background-color: var(--wp-admin-theme-color);
 }
 
+/* ── llms.txt delivery check ── */
+
+/*
+ * The delivery check result sits right after its button and right before the
+ * "What is llms.txt?" panel. .components-notice has no margin of its own, so
+ * space it like the other result notices of the settings screens.
+ */
+.seopress-llms-delivery-notice.components-notice {
+	margin: 12px 0;
+}
+

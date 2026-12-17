@@ -1781,6 +1781,32 @@ if ( ! empty( $sp_schemas_ids ) ) {
 			}
 		}
 
+		// Carousel.
+		if ( 'carousel' === $seopress_pro_rich_snippets_type ) {
+			foreach ( \SEOPressPro\Helpers\Schemas\Carousel::fields() as $key => $field ) {
+				$sentinel = isset( $field['mapping'] ) && 'image' === $field['mapping'] ? 'manual_img_single' : 'manual_single';
+				if ( $sentinel !== get_post_meta( $id, \SEOPressPro\Helpers\Schemas\Carousel::PREFIX . $key, true ) ) {
+					continue;
+				}
+				$name  = 'seopress_pro_schemas[' . absint( $id ) . '][rich_snippets_carousel][' . $key . ']';
+				$value = isset( $seopress_pro_schemas[0][ $id ]['rich_snippets_carousel'][ $key ] ) ? $seopress_pro_schemas[0][ $id ]['rich_snippets_carousel'][ $key ] : '';
+				echo '<p><label for="' . esc_attr( $name ) . '">' . esc_html( $field['label'] ) . '</label><input type="text" id="' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" /><span class="description">' . esc_html( $field['description'] ) . '</span></p>';
+			}
+		}
+
+		// Movie.
+		if ( 'movie' === $seopress_pro_rich_snippets_type ) {
+			foreach ( \SEOPressPro\Helpers\Schemas\Movie::fields() as $key => $field ) {
+				$sentinel = isset( $field['mapping'] ) && 'image' === $field['mapping'] ? 'manual_img_single' : 'manual_single';
+				if ( $sentinel !== get_post_meta( $id, \SEOPressPro\Helpers\Schemas\Movie::PREFIX . $key, true ) ) {
+					continue;
+				}
+				$name  = 'seopress_pro_schemas[' . absint( $id ) . '][rich_snippets_movie][' . $key . ']';
+				$value = isset( $seopress_pro_schemas[0][ $id ]['rich_snippets_movie'][ $key ] ) ? $seopress_pro_schemas[0][ $id ]['rich_snippets_movie'][ $key ] : '';
+				echo '<p><label for="' . esc_attr( $name ) . '">' . esc_html( $field['label'] ) . '</label><input type="text" id="' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" /><span class="description">' . esc_html( $field['description'] ) . '</span></p>';
+			}
+		}
+
 		// Software App.
 		if ( 'softwareapp' == $seopress_pro_rich_snippets_type ) {
 			if ( 'manual_single' == $seopress_pro_rich_snippets_softwareapp_name ) {

@@ -185,8 +185,8 @@ if ( '1' === seopress_get_toggle_option( 'google-analytics' ) && '1' !== seopres
 			if ( isset( $_POST['seopress_matomo_dashboard_widget_options'] ) ) {
 				check_admin_referer( 'seopress_matomo_dashboard_widget_options' );
 
-				$widget_options['period'] = $_POST['seopress_matomo_dashboard_widget_options']['period'];
-				$widget_options['type']   = $_POST['seopress_matomo_dashboard_widget_options']['type'];
+				$widget_options['period'] = sanitize_text_field( wp_unslash( $_POST['seopress_matomo_dashboard_widget_options']['period'] ) );
+				$widget_options['type']   = sanitize_text_field( wp_unslash( $_POST['seopress_matomo_dashboard_widget_options']['type'] ) );
 				// Save update.
 				update_option( 'seopress_matomo_dashboard_widget_options', $widget_options );
 				delete_transient( 'seopress_results_matomo' );

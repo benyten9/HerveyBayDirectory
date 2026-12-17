@@ -179,7 +179,7 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 		$this->steps = apply_filters( 'seopress_setup_csv_wizard_steps', $default_steps );
 
 		$this->step                   = isset( $_REQUEST['step'] ) ? sanitize_key( $_REQUEST['step'] ) : current( array_keys( $this->steps ) );
-		$this->file                   = isset( $_REQUEST['file'] ) ? wp_normalize_path( seopress_clean( wp_unslash( $_REQUEST['file'] ) ) ) : '';
+		$this->file                   = isset( $_REQUEST['file'] ) ? wp_normalize_path( seopress_clean( wp_unslash( $_REQUEST['file'] ) ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- seopress_clean() is the plugin sanitizer, see inc/admin/import/class-csv-wizard.php.
 
 		// The path travels through the request from step to step. The importer
 		// refuses to read outside the allowed directories, but the steps before
@@ -188,8 +188,8 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 		if ( '' !== $this->file && ! SEOPRESS_CSV_Importer::is_file_within_allowed_dirs( $this->file ) ) {
 			$this->file = '';
 		}
-		$this->delimiter              = ! empty( $_REQUEST['delimiter'] ) ? seopress_clean( wp_unslash( $_REQUEST['delimiter'] ) ) : 'auto';
-		$this->import_ignore_metadata = ! empty( $_REQUEST['import_ignore_metadata'] ) ? esc_attr( $_REQUEST['import_ignore_metadata'] ) : false;
+		$this->delimiter              = ! empty( $_REQUEST['delimiter'] ) ? seopress_clean( wp_unslash( $_REQUEST['delimiter'] ) ) : 'auto'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- seopress_clean() is the plugin sanitizer, see inc/admin/import/class-csv-wizard.php.
+		$this->import_ignore_metadata = ! empty( $_REQUEST['import_ignore_metadata'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['import_ignore_metadata'] ) ) : false;
 
 		// Import mappings for CSV data.
 		include_once __DIR__ . '/mapping.php';
@@ -562,7 +562,7 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 
 		$this->delimiter = $delimiter;
 
-		wp_redirect( esc_url_raw( $this->get_next_step_link() ) );
+		wp_safe_redirect( esc_url_raw( $this->get_next_step_link() ) );
 		exit;
 	}
 
@@ -601,7 +601,7 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 				// Avoid collisions between concurrent private imports.
 				'unique_filename_callback' => 'seopress_import_file_name',
 			);
-			$import    = $_FILES['import'];
+			$import    = $_FILES['import']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Upload array handed straight to wp_handle_upload(), which validates it against $overrides.
 
 			add_filter( 'upload_dir', array( __CLASS__, 'filter_upload_dir' ) );
 			try {
@@ -822,10 +822,10 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 		}
 
 		if ( ! empty( $_POST['map_from'] ) && ! empty( $_POST['map_to'] ) ) {
-			$mapping_from = seopress_clean( wp_unslash( $_POST['map_from'] ) );
-			$mapping_to   = seopress_clean( wp_unslash( $_POST['map_to'] ) );
+			$mapping_from = seopress_clean( wp_unslash( $_POST['map_from'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- seopress_clean() is the plugin sanitizer, see inc/admin/import/class-csv-wizard.php.
+			$mapping_to   = seopress_clean( wp_unslash( $_POST['map_to'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- seopress_clean() is the plugin sanitizer, see inc/admin/import/class-csv-wizard.php.
 		} else {
-			wp_redirect( esc_url_raw( $this->get_next_step_link( 'upload' ) ) );
+			wp_safe_redirect( esc_url_raw( $this->get_next_step_link( 'upload' ) ) );
 			exit;
 		}
 		wp_localize_script(
@@ -1095,7 +1095,7 @@ class SEOPRESS_CSV_Setup_Wizard_Controller {
 			'tw_title'        => esc_html__( 'X title', 'wp-seopress-pro' ),
 			'tw_desc'         => esc_html__( 'X description', 'wp-seopress-pro' ),
 			'tw_img'          => esc_html__( 'X thumbnail', 'wp-seopress-pro' ),
-			'noindex'         => esc_html__( 'noindex? (yes)', 'wp-seopress-pro' ),
+			'noindex'         => esc_html__( 'noindex? (yes, or index for posts)', 'wp-seopress-pro' ),
 			'nofollow'        => esc_html__( 'nofollow? (yes)', 'wp-seopress-pro' ),
 			'noimageindex'    => esc_html__( 'noimageindex? (yes)', 'wp-seopress-pro' ),
 			'nosnippet'       => esc_html__( 'nosnippet? (yes)', 'wp-seopress-pro' ),

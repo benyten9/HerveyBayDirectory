@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SEOPress\Models\GetJsonData;
+use SEOPressPro\Helpers\AuthorAvatar;
 use SEOPressPro\Helpers\Schemas\PersonId;
 use SEOPressPro\Helpers\SocialProfiles;
 use SEOPressPro\Models\JsonSchemaValue;
@@ -53,8 +54,8 @@ class Author extends JsonSchemaValue implements GetJsonData {
 
 				// Image (avatar).
 				if ( isset( $data['image'] ) && '[[image]]' === $data['image'] ) {
-					$avatar = get_avatar_url( $user_id, array( 'size' => 512 ) );
-					if ( ! empty( $avatar ) && false !== $avatar ) {
+					$avatar = AuthorAvatar::getUrl( $user_id );
+					if ( '' !== $avatar ) {
 						$data['image'] = esc_url( $avatar );
 					} else {
 						unset( $data['image'] );

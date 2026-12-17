@@ -20,6 +20,20 @@ use SEOPress\Core\Hooks\ExecuteHooks;
 class BotSearchConsole implements ExecuteHooks {
 
 	/**
+	 * How long the rows of a fetch can be saved, in seconds.
+	 *
+	 * @var int
+	 */
+	const FETCHED_ROWS_LIFETIME = HOUR_IN_SECONDS;
+
+	/**
+	 * Cron hook deleting the rows of a fetch once they can no longer be saved.
+	 *
+	 * @var string
+	 */
+	const DELETE_FETCHED_ROWS_HOOK = 'seopress_gsc_delete_fetched_rows';
+
+	/**
 	 * Hooks.
 	 *
 	 * @return void
@@ -27,6 +41,7 @@ class BotSearchConsole implements ExecuteHooks {
 	public function hooks() {
 		add_action( 'wp_ajax_seopress_request_data_search_console', array( $this, 'handleSearchConsole' ) );
 		add_action( 'wp_ajax_seopress_request_save_search_console', array( $this, 'handle' ) );
+		add_action( self::DELETE_FETCHED_ROWS_HOOK, array( __CLASS__, 'deleteFetchedRows' ) );
 	}
 
 	/**
@@ -37,12 +52,14 @@ class BotSearchConsole implements ExecuteHooks {
 	public function handleSearchConsole() {
 		check_ajax_referer( 'seopress_nonce_search_console' );
 
+		// Answer in JSON, as the save does: returning left admin-ajax.php to
+		// print "0", which the browser could not tell from a real answer.
 		if ( ! is_admin() ) {
-			return;
+			wp_send_json_error( 'not_authorized' );
 		}
 
 		if ( ! current_user_can( seopress_capability( 'manage_options', 'bot' ) ) ) { // phpcs:ignore
-			return;
+			wp_send_json_error( 'not_authorized' );
 		}
 
 		// Get Google API Key.
@@ -67,19 +84,72 @@ class BotSearchConsole implements ExecuteHooks {
 				}
 			}
 
-			set_transient( self::fetchedRowsKey(), $fetched, HOUR_IN_SECONDS );
+			if ( ! self::storeFetchedRows( $fetched ) ) {
+				wp_send_json_error( 'not_stored' );
+			}
 		}
 
 		wp_send_json_success( $rows );
 	}
 
 	/**
-	 * Transient holding the rows Google answered for the current user.
+	 * Option holding the rows Google answered to a user's last fetch.
+	 *
+	 * @param int|null $user_id User ID, the current user by default.
 	 *
 	 * @return string
 	 */
-	protected static function fetchedRowsKey() {
-		return 'seopress_gsc_fetched_rows_' . get_current_user_id();
+	protected static function fetchedRowsKey( $user_id = null ) {
+		return 'seopress_gsc_fetched_rows_' . ( null === $user_id ? get_current_user_id() : (int) $user_id );
+	}
+
+	/**
+	 * Keep the rows of a fetch until the browser has sent them all back.
+	 *
+	 * They were kept in a transient, which lives only in the object cache when
+	 * a drop-in is installed. When the cache backend is unreachable, or evicts
+	 * the entry, the transient is gone by the next request and every save
+	 * failed as "expired". A non-autoloaded option is always written to the
+	 * database.
+	 *
+	 * @param array $fetched Metrics keyed by URL.
+	 *
+	 * @return bool False when the database did not store them.
+	 */
+	protected static function storeFetchedRows( $fetched ) {
+		$key = self::fetchedRowsKey();
+
+		delete_option( $key );
+		$stored = add_option(
+			$key,
+			array(
+				'time' => time(),
+				'rows' => $fetched,
+			),
+			'',
+			false
+		);
+
+		if ( ! $stored ) {
+			return false;
+		}
+
+		// Remove them once they can no longer be saved, as the transient did.
+		wp_clear_scheduled_hook( self::DELETE_FETCHED_ROWS_HOOK, array( get_current_user_id() ) );
+		wp_schedule_single_event( time() + self::FETCHED_ROWS_LIFETIME + MINUTE_IN_SECONDS, self::DELETE_FETCHED_ROWS_HOOK, array( get_current_user_id() ) );
+
+		return true;
+	}
+
+	/**
+	 * Delete the rows of a user's last fetch.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public static function deleteFetchedRows( $user_id ) {
+		delete_option( self::fetchedRowsKey( $user_id ) );
 	}
 
 	/**
@@ -136,10 +206,17 @@ class BotSearchConsole implements ExecuteHooks {
 		// Only rows Google answered to this user's last fetch are saved, with
 		// the metrics Google gave. The browser is trusted with the batching, not
 		// with the numbers: posting forged rows wrote any metric on any post.
-		$fetched = get_transient( self::fetchedRowsKey() );
-		if ( ! is_array( $fetched ) ) {
+		$stored = get_option( self::fetchedRowsKey() );
+		if ( ! is_array( $stored ) || ! isset( $stored['time'], $stored['rows'] ) || ! is_array( $stored['rows'] ) ) {
+			wp_send_json_error( 'not_found' );
+		}
+
+		if ( (int) $stored['time'] + self::FETCHED_ROWS_LIFETIME < time() ) {
+			self::deleteFetchedRows( get_current_user_id() );
 			wp_send_json_error( 'expired' );
 		}
+
+		$fetched = $stored['rows'];
 
 		$service = seopress_pro_get_service( 'SearchConsole' );
 

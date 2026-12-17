@@ -642,16 +642,19 @@ class Product extends JsonSchemaValue implements GetJsonData {
 					(string) $currency,
 					\SEOPressPro\Helpers\WooCommerceShipping::cache_signature( $product )
 				);
-				if ( isset( $shipping_details_cache[ $cache_key ] ) ) {
-					return $shipping_details_cache[ $cache_key ];
+				// See the automatic path: what is published also depends on
+				// the free shipping thresholds the product price reaches.
+				$view_key = $cache_key . '|' . \SEOPressPro\Helpers\WooCommerceShipping::order_amount( $product );
+				if ( isset( $shipping_details_cache[ $view_key ] ) ) {
+					return $shipping_details_cache[ $view_key ];
 				}
 
 				// Persist cache if an object cache is available. The plugin version is part of the hash so
 				// offers cached by a previous release are not served after an update.
-				$object_cache_key = 'wc_shipping_details_schema_' . md5( $cache_key . '|' . SEOPRESS_PRO_VERSION );
+				$object_cache_key = 'wc_shipping_details_schema_' . md5( $view_key . '|' . SEOPRESS_PRO_VERSION );
 				$cached           = wp_cache_get( $object_cache_key, 'seopress_pro' );
 				if ( is_array( $cached ) ) {
-					$shipping_details_cache[ $cache_key ] = $cached;
+					$shipping_details_cache[ $view_key ] = $cached;
 					return $cached;
 				}
 
@@ -666,6 +669,8 @@ class Product extends JsonSchemaValue implements GetJsonData {
 					\SEOPressPro\Helpers\WooCommerceShipping::set_cached_offers( 'schema|' . $cache_key, $schema );
 				}
 
+				$schema = \SEOPressPro\Helpers\WooCommerceShipping::reachable_offers( $schema, $product );
+
 				/**
 				 * Filter the generated WooCommerce shippingDetails schema.
 				 *
@@ -677,7 +682,7 @@ class Product extends JsonSchemaValue implements GetJsonData {
 				 */
 				$schema = apply_filters( 'seopress_pro_wc_schema_shipping_details', $schema, $product, $context );
 
-				$shipping_details_cache[ $cache_key ] = $schema;
+				$shipping_details_cache[ $view_key ] = $schema;
 				wp_cache_set( $object_cache_key, $schema, 'seopress_pro', HOUR_IN_SECONDS );
 			}
 		}
@@ -731,7 +736,11 @@ class Product extends JsonSchemaValue implements GetJsonData {
 						'currency'            => $currency,
 						'shippingDestination' => $rate_group['destinations'],
 					);
-					$schema[]                          = seopress_get_service( 'JsonSchemaGenerator' )->getJsonFromSchema( OfferShippingDetails::NAME, $contextWithVariables, array( 'remove_empty' => false ) );
+					// The threshold rides along, see the automatic path.
+					$schema[] = \SEOPressPro\Helpers\WooCommerceShipping::with_min_amount(
+						seopress_get_service( 'JsonSchemaGenerator' )->getJsonFromSchema( OfferShippingDetails::NAME, $contextWithVariables, array( 'remove_empty' => false ) ),
+						$method
+					);
 				}
 			}
 		}

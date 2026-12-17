@@ -20,6 +20,7 @@ function seopress_pro_sanitize_options_fields( $input ) {
 		'seopress_404_redirect_custom_url',
 		'seopress_404_enable_mails_from',
 		'seopress_404_exclude_paths',
+		'seopress_404_site_aliases',
 		'seopress_404_default_param',
 		'seopress_news_name',
 		'seopress_htaccess_file',
@@ -76,6 +77,7 @@ function seopress_pro_sanitize_options_fields( $input ) {
 		'seopress_mu_white_label_plugin_list_website',
 		'seopress_ps_api_key',
 		'seopress_ps_url',
+		'seopress_ps_cron_enable',
 		'seopress_video_youtube_api_key',
 		'seopress_ai_openai_api_key',
 		'seopress_ai_deepseek_api_key',
@@ -84,6 +86,7 @@ function seopress_pro_sanitize_options_fields( $input ) {
 		'seopress_ai_claude_api_key',
 		'seopress_ai_seopress_api_key',
 		'seopress_ai_custom_instructions',
+		'seopress_ai_image_custom_instructions',
 		'seopress_seo_alerts_recipients',
 		'seopress_seo_alerts_slack_webhook_url',
 		'seopress_bot_scan_settings_email',
@@ -199,17 +202,46 @@ function seopress_pro_sanitize_options_fields( $input ) {
 				continue;
 			} elseif ( 'seopress_404_exclude_paths' == $value ) {
 				$input[ $value ] = sanitize_textarea_field( $input[ $value ] );
+			} elseif ( 'seopress_404_site_aliases' === $value ) {
+				$input[ $value ] = sanitize_textarea_field( $input[ $value ] );
 			} elseif ( 'seopress_ai_custom_instructions' == $value ) {
+				$input[ $value ] = sanitize_textarea_field( $input[ $value ] );
+			} elseif ( 'seopress_ai_image_custom_instructions' === $value ) {
 				$input[ $value ] = sanitize_textarea_field( $input[ $value ] );
 			} elseif ( ! empty( $input[ $value ] ) ) {
 				$input[ $value ] = sanitize_text_field( $input[ $value ] );
 			}
 		} else {
 			if ( 'seopress_local_business_opening_hours' == $value ) {
-				$input['seopress_local_business_opening_hours'] = ( isset( $_POST['seopress_local_business_opening_hours'] ) ) ? $_POST['seopress_local_business_opening_hours'] : null;
+				$input['seopress_local_business_opening_hours'] = ( isset( $_POST['seopress_local_business_opening_hours'] ) ) ? map_deep( wp_unslash( $_POST['seopress_local_business_opening_hours'] ), 'sanitize_text_field' ) : null;
 			}
 			if ( 'seopress_local_business_postal_code' === $value ) {
 				$input['seopress_local_business_postal_code'] = ( isset( $_POST['seopress_local_business_postal_code'] ) ) ? sanitize_text_field( $_POST['seopress_local_business_postal_code'] ) : null;
+			}
+		}
+	}
+
+	// These labels are printed as HTML: the breadcrumb home and "here" labels
+	// on the front end, the white label icon and menu title in the admin bar
+	// and menu of every administrator. They are left out of the list above so
+	// that an administrator can use an icon or a wrapper. Raw HTML is only for
+	// users WordPress trusts with it, as in post content: anyone else saving
+	// these settings (a role delegated the PRO area, a sub-site administrator
+	// on multisite, everyone under DISALLOW_UNFILTERED_HTML) is limited to
+	// the post HTML allow-list.
+	if ( ! current_user_can( 'unfiltered_html' ) ) {
+		$html_labels = array(
+			'seopress_breadcrumbs_i18n_home',
+			'seopress_breadcrumbs_i18n_here',
+			'seopress_white_label_admin_bar_icon',
+			'seopress_white_label_admin_title',
+			'seopress_mu_white_label_admin_title',
+		);
+		foreach ( $html_labels as $html_label ) {
+			if ( isset( $input[ $html_label ] ) && is_string( $input[ $html_label ] ) ) {
+				$input[ $html_label ] = wp_kses_post( $input[ $html_label ] );
+			} elseif ( isset( $input[ $html_label ] ) ) {
+				$input[ $html_label ] = '';
 			}
 		}
 	}

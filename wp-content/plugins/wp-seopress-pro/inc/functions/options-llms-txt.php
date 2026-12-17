@@ -238,7 +238,8 @@ function seopress_llms_query_posts( $args, $lang = '' ) {
 	}
 
 	try {
-		$posts = get_posts( $args );
+		// The posts of a noindex post type are left out, unless set to index.
+		$posts = \SEOPressPro\Helpers\NoIndexPostTypes::get_posts( $args );
 	} finally {
 		// Restore WPML language.
 		if ( function_exists( 'seopress_wpml_close_language_switch' ) ) {

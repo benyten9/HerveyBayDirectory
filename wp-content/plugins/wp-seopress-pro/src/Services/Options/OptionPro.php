@@ -296,6 +296,18 @@ class OptionPro {
 	}
 
 	/**
+	 * Hostnames that answer on this install and are redirected to the home URL,
+	 * one per line, as typed in the settings.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string|null
+	 */
+	public function get404SiteAliases() {
+		return $this->searchOptionByKey( 'seopress_404_site_aliases' );
+	}
+
+	/**
 	 * Default Query Parameters mode applied to newly created redirects.
 	 *
 	 * Returns one of 'exact_match', 'without_param', 'with_ignored_param'.
@@ -840,6 +852,28 @@ class OptionPro {
 	}
 
 	/**
+	 * Whether new posts are inspected with Google a few days after they are published.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @return string|null '1' when on.
+	 */
+	public function getGSCAutoInspect() {
+		return $this->searchOptionByKey( 'seopress_gsc_auto_inspect' );
+	}
+
+	/**
+	 * Days to wait after publishing before the automatic inspection.
+	 *
+	 * @since 10.5.1
+	 *
+	 * @return string|null
+	 */
+	public function getGSCAutoInspectDelay() {
+		return $this->searchOptionByKey( 'seopress_gsc_auto_inspect_delay' );
+	}
+
+	/**
 	 * @since 7.1.0
 	 *
 	 * @return string
@@ -1020,7 +1054,7 @@ class OptionPro {
 
 	/**
 	 * Site-wide custom instructions (voice/tone) added to every AI
-	 * title/description generation prompt.
+	 * title/description and image metadata generation prompt.
 	 *
 	 * @since 10.1.0
 	 *
@@ -1028,5 +1062,29 @@ class OptionPro {
 	 */
 	public function getAICustomInstructions() {
 		return $this->searchOptionByKey( 'seopress_ai_custom_instructions' );
+	}
+
+	/**
+	 * Custom instructions added to the AI image metadata prompt only (alt
+	 * text, caption, description), after the site-wide ones.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string
+	 */
+	public function getAIImageCustomInstructions() {
+		return $this->searchOptionByKey( 'seopress_ai_image_custom_instructions' );
+	}
+
+	/**
+	 * Add the title and target keywords of the post an image is attached to
+	 * the AI image metadata prompt. Off by default.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string|null "1" when on.
+	 */
+	public function getAIImagePostContext() {
+		return $this->searchOptionByKey( 'seopress_ai_image_post_context' );
 	}
 }

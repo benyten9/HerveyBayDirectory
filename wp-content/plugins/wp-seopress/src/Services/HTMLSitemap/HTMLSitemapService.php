@@ -100,10 +100,15 @@ class HTMLSitemapService {
 			}
 
 			if ( ! empty( $atts['cpt'] ) ) {
-				unset( $post_types_list );
-				$cpt = explode( ',', $atts['cpt'] );
-				foreach ( $cpt as $value ) {
-					$post_types_list[ $value ] = array( 'include' => '1' );
+				// The attribute comes from post content, so any author picks
+				// the post types. Only those a visitor may browse are listed:
+				// a non-public type such as WooCommerce coupons (whose titles
+				// are the codes) must not be printed on a page.
+				$post_types_list = array();
+				foreach ( array_map( 'trim', explode( ',', (string) $atts['cpt'] ) ) as $value ) {
+					if ( '' !== $value && post_type_exists( $value ) && is_post_type_viewable( $value ) ) {
+						$post_types_list[ $value ] = array( 'include' => '1' );
+					}
 				}
 			}
 
@@ -139,16 +144,21 @@ class HTMLSitemapService {
 					$html .= '<div class="sp-wrap-cpt">';
 				}
 
-				$obj = get_post_type_object( $cpt_key );
+				$obj     = get_post_type_object( $cpt_key );
+				$heading = strlen( $html );
+				$archive = '';
 				if ( $obj ) {
-					$cpt_name = apply_filters( 'seopress_sitemaps_html_cpt_name', $obj->labels->name, $obj->name );
+					// Filtered before the hook: callbacks may return any markup, an inline SVG for instance.
+					$cpt_name = apply_filters( 'seopress_sitemaps_html_cpt_name', wp_kses_post( $obj->labels->name ), $obj->name );
 					$html    .= '<h2 class="sp-cpt-name">' . $cpt_name . '</h2>';
 
 					// Add archive link if post type has archives enabled.
 					if ( $this->hasPostTypeArchive( $cpt_key ) ) {
-						$html .= $this->renderArchiveLink( $cpt_key, $obj );
+						$archive = $this->renderArchiveLink( $cpt_key, $obj );
+						$html   .= $archive;
 					}
 				}
+				$content = strlen( $html );
 
 				foreach ( $cpt_value as $_cpt_key => $_cpt_value ) {
 					if ( '1' === $_cpt_value ) {
@@ -174,6 +184,11 @@ class HTMLSitemapService {
 					}
 				}
 
+				// A noindex post type may have nothing to list: no heading alone.
+				if ( '' === $archive && strlen( $html ) === $content && \SEOPress\Helpers\NoIndexPostTypes::is_excluded( $cpt_key ) ) {
+					$html = substr( $html, 0, $heading );
+				}
+
 				if ( ! empty( $cpt_value ) ) {
 					$html .= '</div>';
 				}
@@ -182,7 +197,26 @@ class HTMLSitemapService {
 			$html .= '</div>';
 		}
 
-		return $html;
+		return $this->neutralizeShortcodes( $html );
+	}
+
+	/**
+	 * Encode the square brackets so no listed title or name runs as a shortcode.
+	 *
+	 * The sitemap is printed inside the_content, from its own filter or from the
+	 * block, before WordPress runs do_shortcode() on the result. Titles may come
+	 * from users who cannot publish shortcodes, such as forum participants.
+	 *
+	 * The leading zero matters: unescape_invalid_shortcodes() turns &#91; back
+	 * into a bracket at the end of do_shortcode(), but leaves &#091; alone. A
+	 * title already holding &#91; gets the same treatment.
+	 *
+	 * @param string $html The sitemap markup.
+	 *
+	 * @return string
+	 */
+	private function neutralizeShortcodes( $html ) { // phpcs:ignore -- Same naming as the other methods of this class.
+		return str_replace( array( '[', ']', '&#91;', '&#93;' ), array( '&#091;', '&#093;', '&#091;', '&#093;' ), $html );
 	}
 
 	/**
@@ -272,7 +306,7 @@ class HTMLSitemapService {
 	 * @return array
 	 */
 	private function getQueryArgs( $cpt_key, $exclude_option, $order_option, $orderby_option ) { // phpcs:ignore -- TODO: check if method is outside this class before renaming.
-		return array(
+		$args = array(
 			'posts_per_page'   => 1000,
 			'order'            => $order_option,
 			'orderby'          => $orderby_option,
@@ -301,6 +335,9 @@ class HTMLSitemapService {
 			'no_found_rows'    => true,
 			'nopaging'         => true,
 		);
+
+		// A noindex post type only lists the posts set to index.
+		return \SEOPress\Helpers\NoIndexPostTypes::restrict_query( $args, $cpt_key );
 	}
 
 	/**
@@ -370,7 +407,7 @@ class HTMLSitemapService {
 		foreach ( $cats as $cat ) {
 			if ( ! is_wp_error( $cat ) && is_object( $cat ) ) {
 				$html .= '<div class="sp-wrap-cat">';
-				$html .= '<h3 class="sp-cat-name"><a href="' . get_term_link( $cat->term_id ) . '">' . $cat->name . '</a></h3>';
+				$html .= '<h3 class="sp-cat-name"><a href="' . esc_url( get_term_link( $cat->term_id ) ) . '">' . esc_html( $cat->name ) . '</a></h3>';
 
 				if ( 'post' === $cpt_key ) {
 					unset( $args['cat'] );

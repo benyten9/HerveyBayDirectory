@@ -73,6 +73,12 @@ function seopress_get_schema_html_part( $type, $data, $key_schema = 0 ) {
 		case 'book':
 			seopress_get_schema_metaboxe_book( $data, $key_schema );
 			break;
+		case 'carousel':
+			seopress_get_schema_metaboxe_carousel( $data, $key_schema );
+			break;
+		case 'movie':
+			seopress_get_schema_metaboxe_movie( $data, $key_schema );
+			break;
 		case 'software':
 			seopress_get_schema_metaboxe_software( $data, $key_schema );
 			break;
@@ -94,11 +100,11 @@ function seopress_get_schema_html_part( $type, $data, $key_schema = 0 ) {
  * @return array
  */
 function seopress_get_keys_rich_snippets() {
-	$book_keys = array();
-	foreach ( \SEOPressPro\Helpers\Schemas\Book::meta_keys() as $meta_key ) {
-		$book_keys[ $meta_key ] = array( 'key' => $meta_key, 'post_key' => ltrim( $meta_key, '_' ) );
+	$helper_keys = array();
+	foreach ( array_merge( \SEOPressPro\Helpers\Schemas\Book::meta_keys(), \SEOPressPro\Helpers\Schemas\Carousel::meta_keys(), \SEOPressPro\Helpers\Schemas\Movie::meta_keys() ) as $meta_key ) {
+		$helper_keys[ $meta_key ] = array( 'key' => $meta_key, 'post_key' => ltrim( $meta_key, '_' ) );
 	}
-	return $book_keys + array(
+	return $helper_keys + array(
 		'_seopress_pro_rich_snippets_type'                 => array(
 			'key'      => '_seopress_pro_rich_snippets_type',
 			'post_key' => 'seopress_pro_rich_snippets_type',
@@ -763,6 +769,10 @@ function seopress_get_keys_rich_snippets() {
 			'key'      => '_seopress_pro_rich_snippets_review_body',
 			'post_key' => 'seopress_pro_rich_snippets_review_body',
 		),
+		'_seopress_pro_rich_snippets_review_author'        => array(
+			'key'      => '_seopress_pro_rich_snippets_review_author',
+			'post_key' => 'seopress_pro_rich_snippets_review_author',
+		),
 		'_seopress_pro_rich_snippets_custom'               => array(
 			'key'      => '_seopress_pro_rich_snippets_custom',
 			'post_key' => 'seopress_pro_rich_snippets_custom',
@@ -864,6 +874,18 @@ function seopress_pro_admin_std_metaboxe_display() {
 				'value' => 'book',
 				'label' => esc_html__( 'Book', 'wp-seopress-pro' ),
 				'key_html_part' => 'book',
+			),
+			array(
+				'file'          => dirname( __DIR__ ) . '/schemas/manual/Carousel.php',
+				'value'         => 'carousel',
+				'label'         => esc_html__( 'Carousel (ItemList)', 'wp-seopress-pro' ),
+				'key_html_part' => 'carousel',
+			),
+			array(
+				'file'          => dirname( __DIR__ ) . '/schemas/manual/Movie.php',
+				'value'         => 'movie',
+				'label'         => esc_html__( 'Movie', 'wp-seopress-pro' ),
+				'key_html_part' => 'movie',
 			),
 			array(
 				'file'          => dirname( __DIR__ ) . '/schemas/manual/SoftwareApp.php',
@@ -1113,7 +1135,7 @@ function seopress_pro_admin_std_metaboxe_display() {
 	 */
 	function seopress_pro_save_metabox( $post_id, $post ) {
 		// Nonce.
-		if ( ! isset( $_POST['seopress_pro_cpt_nonce'] ) || ! wp_verify_nonce( $_POST['seopress_pro_cpt_nonce'], plugin_basename( __FILE__ ) ) ) {
+		if ( ! isset( $_POST['seopress_pro_cpt_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['seopress_pro_cpt_nonce'] ) ), plugin_basename( __FILE__ ) ) ) {
 			return $post_id;
 		}
 
@@ -1153,13 +1175,18 @@ function seopress_pro_admin_std_metaboxe_display() {
 			if ( ! seopress_get_service( 'EnqueueModuleMetabox' )->canEnqueue() ) {
 				$_seopress_pro_rich_snippets_videos_duration = null;
 				if ( isset( $_POST['seopress_pro_rich_snippets_videos_duration'] ) ) {
-					$duration = $_POST['seopress_pro_rich_snippets_videos_duration'];
+					$duration = sanitize_text_field( wp_unslash( $_POST['seopress_pro_rich_snippets_videos_duration'] ) );
 					$findme   = ':';
 					$pos      = strpos( $duration, $findme );
 					if ( false === $pos ) {
-						$_POST['seopress_pro_rich_snippets_videos_duration'] = '00:' . $_POST['seopress_pro_rich_snippets_videos_duration'];
+						$duration = '00:' . $duration;
+
+						// The generic save loop further down reads this key back
+						// through its 'post_key' mapping, so the normalised value
+						// has to go back into $_POST, slashed like the rest of it.
+						$_POST['seopress_pro_rich_snippets_videos_duration'] = wp_slash( $duration );
 					}
-					$_seopress_pro_rich_snippets_videos_duration = esc_html( $_POST['seopress_pro_rich_snippets_videos_duration'] );
+					$_seopress_pro_rich_snippets_videos_duration = esc_html( $duration );
 				}
 
 				if ( ! isset( $_POST['seopress_pro_rich_snippets_data'] ) ) {

@@ -46,6 +46,17 @@ class SitemapOptionPro {
 	}
 
 	/**
+	 * Leave out of the XML sitemaps the URLs a redirection answers.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @return string|null
+	 */
+	public function getSitemapExcludeRedirected() {
+		return $this->searchOptionByKey( 'seopress_xml_sitemap_exclude_redirected' );
+	}
+
+	/**
 	 * Auto-fill the automatic Video schema from the first YouTube video detected in the post content.
 	 *
 	 * @since 9.9.0

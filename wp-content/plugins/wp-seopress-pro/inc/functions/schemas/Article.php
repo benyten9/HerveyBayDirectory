@@ -45,6 +45,7 @@ function seopress_automatic_rich_snippets_articles_option( $schema_datas ) {
 				'@type' => 'WebPage',
 				'@id'   => $article_canonical,
 			);
+			$json['url']              = $article_canonical;
 		}
 
 		$json['headline'] = $article_title;
@@ -105,7 +106,7 @@ function seopress_automatic_rich_snippets_articles_option( $schema_datas ) {
 
 		if ( ! empty( seopress_get_service( 'SocialOption' )->getSocialKnowledgeName() ) ) {
 			$json['publisher'] = array(
-				'@type' => 'Organization',
+				'@type' => \SEOPressPro\Helpers\PublisherEntity::get_type(),
 				'name'  => seopress_get_service( 'SocialOption' )->getSocialKnowledgeName(),
 			);
 

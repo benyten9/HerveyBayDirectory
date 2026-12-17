@@ -1048,16 +1048,20 @@ function seopress_get_shipping_schema( $wc_product ) {
 		(string) $currency,
 		\SEOPressPro\Helpers\WooCommerceShipping::cache_signature( $wc_product )
 	);
-	if ( isset( $shipping_offers_cache[ $cache_key ] ) ) {
-		return $shipping_offers_cache[ $cache_key ];
+	// The offers are computed per shipping class, but which free shipping
+	// thresholds the product reaches depends on its price, and so does what
+	// is published.
+	$view_key = $cache_key . '|' . \SEOPressPro\Helpers\WooCommerceShipping::order_amount( $wc_product );
+	if ( isset( $shipping_offers_cache[ $view_key ] ) ) {
+		return $shipping_offers_cache[ $view_key ];
 	}
 
 	// Persist cache if an object cache is available. The plugin version is part of the hash so
 	// offers cached by a previous release are not served after an update.
-	$object_cache_key = 'wc_shipping_details_' . md5( $cache_key . '|' . SEOPRESS_PRO_VERSION );
+	$object_cache_key = 'wc_shipping_details_' . md5( $view_key . '|' . SEOPRESS_PRO_VERSION );
 	$cached           = wp_cache_get( $object_cache_key, 'seopress_pro' );
 	if ( is_array( $cached ) ) {
-		$shipping_offers_cache[ $cache_key ] = $cached;
+		$shipping_offers_cache[ $view_key ] = $cached;
 		return $cached;
 	}
 
@@ -1070,6 +1074,8 @@ function seopress_get_shipping_schema( $wc_product ) {
 		\SEOPressPro\Helpers\WooCommerceShipping::set_cached_offers( 'auto|' . $cache_key, $shipping_offers );
 	}
 
+	$shipping_offers = \SEOPressPro\Helpers\WooCommerceShipping::reachable_offers( $shipping_offers, $wc_product );
+
 	/**
 	 * Filter the generated WooCommerce shippingDetails schema.
 	 *
@@ -1080,7 +1086,7 @@ function seopress_get_shipping_schema( $wc_product ) {
 	 */
 	$shipping_offers = apply_filters( 'seopress_pro_wc_schema_shipping_details', $shipping_offers, $wc_product );
 
-	$shipping_offers_cache[ $cache_key ] = $shipping_offers;
+	$shipping_offers_cache[ $view_key ] = $shipping_offers;
 	wp_cache_set( $object_cache_key, $shipping_offers, 'seopress_pro', HOUR_IN_SECONDS );
 
 	return $shipping_offers;
@@ -1129,14 +1135,19 @@ function seopress_pro_compute_wc_shipping_offers( $wc_product, $currency ) {
 			$rate_groups = \SEOPressPro\Helpers\WooCommerceShipping::group_by_amount( $method, $wc_product, $zone_shipping_destination );
 
 			foreach ( $rate_groups as $rate_group ) {
-				$shipping_offers[] = array(
-					'@type'               => 'OfferShippingDetails',
-					'shippingDestination' => $rate_group['destinations'],
-					'shippingRate'        => array(
-						'@type'    => 'MonetaryAmount',
-						'value'    => $rate_group['amount'],
-						'currency' => $currency,
+				// A free shipping threshold is kept on the offer and resolved
+				// per product, see WooCommerceShipping::reachable_offers().
+				$shipping_offers[] = \SEOPressPro\Helpers\WooCommerceShipping::with_min_amount(
+					array(
+						'@type'               => 'OfferShippingDetails',
+						'shippingDestination' => $rate_group['destinations'],
+						'shippingRate'        => array(
+							'@type'    => 'MonetaryAmount',
+							'value'    => $rate_group['amount'],
+							'currency' => $currency,
+						),
 					),
+					$method
 				);
 			}
 		}

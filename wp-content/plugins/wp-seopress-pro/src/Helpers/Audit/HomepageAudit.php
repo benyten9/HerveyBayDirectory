@@ -45,6 +45,16 @@ class HomepageAudit {
 	const REQUEST_TIMEOUT = 10;
 
 	/**
+	 * Statuses a firewall, a bot challenge, a rate limiter or a maintenance
+	 * page answers with. They say nothing about the page that was requested.
+	 * SiteGround's bot challenge answers 202 with a page that redirects to
+	 * /.well-known/sgcaptcha/.
+	 *
+	 * @since 10.5.0
+	 */
+	const BLOCKED_STATUSES = array( 202, 401, 403, 429, 503 );
+
+	/**
 	 * Return the checks, using the cached result unless a refresh is forced.
 	 *
 	 * @param bool $force_refresh When true, bypass the transient and re-run.
@@ -102,8 +112,35 @@ class HomepageAudit {
 			);
 		}
 
-		$body    = (string) wp_remote_retrieve_body( $response );
-		$status  = (int) wp_remote_retrieve_response_code( $response );
+		$status = (int) wp_remote_retrieve_response_code( $response );
+
+		// An error page (often a firewall block page carrying a noindex) is not
+		// the homepage: running the checks on it reports wrong results.
+		$is_blocked = in_array( $status, self::BLOCKED_STATUSES, true );
+
+		if ( $is_blocked || $status < 200 || $status >= 300 ) {
+			$error = $is_blocked
+				/* translators: %d: HTTP status code, e.g. 403 */
+				? __( 'The homepage returned an HTTP %d status, so no check was run. A firewall or a security rule at your host may be blocking requests sent by your own server. Ask your host to allow them, then run the analysis again.', 'wp-seopress-pro' )
+				/* translators: %d: HTTP status code, e.g. 500 */
+				: __( 'The homepage returned an HTTP %d status, so no check was run.', 'wp-seopress-pro' );
+
+			return array(
+				'checkedUrl'  => $home,
+				'generatedAt' => current_time( 'mysql' ),
+				'reachable'   => false,
+				'status'      => $status,
+				'error'       => sprintf( $error, $status ),
+				'summary'     => array(
+					'good'    => 0,
+					'warning' => 0,
+					'bad'     => 0,
+				),
+				'checks'      => array(),
+			);
+		}
+
+		$body     = (string) wp_remote_retrieve_body( $response );
 		$is_https = ( 'https' === wp_parse_url( $home, PHP_URL_SCHEME ) );
 
 		$dom = $this->loadDom( $body );
@@ -161,16 +198,31 @@ class HomepageAudit {
 	 * @return array|\WP_Error
 	 */
 	private function request( $url, $method = 'GET' ) {
-		return wp_safe_remote_request(
-			$url,
-			array(
-				'method'      => $method,
-				'timeout'     => self::REQUEST_TIMEOUT,
-				'redirection' => 3,
-				'sslverify'   => true,
-				'user-agent'  => 'SEOPress Site Audit',
-			)
+		$args = array(
+			'method'      => $method,
+			'timeout'     => self::REQUEST_TIMEOUT,
+			'redirection' => 3,
+			'sslverify'   => true,
 		);
+
+		/**
+		 * Filters the user agent of the homepage audit requests.
+		 *
+		 * Some host firewalls block any user agent containing "seo". The
+		 * default WordPress user agent ends with the site URL, which can
+		 * contain "seo", so the requests send the WordPress version only.
+		 *
+		 * @since 10.5.0
+		 *
+		 * @param string $user_agent The user agent, "WordPress/<version>" by default.
+		 * @param string $url        The requested URL.
+		 */
+		$default_user_agent = 'WordPress/' . get_bloginfo( 'version' );
+		$user_agent         = apply_filters( 'seopress_site_audit_user_agent', $default_user_agent, $url );
+
+		$args['user-agent'] = is_string( $user_agent ) && '' !== $user_agent ? $user_agent : $default_user_agent;
+
+		return wp_safe_remote_request( $url, $args );
 	}
 
 	/**
@@ -610,6 +662,13 @@ class HomepageAudit {
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
+
+		// A firewall or rate limiter answered instead of WordPress: the probe
+		// cannot tell whether missing pages return a 404.
+		if ( in_array( $code, self::BLOCKED_STATUSES, true ) ) {
+			return null;
+		}
+
 		$description = 404 === $code
 			? __( 'Missing pages correctly return an HTTP 404 status.', 'wp-seopress-pro' )
 			: __( 'A missing page did not return a 404 status (soft 404). Search engines may waste crawl budget or index empty pages.', 'wp-seopress-pro' );

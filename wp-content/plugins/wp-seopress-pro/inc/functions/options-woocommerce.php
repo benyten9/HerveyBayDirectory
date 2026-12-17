@@ -43,18 +43,13 @@ if ( is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
 			if ( seopress_pro_get_service( 'OptionPro' )->getWCOGPriceEnable() === '1' ) {
 				$product = wc_get_product( seopress_pro_get_the_id() );
 
-				// Sale price. wc_get_product() returns false, not null, when the ID
+				// Price charged today, tax included: the sale price only while the
+				// sale runs. wc_get_product() returns false, not null, when the ID
 				// is not a product - a page builder leaving its loop item in the
 				// global $post used to get us here and fatal on method_exists().
-				$get_sale_price = '';
-				if ( $product instanceof \WC_Product && method_exists( $product, 'get_sale_price' ) ) {
-					$get_sale_price = $product->get_sale_price();
-				}
-
-				// Sale price with tax (regular price as fallback if not available).
 				$get_sale_price_with_tax = '';
-				if ( $product instanceof \WC_Product && method_exists( $product, 'get_price' ) && function_exists( 'wc_get_price_including_tax' ) ) {
-					$get_sale_price_with_tax = wc_get_price_including_tax( $product, array( 'price' => $get_sale_price ) );
+				if ( $product instanceof \WC_Product ) {
+					$get_sale_price_with_tax = \SEOPressPro\Helpers\WooCommercePrice::price_including_tax( $product );
 				}
 
 				$get_sale_price_with_tax = apply_filters( 'seopress_product_price_amount', $get_sale_price_with_tax );

@@ -2022,76 +2022,168 @@ class Directorist_Listings {
     function loop_get_the_thumbnail( $class = '' ) {
         $this->cache_thumbnails();
 
-        $default_image_src = Helper::default_preview_image_src( $this->current_listing_type );
+        $id              = get_the_ID();
+        $image_quality   = get_directorist_option( 'preview_image_quality', 'directorist_preview' );
+        $listing_preview = directorist_get_listing_preview_image( $id );
+        $listing_gallery = directorist_get_listing_gallery_images( $id );
+        $attachment_ids  = array_filter( array_merge( (array) $listing_preview, (array) $listing_gallery ) );
+        $attachment_ids  = apply_filters( 'directorist_listing_archive_thumbnails', $attachment_ids, $id );
+        $link_start      = $this->disable_single_listing ? '' : '<a href="' . esc_url( $this->loop['permalink'] ) . '"><figure>';
+        $link_end        = $this->disable_single_listing ? '' : '</figure></a>';
+        $images          = [];
 
-        $id = get_the_ID();
-        $image_quality     = get_directorist_option( 'preview_image_quality', 'directorist_preview' );
-        $listing_prv_img   = directorist_get_listing_preview_image( $id );
-        $listing_img       = directorist_get_listing_gallery_images( $id );
-
-        $thumbnail_img_id  = array_filter( array_merge( (array) $listing_prv_img, (array) $listing_img ) );
-        $link_start       = '<a href="' . esc_url( $this->loop['permalink'] ) . '"><figure>';
-        $link_end         = '</figure></a>';
-
-        $thumbnail_img_id = apply_filters( 'directorist_listing_archive_thumbnails', $thumbnail_img_id, $id );
-
-        if ( empty( $thumbnail_img_id ) ) {
-            $thumbnail_img_id = $default_image_src;
-            $image_alt        = esc_html( get_the_title( $id ) );
-            $image            = "<img src='$default_image_src' alt='$image_alt' class='$class' />";
-            if ( ! $this->disable_single_listing ) {
-                $image = $link_start . $image . $link_end;
+        foreach ( (array) $attachment_ids as $attachment_id ) {
+            if ( ! is_numeric( $attachment_id ) ) {
+                continue;
             }
-            return $image;
+
+            $image = $this->get_archive_thumbnail_image( (int) $attachment_id, $image_quality, $class );
+            if ( $image ) {
+                $images[] = $link_start . $image . $link_end;
+            }
         }
 
-        $thumbnail_img_id = array_filter(
-            $thumbnail_img_id, function( $value ) {
-                return is_numeric( $value );
-            }
+        if ( ! $images ) {
+            $image = sprintf(
+                '<img src="%s" alt="%s" class="%s" />',
+                esc_url( Helper::default_preview_image_src( $this->current_listing_type ) ),
+                esc_attr( get_the_title( $id ) ),
+                esc_attr( $class )
+            );
+
+            return $link_start . $image . $link_end;
+        }
+
+        if ( count( $images ) === 1 ) {
+            return $images[0];
+        }
+
+        $output = "<div class='directorist-swiper directorist-swiper-listing' data-sw-items='1' data-sw-margin='2' data-sw-loop='true' data-sw-perslide='1' data-sw-speed='500' data-sw-autoplay='false' data-sw-responsive='{}'>
+                    <div class='swiper-wrapper'>";
+
+        foreach ( $images as $image ) {
+            $output .= "<div class='swiper-slide'>$image</div>";
+        }
+
+        $output .= "</div>
+                    <div class='directorist-swiper__navigation'>
+                        <div class='directorist-swiper__nav directorist-swiper__nav--prev directorist-swiper__nav--prev-listing'>" . directorist_icon( 'las la-angle-left', false ) . "</div>
+                        <div class='directorist-swiper__nav directorist-swiper__nav--next directorist-swiper__nav--next-listing'>" . directorist_icon( 'las la-angle-right', false ) . "</div>
+                    </div>
+
+                    <div class='directorist-swiper__pagination directorist-swiper__pagination--listing'></div>
+                </div>";
+
+        return $output;
+    }
+
+    private function get_archive_thumbnail_image( $attachment_id, $image_quality, $class ) {
+        $source = wp_get_attachment_image_src( $attachment_id, $image_quality );
+        if ( ! $source ) {
+            return '';
+        }
+
+        list( $url, $width, $height ) = $source;
+        $alt    = get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
+        $srcset = 'full' === get_directorist_option( 'way_to_show_preview', 'cover' )
+            ? false
+            : $this->get_archive_thumbnail_srcset( $attachment_id, $url, $width, $height );
+
+        // WordPress only returns candidates that match this image's aspect ratio.
+        $responsive = $srcset ? sprintf(
+            ' srcset="%s" sizes="%s"',
+            esc_attr( $srcset ),
+            esc_attr( $this->get_archive_thumbnail_sizes( $width, $height ) )
+        ) : '';
+
+        return sprintf(
+            '<img src="%s" alt="%s" class="%s"%s />',
+            esc_url( $url ),
+            esc_attr( $alt ?: get_the_title( $attachment_id ) ),
+            esc_attr( $class ),
+            $responsive
         );
-        
-        $image_count = count( $thumbnail_img_id );
+    }
 
-        if ( 1 === (int) $image_count ) {
-            $image_src  = atbdp_get_image_source( reset( $thumbnail_img_id ), $image_quality );
-            $image_alt  = get_post_meta( reset( $thumbnail_img_id ), '_wp_attachment_image_alt', true );
-            $image_alt  = ( ! empty( $image_alt ) ) ? esc_attr( $image_alt ) : esc_html( get_the_title( reset( $thumbnail_img_id ) ) );
-            $image      = "<img src='$image_src' alt='$image_alt' class='$class' />";
-            if ( ! $this->disable_single_listing ) {
-                $image = $link_start . $image . $link_end;
+    private function get_archive_thumbnail_srcset( $attachment_id, $url, $width, $height ) {
+        $limit_sources = static function ( $sources, $size, $source_url, $metadata, $source_id ) use ( $attachment_id, $url, $width ) {
+            if ( $source_id !== $attachment_id || $source_url !== $url || ! is_array( $sources ) ) {
+                return $sources;
             }
-            return $image;
+
+            // Keep the selected Image Quality size as the largest candidate.
+            return array_filter(
+                $sources,
+                static function ( $source ) use ( $width ) {
+                    if ( 'x' === $source['descriptor'] ) {
+                        return $source['value'] <= 1;
+                    }
+
+                    return $source['value'] <= $width;
+                }
+            );
+        };
+        $metadata = wp_get_attachment_metadata( $attachment_id );
+
+        add_filter( 'wp_calculate_image_srcset', $limit_sources, PHP_INT_MAX, 5 );
+        try {
+            return wp_calculate_image_srcset( [ $width, $height ], $url, $metadata, $attachment_id );
+        } finally {
+            remove_filter( 'wp_calculate_image_srcset', $limit_sources, PHP_INT_MAX );
+        }
+    }
+
+    private function get_archive_thumbnail_sizes( $width, $height ) {
+        $slots = [ '' => 'calc(100vw - 30px)' ];
+
+        if ( 'list' === $this->view ) {
+            $slots = [ '(min-width: 577px)' => '320px' ] + $slots;
         } else {
-            $output = "<div class='directorist-swiper directorist-swiper-listing' data-sw-items='1' data-sw-margin='2' data-sw-loop='true' data-sw-perslide='1' data-sw-speed='500' data-sw-autoplay='false' data-sw-responsive='{}'>
-					<div class='swiper-wrapper'>";
+            // Column spans and breakpoints from the Core archive grid.
+            $desktop_widths = [ 2 => 20, 3 => 25, 4 => 34, 6 => 50 ];
+            $large_widths   = [ 2 => 25, 3 => 34, 4 => 34, 6 => 50 ];
 
-            foreach ( $thumbnail_img_id as $img_id ) {
+            if ( isset( $desktop_widths[ $this->columns ] ) ) {
+                $slots = [
+                    '(min-width: 1200px)' => sprintf( 'calc(%dvw - 30px)', $desktop_widths[ $this->columns ] ),
+                    '(min-width: 992px)'  => sprintf( 'calc(%dvw - 30px)', $large_widths[ $this->columns ] ),
+                    '(min-width: 576px)'  => 'calc(50vw - 30px)',
+                ] + $slots;
+            }
+        }
 
-                $image_src = atbdp_get_image_source( $img_id, $image_quality );
-                $image_alt = get_post_meta( $img_id, '_wp_attachment_image_alt', true );
-                $image_alt = ! empty( $image_alt ) ? esc_attr( $image_alt ) : esc_html( get_the_title( $img_id ) );
-                $image = "<img src='$image_src' alt='$image_alt' class='$class' />";
+        $cover      = 'cover' === get_directorist_option( 'way_to_show_preview', 'cover' );
+        $by_ratio   = 'px' !== get_directorist_option( 'prv_container_size_by', 'px' );
+        $ratio      = $cover && $height > 0 ? $width / $height : 0;
+        $box_height = (int) get_directorist_option( 'crop_height', 300 );
+        $box_width  = (int) get_directorist_option( 'crop_width', 360 );
+        $sources    = [];
 
-                if ( ! $this->disable_single_listing ) {
-                    $image = $link_start . $image . $link_end;
+        foreach ( $slots as $media => $slot ) {
+            // A wider source needs enough pixels to cover the box's height.
+            if ( $ratio && $box_height > 0 ) {
+                $minimum_height = 'list' === $this->view && $media ? 240 : 0;
+                if ( ! $by_ratio ) {
+                    $minimum_height = max( $minimum_height, $box_height );
+                } elseif ( $box_width > 0 && $box_height * $ratio > $box_width ) {
+                    $slot = sprintf( 'calc(%s * %F)', $slot, $box_height * $ratio / $box_width );
                 }
 
-                $output .= "<div class='swiper-slide'>$image</div>";
+                if ( $minimum_height ) {
+                    $slot = sprintf( 'max(%s, %dpx)', $slot, (int) ceil( $minimum_height * $ratio ) );
+                }
             }
 
-            $output .= "</div>
-					<div class='directorist-swiper__navigation'>
-						<div class='directorist-swiper__nav directorist-swiper__nav--prev directorist-swiper__nav--prev-listing'>" . directorist_icon( 'las la-angle-left', false ) . "</div>
-						<div class='directorist-swiper__nav directorist-swiper__nav--next directorist-swiper__nav--next-listing'>" . directorist_icon( 'las la-angle-right', false ) . "</div>
-					</div>
-
-					<div class='directorist-swiper__pagination directorist-swiper__pagination--listing'></div>
-				</div>";
-
-            return $output;
-
+            $sources[] = $media ? "$media $slot" : $slot;
         }
+
+        /**
+         * Filters the responsive source size for a listing archive thumbnail.
+         *
+         * @param string              $sizes    Image sizes attribute for the current layout.
+         * @param Directorist_Listings $listings Listings instance.
+         */
+        return apply_filters( 'directorist_archive_thumbnail_sizes', implode( ', ', $sources ), $this );
     }
 
     public function loop_thumb_card_template() {

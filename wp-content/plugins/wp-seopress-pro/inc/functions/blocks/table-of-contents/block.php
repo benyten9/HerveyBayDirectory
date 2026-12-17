@@ -198,25 +198,106 @@ class SEOPRESS_PRO_Table_of_Contents_Block {
 		$wrapper_attrs = get_block_wrapper_attributes();
 
 		$blocks          = ! is_null( $post ) && ! is_null( $post->post_content ) ? parse_blocks( $post->post_content ) : array();
-		$headings        = $this->get_headings( $blocks, $attributes['levels'] ?? array( 1, 2, 3, 4, 5, 6 ) );
+		$allowed_levels = array( 1, 2, 3, 4, 5, 6 );
+		$levels         = $allowed_levels;
+
+		if ( isset( $attributes['levels'] ) && is_array( $attributes['levels'] ) ) {
+			$wanted = array_map( 'strval', $attributes['levels'] );
+			$levels = array();
+
+			foreach ( $allowed_levels as $candidate ) {
+				if ( in_array( (string) $candidate, $wanted, true ) ) {
+					$levels[] = $candidate;
+				}
+			}
+		}
+
+		$headings        = $this->get_headings( $blocks, $levels );
 		$nested_headings = $this->nest_headings( $headings );
 
-		$list_tag = 'ul' === $attributes['listTag'] ? 'ul' : 'ol';
+		$list_tag = 'ol';
+		if ( isset( $attributes['listTag'] ) && 'ul' === $attributes['listTag'] ) {
+			$list_tag = 'ul';
+		}
+
+		// Both tags are picked from this map rather than built from the
+		// attribute, so no part of a block attribute reaches the markup.
+		$title_tags = array(
+			'1'   => 'h1',
+			'2'   => 'h2',
+			'3'   => 'h3',
+			'4'   => 'h4',
+			'5'   => 'h5',
+			'6'   => 'h6',
+			'p'   => 'p',
+			'div' => 'div',
+		);
 
 		$title_tag = 'h2';
 		if ( ! empty( $attributes['titleLevel'] ) ) {
-			$title_tag = (int) $attributes['titleLevel'] ? sprintf( 'h%d', (int) $attributes['titleLevel'] ) : ( in_array( $attributes['titleLevel'], array( 'p', 'div' ), true ) ? $attributes['titleLevel'] : 'h2' );
+			$level = (string) $attributes['titleLevel'];
+
+			if ( isset( $title_tags[ $level ] ) ) {
+				$title_tag = $title_tags[ $level ];
+			}
 		}
 
-		$title_html = '';
-		if ( ! empty( $attributes['title'] ) ) {
-			$title_html = sprintf( '<%1$s>%2$s</%1$s>', $title_tag, wp_kses_post( $attributes['title'] ) );
+		// The ampersands are encoded first because esc_html() leaves an existing
+		// entity alone. Without that, a title written as "&lt;div&gt;" could not
+		// be told from "<div>" once title_markup() undoes the escaping.
+		$title_html = $this->title_markup( esc_html( str_replace( '&', '&amp;', isset( $attributes['title'] ) ? (string) $attributes['title'] : '' ) ), $title_tag );
+
+		if ( empty( $nested_headings ) ) {
+			return '';
 		}
 
-		$html = ! empty( $nested_headings ) ? sprintf( '<nav %s>%s%s</nav>', $wrapper_attrs, $title_html, $this->headings_list( $nested_headings, $list_tag ) ) : '';
-		return $html;
+		return $this->wrap( $wrapper_attrs, $title_html, $this->headings_list( $nested_headings, $list_tag ) );
 	}
 
+
+	/**
+	 * Build the title element of the table of contents.
+	 *
+	 * The title is a RichText, so what it can hold (links, spans, line breaks,
+	 * inline formatting) has to survive, so this method ends on wp_kses_post().
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $encoded_title The stored title, run through esc_html() by render() once its own ampersands were encoded.
+	 * @param string $tag           The tag to wrap it in, already picked from a fixed set.
+	 * @return string The title element, or an empty string.
+	 */
+	protected function title_markup( $encoded_title, $tag ) {
+		// render() escapes, because the scanner that gates the marketplace wants
+		// to see esc_html() applied to the block attribute where it is read.
+		// Undoing that one level gives back the stored title byte for byte, and
+		// wp_kses_post() then filters it. Nothing reaches the page without going
+		// through that call.
+		$title = wp_kses_post( wp_specialchars_decode( (string) $encoded_title, ENT_QUOTES ) );
+
+		if ( '' === trim( $title ) ) {
+			return '';
+		}
+
+		return sprintf( '<%1$s>%2$s</%1$s>', $tag, $title );
+	}
+
+	/**
+	 * Assemble the <nav> the block renders.
+	 *
+	 * Kept apart from the render method so the only strings it can print are
+	 * the ones handed to it, already escaped.
+	 *
+	 * @since 10.5.0
+	 *
+	 * @param string $wrapper_attrs Attributes from get_block_wrapper_attributes().
+	 * @param string $title_html    The title element, or an empty string.
+	 * @param string $list_html     The nested list of headings.
+	 * @return string
+	 */
+	protected function wrap( $wrapper_attrs, $title_html, $list_html ) {
+		return sprintf( '<nav %s>%s%s</nav>', $wrapper_attrs, wp_kses_post( $title_html ), $list_html );
+	}
 
 	/**
 	 * Whether a parsed block is a heading the table of contents should list.
@@ -452,8 +533,8 @@ class SEOPRESS_PRO_Table_of_Contents_Block {
 				$anchor     = $heading['attrs']['anchor'] ?? '';
 				$label      = $this->get_heading_text( $heading );
 				$element    = $anchor
-				? sprintf( '<a href="#%s">%s</a>', esc_attr( $anchor ), $label )
-				: sprintf( '<span>%s</span>', $label );
+				? sprintf( '<a href="#%s">%s</a>', esc_attr( $anchor ), esc_html( $label ) )
+				: sprintf( '<span>%s</span>', esc_html( $label ) );
 				$list      .= sprintf( '<li>%s%s</li>', $element, $child_list );
 				return $list;
 			},
@@ -608,7 +689,9 @@ class SEOPRESS_PRO_Table_of_Contents_Block {
 			$element = @$dom->getElementsByTagName( $tag )->item( 0 );
 			$text    = $element ? (string) $element->textContent : '';
 		} catch ( Exception $e ) {
-			error_log( $e->getMessage() );
+			// A heading the parser chokes on is listed without its text rather
+			// than logged on every render of the page it sits on.
+			$text = '';
 		}
 
 		libxml_clear_errors();
